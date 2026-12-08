@@ -72,6 +72,7 @@ TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（b
 | `tools/ensure-env.mjs`            | 手元用の秘密を入れたファイルが無ければ、`pnpm dev` の前に作る（GitHub から取ってきた直後は、git に入らないので無い）                                                                |
 | `.vscode/`                        | 保存したときの整形と ESLint、フォルダを開くと走る型チェックの watch                                                                                                                 |
 | `CLAUDE.md` / `AGENTS.md`         | AI が読む、このリポジトリの決まり                                                                                                                                                   |
+| `@hono/cli`                       | AI が、サーバを起こさずに、API の道の一覧を見たり、リクエストを送ったりする道具（`hono` コマンド。Cloudflare のアプリだけ。使い方は `CLAUDE.md` の「サーバを起こさずに確かめる」）  |
 | ESLint / Prettier / husky / turbo | コミットの前に型・書式・コメント・API と画面の境目・秘密の混入・migration の作り忘れを、push の前に CI と同じもの（画面のビルドとサーバのテストは触ったときだけ）を、手元で確かめる |
 | `.github/workflows/ci.yml`        | `main` に入ったときだけ回る（GitHub Actions の無料の枠を、開発中の push や pull request で使わないため）                                                                            |
 

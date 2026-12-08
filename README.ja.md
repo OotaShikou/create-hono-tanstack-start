@@ -81,6 +81,11 @@ DB の中身を見るのは、どの公開先でも `pnpm db:studio`（Drizzle S
 
 入るものの一覧: pnpm + turbo のモノレポ、`apps/api`（Hono + Drizzle + better-auth。vitest + Hono の `testClient` のテストの見本つき）、`apps/web`（TanStack Start + Tailwind CSS v4 + shadcn/ui + TanStack Query）、`apps/mobile`（Expo。画面と同じログインとメモ）、`packages/rpc`（Hono RPC の型つきフック）、`packages/i18n`（日本語と英語の文言）、ESLint / Prettier / husky（コミットと push の前の確かめ）、VS Code の設定、GitHub Actions（開発中の push と pull request では回らず、`main` に入ったときに回る。CI と、Cloudflare では、CI が通ったときだけ `pnpm deploy:cf` まで流す `deploy.yml`）、`pnpm score`（コードの点数（目安）。簡潔さ・重複・要所の決まり・型と lint・テストの 5 項目を、道具と数字で測る。`tools/score.mjs`）、`CLAUDE.md` / `AGENTS.md`。AWS と Node.js のサーバでは、画面と API を 1 つにまとめた Node.js のサーバ（`apps/server`）も入ります。手元用の秘密の値と、公開用の秘密の値は、作るときに別々の乱数で入れます。使い方は、作られたフォルダの `README.md` にあります。
 
+## 0.5.1 で変わったこと
+
+- Cloudflare のアプリ（Cloudflare + SQLite・Cloudflare + PostgreSQL・`--platform`）の `apps/api` に、Hono の公式の道具 `@hono/cli`（`hono` コマンド）を入れました。AI が、サーバを起こさずに、道の一覧を見たり（`hono routes`）、リクエストを送ったり（`hono request`）、登録 → メモを足す → 一覧 → 消す、のような流れを、Cookie を引き継いで流したり（`hono batch`）できます。作られるアプリの `CLAUDE.md` に、節「サーバを起こさずに確かめる」を足しました（前準備・`origin` のヘッダー・流れの例を、DB ごとに、そのまま貼って動く形で書いてあります）。`pnpm install` が peer の警告を出さないよう、`esbuild` も足しています。AWS と Node.js のサーバには、入れていません（`hono request` と `hono batch` が、サーバの DB に届かないためです）
+- `hono diff` は、このアプリでは動きません（作る一時のフォルダから、リポジトリの一番上の `node_modules` が見えず、`vite` が見つからないため）。節には、使わないと書いてあります。確かめたのは `@hono/cli` 1.0.0 です。確かめたこと・確かめていないことは、`CHANGELOG.md` にあります
+
 ## 0.5.0 で変わったこと
 
 - 作るときに、言語（日本語か English）を選べます（`--lang ja|en`。対話では、いちばん最初に聞き、`--yes` のときと端末につながっていないときは、パソコンの言語の設定で決めます）。質問・案内・エラー、作られるアプリの説明書き（`README.md`・`CLAUDE.md`・`AGENTS.md`）、コードの中の文（テストの題・道具の出力・git の確かめの文・workflow の名前・エラーの文）が、選んだ言語になります。画面の文言（`packages/i18n`）は、もともと日本語と英語の両方があるので、変わりません
