@@ -1,121 +1,132 @@
 # create-hono-tanstack-start
 
-TanStack Start（画面）と Hono（API）を、Hono RPC の型でつないだアプリのひな形を作ります。ログイン（better-auth）と DB（Drizzle）つきで、公開先を Cloudflare・AWS・Node.js のサーバから 1 つ選べます。
+English | [日本語](https://github.com/OotaShikou/create-hono-tanstack-start/blob/main/README.ja.md)
 
-A scaffold for full-stack apps with TanStack Start, Hono RPC, Drizzle and better-auth, deployable to Cloudflare, AWS or a Node.js server. The prompts and the generated docs are in Japanese.
+Creates a scaffold for apps that connect TanStack Start (the web app) and Hono (the API) through Hono RPC types. It comes with sign-in (better-auth) and a database (Drizzle), and you pick one deploy target: Cloudflare, AWS or a Node.js server.
+
+**English or Japanese.** When you create an app you choose the language: the command asks first (or use `--lang en` or `--lang ja`), and the prompts, the docs of the new app (`README.md`, `CLAUDE.md`, `AGENTS.md`) and the text inside its code (test titles, tool output, git hook messages, workflow names, error messages) follow your choice.
 
 ```bash
 npm create hono-tanstack-start@latest
 ```
 
-要るものは、Node.js 26 以上（Cloudflare に公開するアプリは、26.12 以上）と pnpm です。このコマンドは、使い方の記録を、どこにも送りません。
+You need Node.js 26 or later (26.12 or later for an app you deploy to Cloudflare) and pnpm. This command does not send any usage data anywhere.
 
-## 入るもの
+## What's included
 
-- **画面と API が、型でつながる**: `apps/web`（TanStack Start + Tailwind CSS v4 + shadcn/ui + TanStack Query）と `apps/api`（Hono + Drizzle）を、`packages/rpc`（Hono RPC の型つきフック）でつなぎます
-- **依存は、1 か所に登録する**: `apps/api/src/container.ts` に部品（メモの model・ログインなど）を登録し、ルートは `c.var.di.get('notes')` のように受け取ります（[InferDI](https://inferdi.com)。型は登録から付き、クラスもデコレータも使いません）。テストでは、1 つの部品だけを偽物にできます（`testApp({ notes: 偽物 })`）
-- **ログインと、動く見本**: better-auth（メールアドレスとパスワード。Google と GitHub は、設定を入れたときだけ）。ログインした人が、自分のメモを足したり消したりできる小さな形です
-- **公開先は、1 つ選ぶ**: Cloudflare（Workers）・AWS（CloudFront + Lambda + RDS）・Node.js のサーバ（Docker）。選んだ公開先に要るファイル・依存・コマンドだけが入り、AWS と Node.js のサーバには、Cloudflare のものが 1 つも出ません。Cloudflare への公開は、`pnpm deploy:cf` の 1 コマンドです
-- **DB を選べる**: PostgreSQL か SQLite（Cloudflare では D1）。手元の PostgreSQL は、何も入れずに動きます（PGlite）
-- **AI に、そのまま任せられる**: 作りの決まりを書いた `CLAUDE.md` と `AGENTS.md`、コミットと push の前の確かめ（husky。型・ESLint・Prettier・テスト）、コードの点数（目安）を測る `pnpm score` が入ります
-- **ほかに**: 日本語と英語の文言（`packages/i18n`）、サーバのテストの見本（vitest）、スマホアプリ（Expo。要らなければ `--no-expo`）、GitHub Actions（CI と、Cloudflare への公開）
+- **The web app and the API are connected by types**: `apps/web` (TanStack Start + Tailwind CSS v4 + shadcn/ui + TanStack Query) and `apps/api` (Hono + Drizzle) are joined by `packages/rpc` (typed hooks for Hono RPC)
+- **Dependencies are registered in one place**: `apps/api/src/container.ts` registers the parts (the notes model, sign-in, and so on), and a route gets one with `c.var.di.get('notes')` ([InferDI](https://inferdi.com): the types come from the registration, with no classes or decorators). In tests you can replace a single part with a fake (`testApp({ notes: fake })`)
+- **Sign-in and a working sample**: better-auth (email and password; Google and GitHub only when you set them up). A small sample lets a signed-in user add and delete their own notes
+- **Pick one deploy target**: Cloudflare (Workers), AWS (CloudFront + Lambda + RDS) or a Node.js server (Docker). Only the files, dependencies and commands for the chosen deploy target are included, and the AWS and Node.js server apps contain nothing from Cloudflare. Deploying to Cloudflare is one command: `pnpm deploy:cf`
+- **Pick a database**: PostgreSQL or SQLite (D1 on Cloudflare). The local PostgreSQL needs no install (PGlite)
+- **Ready to hand to an AI**: `CLAUDE.md` and `AGENTS.md` with the rules of the code, checks before every commit and push (husky: types, ESLint, Prettier and tests), and `pnpm score`, which measures a rough score for the code
+- **Also included**: Japanese and English text for the screens (`packages/i18n`), a sample server test (vitest), a mobile app (Expo; leave it out with `--no-expo`), and GitHub Actions (CI, and deploying to Cloudflare)
 
-ログインを自分では持たず、共通のログインと課金を持つ「プラットフォーム」に聞くアプリも作れます（`--platform <名前>`。Cloudflare + SQLite のときだけ）。
+You can also create an app that does not keep its own sign-in and asks a "platform" with shared sign-in and billing instead (`--platform <name>`; only with Cloudflare + SQLite).
 
-## 使い方
+## Usage
 
 ```bash
 npm create hono-tanstack-start@latest my-app
 npm create hono-tanstack-start@latest .
 npm create hono-tanstack-start@latest my-app -- --deploy aws --docker-db --no-expo
 npm create hono-tanstack-start@latest my-app -- --deploy node --db sqlite --no-expo
-npm create hono-tanstack-start@latest my-app -- --platform acme
+npm create hono-tanstack-start@latest my-app -- --lang en --platform acme
 pnpm create hono-tanstack-start my-app --deploy aws
 ```
 
-何も付けずに端末で流すと（`npm create hono-tanstack-start@latest` だけ）、フラグで決まっていないものを、この順に聞きます。
+Run in a terminal with no flags (just `npm create hono-tanstack-start@latest`), it asks about whatever the flags did not decide, in this order:
 
-1. 作るフォルダの名前
-2. どこにデプロイしますか？: Cloudflare（既定）・AWS・Node.js のサーバ。1 つ選びます
-3. DB はどうしますか？: 公開先で選べるものが変わります。Cloudflare は PostgreSQL（既定。Hyperdrive を通して、Neon などにつなぎます）か SQLite（D1）、Node.js のサーバは PostgreSQL（既定）か SQLite（libSQL。ファイルか、Turso など）。AWS は RDS の PostgreSQL だけなので、聞かずに「DB は RDS の PostgreSQL です」と 1 行出します
-4. 手元の PostgreSQL はどう動かしますか？（PostgreSQL のときだけ）: PGlite（既定。何も入れずに動く）か Docker
-5. Expo（スマホアプリ）も入れますか？
+1. Language: English or Japanese (asked first)
+2. The folder name
+3. Where do you want to deploy?: Cloudflare (default), AWS or a Node.js server. Pick one
+4. Which database?: the choices depend on the deploy target. Cloudflare: PostgreSQL (default; connects to Neon or similar through Hyperdrive) or SQLite (D1). Node.js server: PostgreSQL (default) or SQLite (libSQL: a file, Turso, etc.). AWS supports only PostgreSQL on RDS, so it does not ask and prints one line: "The database is PostgreSQL on RDS"
+5. How do you want to run PostgreSQL locally? (PostgreSQL only): PGlite (default; needs no install) or Docker
+6. Include Expo (the mobile app)?
 
-選んだ結果は、作る前に 1 行にまとめて見せます（例: 「公開先: AWS ／ DB: PostgreSQL（手元は Docker） ／ スマホアプリ: なし」）。選ぶ途中で Ctrl+C か Esc を押すと、何も作らずに「やめました」と言って、終了コード 1 で終わります。`--yes` のときと、端末につながっていないとき（CI や AI が流すとき）は、聞かずに既定（Cloudflare・PostgreSQL・PGlite・Expo あり）で作ります（フォルダを書かなければ、`my-app` に作ります）。`--platform` を付けたときは、公開先・DB・Expo は聞かず（Cloudflare・SQLite・スマホアプリなしに決まります）、フォルダの名前だけを聞きます（プラットフォームは、フラグだけで選びます）。選ぶ画面は [@clack/prompts](https://github.com/bombshell-dev/clack) です。
+Before creating anything it shows your choices on one line (example: "Deploy target: AWS / Database: PostgreSQL (locally: Docker) / Mobile app: no"). If you press Ctrl+C or Esc while choosing, nothing is created: it says "Cancelled" and exits with code 1. With `--yes`, or when no terminal is attached (CI, or when an AI runs it), it does not ask and creates the app with the defaults (Cloudflare, PostgreSQL, PGlite, with Expo; the folder is `my-app` if you give none), in your system language unless you pass `--lang`. With `--platform` it does not ask for the deploy target, the database or Expo (they are fixed to Cloudflare, SQLite and no mobile app); it asks only for the folder name (the platform is chosen only by the flag). The prompts are [@clack/prompts](https://github.com/bombshell-dev/clack).
 
-| オプション                       | 意味                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| フォルダ                         | 作る場所。`.` なら今のフォルダに作る                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `--deploy cloudflare\|aws\|node` | どこにデプロイするか。`cloudflare`（既定）・`aws`（CloudFront + Lambda + RDS。AWS CDK）・`node`（Node.js のサーバ。Dockerfile つき）。1 つだけ選べる。知らない値は、選べる値を言って止まる                                                                                                                                                                                                                                                                      |
-| `--db postgres`                  | DB を PostgreSQL にする（既定）。手元は PGlite（何も入れずに動く PostgreSQL）か Docker、Cloudflare では Hyperdrive を通す。つなぎ先は接続文字列で決まるので、Neon・Supabase・RDS・自分で立てた PostgreSQL のどれでも使える                                                                                                                                                                                                                                      |
-| `--db sqlite`                    | DB を SQLite にする。Cloudflare では D1、Node.js のサーバでは libSQL（ファイルか、Turso などの遠くの libSQL）。`--deploy aws` とは一緒に使えない（AWS は PostgreSQL だけ）                                                                                                                                                                                                                                                                                      |
-| `--docker-db`                    | 手元の PostgreSQL を Docker で動かす（既定は PGlite）。`compose.dev.yaml` の `postgres:19` が `pnpm dev` と一緒に起きる。`--db postgres` のときだけ                                                                                                                                                                                                                                                                                                             |
-| `--no-expo`                      | スマホアプリ（Expo）を入れない                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `--expo`                         | スマホアプリ（Expo）を入れる（既定）                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `--platform <名前>`              | ログインを自分では持たず、プラットフォームに聞くアプリを作る。`<名前>` は、プラットフォームの Worker の名前の頭（`<名前>-api`・`<名前>-web`。英小文字で始まる、小文字の英数字とハイフン。ハイフンは、続けて書けず、最後にも置けません。40 字まで）。`--deploy cloudflare`・`--db sqlite`・スマホなしでだけ使える（`--deploy aws`・`--db postgres`・`--docker-db`・`--expo` と一緒に付けると、何が使えないかを言って止まる）。付けるだけで、その組み合わせになる |
-| `--no-install`                   | 作ったあとに `pnpm install` をしない（既定は、入れる）                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `--yes`, `-y`                    | 何も聞かずに既定で作る（作ったあとの起動もしない）                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `--help`, `-h`                   | 使い方を出す                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Option                           | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| folder                           | Where to create the app. `.` means the current folder                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `--lang ja\|en`                  | The language of the prompts, the messages, the docs of the new app and the text inside its code. Without it, an interactive run asks first; with `--yes`, or without a terminal, your system language decides (`LC_ALL`, `LC_MESSAGES`, `LANG`, then the system default: `ja` if it starts with ja, otherwise `en`). An unknown value stops and lists the allowed values                                                                                                                                                                  |
+| `--deploy cloudflare\|aws\|node` | Where to deploy: `cloudflare` (default), `aws` (CloudFront + Lambda + RDS; AWS CDK) or `node` (a Node.js server; includes a Dockerfile). You can pick only one. An unknown value stops and lists the allowed values                                                                                                                                                                                                                                                                                                                       |
+| `--db postgres`                  | Use PostgreSQL (default). Locally it is PGlite (a PostgreSQL that needs no install) or Docker, and on Cloudflare it goes through Hyperdrive. The connection string decides where it connects, so Neon, Supabase, RDS or a PostgreSQL you run yourself all work                                                                                                                                                                                                                                                                            |
+| `--db sqlite`                    | Use SQLite: D1 on Cloudflare, libSQL on a Node.js server (a file, or a remote libSQL such as Turso). Cannot be used with `--deploy aws` (AWS supports only PostgreSQL)                                                                                                                                                                                                                                                                                                                                                                    |
+| `--docker-db`                    | Run the local PostgreSQL in Docker (default: PGlite). `postgres:19` from `compose.dev.yaml` starts together with `pnpm dev`. Only with `--db postgres`                                                                                                                                                                                                                                                                                                                                                                                    |
+| `--no-expo`                      | Leave out the mobile app (Expo)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `--expo`                         | Include the mobile app (Expo) (default)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `--platform <name>`              | Create an app that does not keep its own sign-in and asks the platform instead. `<name>` is the prefix of the platform Worker names (`<name>-api`, `<name>-web`: lowercase letters, digits and hyphens, starting with a lowercase letter; hyphens cannot be doubled or last; up to 40 characters). Works only with `--deploy cloudflare`, `--db sqlite` and no mobile app (combined with `--deploy aws`, `--db postgres`, `--docker-db` or `--expo`, it stops and says which one is not allowed). Just adding it selects that combination |
+| `--no-install`                   | Do not run `pnpm install` after creating the app (by default it does)                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `--yes`, `-y`                    | Create the app with the defaults, without asking (and do not start it afterwards)                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `--help`, `-h`                   | Show the usage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
-作り先のフォルダは、まだ無いか、空であること（`.git` と `.DS_Store` だけなら空とみなします。それ以外があると、何も書かずに止まります）。ホーム・デスクトップ・書類・ダウンロード（`~`・`~/Desktop`・`~/Documents`・`~/Downloads`）とディスクの一番上には、空に見えても作りません（「.」をうっかり打って、デスクトップが git の管理に入るのを防ぐためです）。フォルダは 1 つだけ指定します。知らないオプションは、使い方つきのエラーで止まります（以前の `--aws` と `--node` は、`--deploy aws` と `--deploy node` になりました）。作ったあと、まだ git の管理の中でなければ `git init` もします（ほかのリポジトリの中の下のフォルダに作ったときは、`git init` をせず、案内に出します）。数字で始まる名前には、先頭に `app-` を付けます（AWS のスタックの名前が英字で始まる必要があるため）。
+The target folder must not exist yet, or must be empty (a folder holding only `.git` and `.DS_Store` counts as empty; anything else stops it before it writes a file). It never creates the app in your home folder, Desktop, Documents or Downloads (`~`, `~/Desktop`, `~/Documents`, `~/Downloads`) or at the top of a disk, even when they look empty (so a stray `.` cannot put your Desktop under git). Give only one folder. An unknown option stops with an error that includes the usage (the old `--aws` and `--node` are now `--deploy aws` and `--deploy node`). After creating the files it also runs `git init` if the folder is not under git yet (when you create the app in a subfolder of another repository, it skips `git init` and says so in its notes). A name that starts with a digit gets the prefix `app-` (an AWS stack name must start with a letter).
 
-作ったあとは、作ったフォルダで `pnpm install` まで流します（出力はそのまま出ます。コミット前の確認の husky は `pnpm install` で入るので、`git init` を先にします）。対話で作ったときは、最後に「このまま手元で起動しますか？」と聞き、「はい」なら `pnpm dev` を流します（止めるのは Ctrl+C）。`--yes` のときと、端末につながっていないとき（CI や AI が流すとき）は、聞かず、起動もしません。`--no-install` を付けると依存を入れずに終わり、案内に `pnpm install` が出ます。`pnpm` が見つからないときは、止まらずに、`npm install -g pnpm` で入れる案内を出します。`pnpm install` が失敗したときは、作ったファイルを残したまま、やり直し方を出して、終了コード 1 で終わります。
+After creating the app, it runs `pnpm install` in the new folder (the output is shown as is; the husky hook is installed by `pnpm install`, so `git init` runs first). In an interactive run it finally asks "Start the app locally now?" and, if you say yes, runs `pnpm dev` (stop it with Ctrl+C). With `--yes`, or when no terminal is attached (CI, or when an AI runs it), it does not ask and does not start the app. With `--no-install` it skips installing, and the notes show `pnpm install`. If `pnpm` is not found, it does not stop: it shows how to install it with `npm install -g pnpm`. If `pnpm install` fails, it keeps the created files, shows how to retry, and exits with code 1.
 
-終わりの案内と、手元で開く場所、秘密のファイル、公開のコマンドは、公開先で変わります。
+The closing notes, the place to open locally, the secret files and the deploy command depend on the deploy target.
 
-| 公開先       | 手元（`pnpm dev`）                                                     | 秘密のファイル（どれも git に入らず、権限は 600）                                                                                                                      | 公開                                                                                                                                                  |
-| ------------ | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cloudflare` | 画面は http://localhost:3000、サーバは http://localhost:8787/api/hello | `apps/api/.dev.vars`（手元用）と `apps/api/.env.deploy`（公開用。PostgreSQL のときは `DATABASE_URL=` の空の行も入る）                                                  | `pnpm deploy:cf` の 1 コマンド（PostgreSQL のときは、先に `apps/api/.env.deploy` の `DATABASE_URL` に、公開先の PostgreSQL の接続文字列を書く）       |
-| `aws`        | 画面も API も http://localhost:3000（API は同じ場所の `/api`）         | 一番上の `.env`（手元の `pnpm dev` が読む）と `.env.aws`（公開用。秘密の 1 行）                                                                                        | 手元（Floci。Docker が要る）で試すのが `pnpm deploy:aws:local`、本番が `pnpm deploy:aws`。DB（RDS の PostgreSQL）も公開のときに一緒にできる           |
-| `node`       | 画面も API も http://localhost:3000（API は同じ場所の `/api`）         | 一番上の `.env`（手元の `pnpm dev` も、手元で本番の形を起こす `pnpm start` も、これ 1 つを読む。PostgreSQL のときは `compose.yaml` が読む `POSTGRES_PASSWORD` も入る） | `pnpm build:node` のあと `pnpm start`（Docker のイメージにして持っていける）。手順は、作られたフォルダの `README.md` の「Node.js のサーバで公開する」 |
+| Deploy target | Locally (`pnpm dev`)                                                                         | Secret files (none are committed to git; permissions 600)                                                                                                                                    | Deploy                                                                                                                                                                   |
+| ------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `cloudflare`  | The web app at http://localhost:3000, the server at http://localhost:8787/api/hello          | `apps/api/.dev.vars` (local) and `apps/api/.env.deploy` (deploy; with PostgreSQL it also holds an empty `DATABASE_URL=` line)                                                                | One command, `pnpm deploy:cf` (with PostgreSQL, first set `DATABASE_URL` in `apps/api/.env.deploy` to the connection string of the PostgreSQL you deploy with)           |
+| `aws`         | The web app and the API both at http://localhost:3000 (the API is `/api` on the same origin) | `.env` at the top (read by the local `pnpm dev`) and `.env.aws` (deploy; one secret line)                                                                                                    | Try it locally (Floci; needs Docker) with `pnpm deploy:aws:local`; deploy for real with `pnpm deploy:aws`. The database (PostgreSQL on RDS) is created during the deploy |
+| `node`        | The web app and the API both at http://localhost:3000 (the API is `/api` on the same origin) | `.env` at the top (read by the local `pnpm dev` and by `pnpm start`, which runs the production build locally; with PostgreSQL it also holds `POSTGRES_PASSWORD`, which `compose.yaml` reads) | `pnpm build:node`, then `pnpm start` (you can also ship it as a Docker image). The steps are in "Deploy to a Node.js server" in the created folder's `README.md`         |
 
-DB の中身を見るのは、どの公開先でも `pnpm db:studio`（Drizzle Studio）です。
+You can browse the database with `pnpm db:studio` (Drizzle Studio) on every deploy target.
 
-`--platform` で作ったアプリは、秘密のファイルが `apps/api/.dev.vars`（手元用）と `apps/api/.env.deploy`（公開用）の 2 つで、どちらも `PLATFORM_SECRET=` の 1 行（空。プラットフォームの側と同じ値を書きます）です。画面・ログインの部品・ログインの表は、プラットフォームに聞く形になり、手元でプラットフォームも起こす手順と、プラットフォームの側が守る約束は、作られたフォルダの `README.md` の「ログインを設定する」にあります。
+An app created with `--platform` has two secret files, `apps/api/.dev.vars` (local) and `apps/api/.env.deploy` (deploy), each holding one line, `PLATFORM_SECRET=` (empty; set it to the same value as on the platform side). The web app, the sign-in components and the sign-in tables follow the platform instead; how to run the platform locally, and what the platform side must guarantee, are in "Set up sign-in" in the created folder's `README.md`.
 
-手元の番号（画面 3000・サーバ 8787）は、作ったアプリの `apps/api/src/limits.ts` の `WEB_PORT` と `API_PORT` の 1 か所で決まります。同じ PC の別のアプリと重なるときは、ここだけを変えます（`--platform` で作ったアプリは、手元のプラットフォームの番号も、同じファイルの `PLATFORM_WEB_PORT`（画面。3200）と `PLATFORM_API_PORT`（サーバ。8987）にあります）。手元の秘密のファイル（`apps/api/.dev.vars` か `.env`）は git に入らないので、GitHub から取ってきた直後には無いのですが、無ければ `pnpm dev` が作ります。
+The local ports (web app 3000, server 8787) are set in one place: `WEB_PORT` and `API_PORT` in `apps/api/src/limits.ts` of the created app. If they clash with another app on the same computer, change them there only (for an app created with `--platform`, the ports of the local platform are in the same file as `PLATFORM_WEB_PORT` (web app, 3200) and `PLATFORM_API_PORT` (server, 8987)). The local secret file (`apps/api/.dev.vars` or `.env`) is not committed to git, so it does not exist right after you clone from GitHub; `pnpm dev` creates it when it is missing.
 
-入るものの一覧: pnpm + turbo のモノレポ、`apps/api`（Hono + Drizzle + better-auth。vitest + Hono の `testClient` のテストの見本つき）、`apps/web`（TanStack Start + Tailwind CSS v4 + shadcn/ui + TanStack Query）、`apps/mobile`（Expo。画面と同じログインとメモ）、`packages/rpc`（Hono RPC の型つきフック）、`packages/i18n`（日本語と英語の文言）、ESLint / Prettier / husky（コミットと push の前の確かめ）、VS Code の設定、GitHub Actions（開発中の push と pull request では回らず、`main` に入ったときに回る。CI と、Cloudflare では、CI が通ったときだけ `pnpm deploy:cf` まで流す `deploy.yml`）、`pnpm score`（コードの点数（目安）。簡潔さ・重複・要所の決まり・型と lint・テストの 5 項目を、道具と数字で測る。`tools/score.mjs`）、`CLAUDE.md` / `AGENTS.md`。AWS と Node.js のサーバでは、画面と API を 1 つにまとめた Node.js のサーバ（`apps/server`）も入ります。手元用の秘密の値と、公開用の秘密の値は、作るときに別々の乱数で入れます。使い方は、作られたフォルダの `README.md` にあります。
+What is included: a pnpm + turbo monorepo; `apps/api` (Hono + Drizzle + better-auth, with a sample test using vitest and the Hono `testClient`); `apps/web` (TanStack Start + Tailwind CSS v4 + shadcn/ui + TanStack Query); `apps/mobile` (Expo; the same sign-in and notes as the web app); `packages/rpc` (typed hooks for Hono RPC); `packages/i18n` (Japanese and English text); ESLint, Prettier and husky (checks before commits and pushes); VS Code settings; GitHub Actions (they do not run on pushes and pull requests during development, only when changes land on `main`: CI, and on Cloudflare a `deploy.yml` that runs `pnpm deploy:cf` only when CI passes); `pnpm score` (a rough score for the code, measuring five items with tools and numbers: concision, duplication, the rules at the key points, types and lint, and tests; `tools/score.mjs`); and `CLAUDE.md` / `AGENTS.md`. On AWS and Node.js servers it also includes a single Node.js server (`apps/server`) that serves the web app and the API together. The local secrets and the deploy secrets are created with different random values. How to use the app is in the `README.md` of the created folder.
 
-## 0.4.1 で変わったこと
+## What changed in 0.5.0
 
-- Hono を 5 に上げました（`hono ^5.0.0`。入る版は 5.0.0）。公開先の部品は、もう `@hono/*`（`@hono/aws-lambda`・`@hono/node-server`）を使っているので、書き換えたのは、5 で非推奨になった `createMiddleware`（`hono/factory`）を `defineMiddleware`（`hono/handler`）にした所だけです。サーバの応答は、前と同じです（Hono 4 のアプリと並べて、同じリクエストを送って比べました）
-- すでに作ったアプリは、自動では上がりません。上げるときは、`hono` を `^5.0.0` に直し、`createMiddleware` を使っていれば `defineMiddleware`（`hono/handler`）に置き換えます
+- You can choose the language, English or Japanese, when you create an app (`--lang en|ja`; an interactive run asks first, and `--yes` or no terminal uses your system language). The prompts, the messages, the docs of the new app (`README.md`, `CLAUDE.md`, `AGENTS.md`) and the text inside its code (test titles, tool output, git hook messages, workflow names, error messages) follow it. The screens already had both languages (`packages/i18n`) and are unchanged
+- `pnpm start` of an app created with Node.js + PostgreSQL + Docker (`--deploy node --docker-db`) did not work; it does now. "Start the local database and run a command" is now a single script, `db:run` in `apps/api` (PGlite or Docker), and `pnpm dev` and `pnpm start` go through it
+- An app created in Japanese differs from one from 0.4.1 only in these places: how `pnpm dev` and `pnpm start` are written for apps with PostgreSQL (they go through `db:run`; the behavior is the same, except that `pnpm start` with Docker is fixed as above), and a few sentences of its `README.md` and `CLAUDE.md` that did not match the code, which are corrected
+- This `README.md` is now in English; the Japanese version is `README.ja.md`
 
-## 0.4.0 で変わったこと
+## What changed in 0.4.1
 
-- 依存の受け取り方を、[InferDI](https://inferdi.com) にしました。`apps/api/src/container.ts` の 1 か所に登録して、ルートは `c.var.di.get('notes')` で受け取ります。model は、DB を受け取って関数の束を返す形（`noteModel(db)`）で、ルートから直に import すると ESLint が止めます。リクエストごとにスコープを開いて閉じるつなぎは、`apps/api/src/scope.ts` の短いミドルウェアで、InferDI の Hono 用の部品は使いません（Hono の版に縛られないためです）。API の形（`AppType`）と応答は、変わりません
-- テストで、1 つの部品だけを偽物にする道具（`apps/api/tests/app.ts` の `testApp`）と、その見本（`log.test.ts`）、スコープがリクエストごとに 1 回開いて 1 回閉じることを見る `scope.test.ts` を足しました
-- `--platform`: プラットフォームを呼ぶ部品も登録し、定期実行（消された利用者の掃除）は、入口でスコープを開いて閉じます
-- 作られるアプリの `CLAUDE.md` に、サーバで描くページの欄の注意を足しました（初めの値を入れた `<textarea defaultValue>` は、動き出すときに、入れた字が上書きされます）
-- すでに作ったアプリには、自動では入りません。入れるときは、新しく作ったアプリの `apps/api` と見比べてください
+- Hono is now version 5 (`hono ^5.0.0`; the installed version is 5.0.0). The deploy-target parts already use `@hono/*` (`@hono/aws-lambda`, `@hono/node-server`), so the only code that changed is `createMiddleware` (`hono/factory`), which Hono 5 deprecated, now `defineMiddleware` (`hono/handler`). The responses of the server are unchanged (checked by sending the same requests to an app on Hono 4 and to one on Hono 5)
+- Apps you created earlier are not upgraded automatically. To upgrade one, change `hono` to `^5.0.0` and, if you use `createMiddleware`, replace it with `defineMiddleware` (`hono/handler`)
 
-## 0.3.2 で変わったこと
+## What changed in 0.4.0
 
-- このひな形のコードを、公開のリポジトリ（https://github.com/OotaShikou/create-hono-tanstack-start）に置きました。npm のページから、コード・変更の記録・不具合の報告先を開けます。作られるアプリの中身は、0.3.1 と同じです
+- Dependencies are now handled with [InferDI](https://inferdi.com). They are registered in one place, `apps/api/src/container.ts`, and routes get them with `c.var.di.get('notes')`. A model takes the database and returns a bundle of functions (`noteModel(db)`), and ESLint stops a route from importing a model directly. The glue that opens and closes a scope for each request is a short middleware in `apps/api/src/scope.ts`; it does not use the Hono part of InferDI (so it is not tied to the Hono version). The shape of the API (`AppType`) and its responses are unchanged
+- Added a tool that replaces a single part in a test (`testApp` in `apps/api/tests/app.ts`), a sample of it (`log.test.ts`), and `scope.test.ts`, which checks that the scope opens and closes once per request
+- `--platform`: the part that calls the platform is registered too, and the scheduled job (cleaning up deleted users) opens and closes a scope at its entry
+- Added a note to `CLAUDE.md` of the created app about fields on server-rendered pages (a `<textarea defaultValue>` with an initial value has what you typed overwritten when the page starts up)
+- Apps you created earlier do not get this automatically. To adopt it, compare with the `apps/api` of a newly created app
 
-## 0.3.1 で変わったこと
+## What changed in 0.3.2
 
-- サーバで描くページ（`ssr: false` にしないページ）の送信ボタンは、画面が動き出すまで押せません。開いた直後に押すと、ブラウザのふつうの送信になり、URL に `?` が付いて読み込み直され、入れた字が消えていました。そのページの欄は、動き出す前に入れた字が残る形にする決まりも、作られるアプリの `CLAUDE.md` と README に書きました
-- `--platform`: プラットフォームの「メールを送れるか」（`GET /api/session` の `mail.ready`）を読み、`GET /api/me` に載せます。メールで知らせると画面に書く所は、送れないあいだ、「メールの送り元が、まだ設定されていないため、いまは、メールは送られません」と書く決まりです
-- `--platform`: プラットフォームの「申し込みを受け付けているか」（`GET /api/plans` の `open`）を読みます。受け付けていないあいだは、紹介のページの料金とメモの上限の案内に「有料のプランは、準備中です」と書き、プランを変える案内には送りません。料金を読む道には、書き込みとは別の、読むだけの回数の制限の束縛を使う決まりも書きました
-- ライセンスを MIT にしました（`LICENSE` を足しました）。このコマンドも、作られたアプリのコードも、自由に使えます
+- The code of this scaffold now lives in a public repository (https://github.com/OotaShikou/create-hono-tanstack-start). From the npm page you can open the code, the change log and the place to report problems. The contents of created apps are the same as in 0.3.1
 
-## 0.3.0 で変わったこと
+## What changed in 0.3.1
 
-- 公開先を 1 つ選ぶ形になりました（`--deploy cloudflare|aws|node`。以前の `--aws` と `--node` は使えません）。選んだ公開先のファイル・依存・コマンドだけが入ります
-- DB を選べます（PostgreSQL か SQLite。AWS は PostgreSQL だけ）。手元の PostgreSQL は、PGlite（既定。何も入れずに動く）か Docker（`--docker-db`）です
-- ログイン（better-auth。メールアドレスとパスワード）と DB（Drizzle）が入りました。見本として、ログインした人のメモ（一覧・追加・削除）が入っています
-- Cloudflare は、公式の `cf` コマンドで動かします（wrangler は使いません）。公開は `pnpm deploy:cf` の 1 コマンドで、`main` に入ったときに公開する GitHub Actions も入ります
-- 何も付けずに流すと、対話で選べます。`.` で、今のフォルダに作れます。作ったあと、`pnpm install` まで流します
-- `--platform <名前>` で、共通のログインと課金を持つプラットフォームに聞くアプリを作れます
-- コードの点数（目安）を測る `pnpm score` が入りました
-- 開発中の確かめは、手元の husky（コミットと push の前）でします。GitHub Actions は、開発中の push と pull request では回りません（`main` に入ったときに回ります）
+- On a server-rendered page (one without `ssr: false`), the submit button cannot be pressed until the page has started up. Before, pressing it right after opening made the browser submit the form normally: the URL got a `?`, the page reloaded and what you had typed was lost. The created app's `CLAUDE.md` and README now also state the rule that fields on such a page must keep what was typed before the page started up
+- `--platform`: reads whether the platform can send email (`mail.ready` in `GET /api/session`) and puts it in `GET /api/me`. Where a screen says it notifies by email, the rule is to say, while email cannot be sent, that the email sender is not set up yet so email is not sent for now
+- `--platform`: reads whether the platform accepts sign-ups (`open` in `GET /api/plans`). While it does not, the price section of the landing page and the note limit message say that paid plans are being prepared, and do not send people to change plans. The docs also state the rule that the route reading prices uses a read-only rate-limit binding, separate from the ones that write
+- The license is now MIT (a `LICENSE` file was added). You can freely use both this command and the code of the apps it creates
 
-## 不具合・要望
+## What changed in 0.3.0
 
-[GitHub の Issues](https://github.com/OotaShikou/create-hono-tanstack-start/issues) へ書いてください。このコマンドの中身（作る手順・ひな形・テスト）は、[リポジトリ](https://github.com/OotaShikou/create-hono-tanstack-start)にあります。直すときの注意は [DEVELOPMENT.md](https://github.com/OotaShikou/create-hono-tanstack-start/blob/main/DEVELOPMENT.md)、版ごとの変わったことと確かめたことは [CHANGELOG.md](https://github.com/OotaShikou/create-hono-tanstack-start/blob/main/CHANGELOG.md) にあります。
+- You now pick one deploy target (`--deploy cloudflare|aws|node`; the old `--aws` and `--node` no longer work). Only the files, dependencies and commands of the chosen target are included
+- You can pick the database (PostgreSQL or SQLite; AWS supports only PostgreSQL). The local PostgreSQL is PGlite (default; needs no install) or Docker (`--docker-db`)
+- Sign-in (better-auth; email and password) and the database (Drizzle) are included. As a sample, notes of the signed-in user (list, add, delete) are included
+- Cloudflare runs on the official `cf` command (not wrangler). Deploying is one command, `pnpm deploy:cf`, and a GitHub Actions workflow that deploys when changes land on `main` is included
+- Run with no flags, it lets you choose interactively. With `.`, it creates the app in the current folder. After creating, it runs `pnpm install`
+- `--platform <name>` creates an app that asks a platform with shared sign-in and billing
+- `pnpm score`, which measures a rough score for the code, is included
+- Checks during development run locally in husky (before commits and pushes). GitHub Actions do not run on pushes and pull requests during development (they run when changes land on `main`)
 
-## ライセンス
+## Issues and requests
 
-MIT です（`LICENSE`）。このコマンドが作ったアプリのコードは、自由に使えます。作ったアプリには `LICENSE` を入れません（作った人のプロジェクトなので、ライセンスは作った人が決めます）。
+Please open an issue on [GitHub Issues](https://github.com/OotaShikou/create-hono-tanstack-start/issues). The contents of this command (the creation steps, the template and the tests) are in the [repository](https://github.com/OotaShikou/create-hono-tanstack-start). Notes for changing it are in [DEVELOPMENT.md](https://github.com/OotaShikou/create-hono-tanstack-start/blob/main/DEVELOPMENT.md), and what changed in each version, with what was and was not verified, is in [CHANGELOG.md](https://github.com/OotaShikou/create-hono-tanstack-start/blob/main/CHANGELOG.md) (in Japanese).
+
+## License
+
+MIT (`LICENSE`). You can freely use the code of the apps this command creates. The created apps do not include a `LICENSE` file (they are the project of whoever created them, so that person chooses the license).

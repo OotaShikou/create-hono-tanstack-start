@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { basename, delimiter, dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as prettier from 'prettier'
+import { LANGUAGES, MESSAGES, sortedTable, translated } from './language.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PACKAGE_FIELDS = ['scripts', 'dependencies', 'devDependencies']
@@ -66,6 +67,9 @@ const PLUGIN_OPTIONS = ['plugins', 'tailwindStylesheet', 'tailwindFunctions']
 const RANDOM_VALUES = { BETTER_AUTH_SECRET: /^[\w-]{43}$/, POSTGRES_PASSWORD: /^[0-9a-f]{32,}$/ }
 const BUILTIN_PNPM = ['install', 'exec', 'dlx', 'add', 'run', 'i', 'remove', 'update', 'create']
 const SOURCES = ['template', 'targets'].map((dir) => join(HERE, dir))
+const ENGLISH_DOC = /\.en\.md$/
+const JAPANESE = /[\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]/
+const JAPANESE_LOCALES = 'packages/i18n/src/locales/ja/'
 const LIMITS = 'apps/api/src/limits.ts'
 const COMMIT_IDENTITY = ['user.name=t', 'user.email=t@example.com', 'commit.gpgsign=false'].flatMap(
   (setting) => ['-c', setting],
@@ -206,6 +210,7 @@ const env = {
   GIT_CONFIG_KEY_0: 'init.defaultBranch',
   GIT_CONFIG_VALUE_0: 'master',
   PATH: [fakeBin, process.env.PATH].join(delimiter),
+  LC_ALL: 'ja_JP.UTF-8',
   FAKE_PNPM_LOG: pnpmLog,
   FAKE_PNPM_EXIT: '99',
 }
@@ -309,16 +314,22 @@ const targetFiles = () =>
     .filter((entry) => entry.isDirectory())
     .flatMap((entry) => {
       const base = join(published, 'targets', entry.name)
-      return filesOf(base).map((file) => ({
-        target: entry.name,
-        file,
-        path: projectPath(relative(base, file)),
-      }))
+      return filesOf(base)
+        .filter((file) => !ENGLISH_DOC.test(file))
+        .map((file) => ({
+          target: entry.name,
+          file,
+          path: projectPath(relative(base, file)),
+        }))
     })
 
 const templateFiles = () => {
   const template = join(published, 'template')
-  return new Map(filesOf(template).map((file) => [projectPath(relative(template, file)), file]))
+  return new Map(
+    filesOf(template)
+      .filter((file) => !ENGLISH_DOC.test(file))
+      .map((file) => [projectPath(relative(template, file)), file]),
+  )
 }
 
 const inChosenOrder = (entries, chosen) =>
@@ -462,9 +473,36 @@ const checkDockerDb = (dir) => {
   assert.match(compose, /POSTGRES_PASSWORD: postgres\n/)
   assert.ok(readText(dir, 'apps/api/drizzle.config.ts').includes(url), 'drizzle.config.ts')
   assert.ok(
-    readJson(dir, 'apps/api/package.json').scripts.dev.includes(`DATABASE_URL=${url} `),
-    'apps/api の dev',
+    readJson(dir, 'apps/api/package.json').scripts['db:run'].includes(`DATABASE_URL=${url} `),
+    'apps/api の db:run',
   )
+}
+
+const PASSES_TO_DB = /\bpnpm (?:--filter \S+ )?db (?!&&)/
+
+const checkLocalDb = (dir, { deploy, db, dockerDb }) => {
+  if (db !== 'postgres') return
+  const scripts = readJson(dir, 'apps/api/package.json').scripts
+  const problems = []
+  if (!scripts['db:run']?.includes(dockerDb ? 'DATABASE_URL=' : '--include-database-url'))
+    problems.push('apps/api の db:run が、DATABASE_URL を渡さない')
+  if (!scripts.dev?.startsWith('pnpm db:run "'))
+    problems.push('apps/api の dev が、db:run を通っていない')
+  if (
+    deploy === 'node' &&
+    !readJson(dir, 'apps/server/package.json').scripts.start?.startsWith(
+      'pnpm --filter @app/api db:run "',
+    )
+  )
+    problems.push('apps/server の start が、apps/api の db:run を通っていない')
+  for (const file of filesOf(dir).filter(isPackageJson))
+    for (const [name, command] of Object.entries(readJson(file).scripts ?? {})) {
+      const label = `${relative(dir, file)} の ${name}`
+      const passes = PASSES_TO_DB.test(command) || command.includes('--include-database-url')
+      if (passes && (dockerDb || label !== 'apps/api/package.json の db:run'))
+        problems.push(`${label}: db に引数を渡している（--docker-db の db は docker compose）`)
+    }
+  assert.deepEqual(problems, [])
 }
 
 const checkScriptReferences = (dir) => {
@@ -744,26 +782,35 @@ const firstDifference = (actual, expected) => {
   return `${at + 1} 行目 ${column + 1} 文字目から違う。いま ${show(now, at < lines.length)} 整形後 ${show(next, at < formatted.length)}`
 }
 
-const checkFormatted = async (dir, label) => {
+const formatProblemsOf = async (dir, only) => {
   const { default: config } = await import(pathToFileURL(join(dir, 'prettier.config.mjs')).href)
   const options = { ...config }
   for (const key of PLUGIN_OPTIONS) delete options[key]
   const ignorePath = join(dir, '.prettierignore')
+  const problems = []
   for (const file of filesOf(dir).filter((path) => FORMATTED_FILES.test(path))) {
+    if (only && !only(relative(dir, file))) continue
     if ((await prettier.getFileInfo(file, { ignorePath, resolveConfig: false })).ignored) continue
     const text = readText(file)
-    const where = `${label}: ${relative(dir, file)}`
+    const where = relative(dir, file)
     let formatted
     try {
       formatted = await prettier.format(text, { ...options, filepath: file })
     } catch (error) {
-      assert.fail(`${where} を Prettier が読めない（${error.message.split('\n')[0]}）`)
+      problems.push(`${where} を Prettier が読めない（${error.message.split('\n')[0]}）`)
+      continue
     }
     if (formatted !== text)
-      assert.fail(
+      problems.push(
         `${where} が、プロジェクトの Prettier の決まりと違う（${firstDifference(text, formatted)}）`,
       )
   }
+  return problems
+}
+
+const checkFormatted = async (dir, label) => {
+  const [problem] = await formatProblemsOf(dir)
+  if (problem) assert.fail(`${label}: ${problem}`)
 }
 
 const checkScore = (dir) => {
@@ -944,8 +991,8 @@ const checkDevPorts = (dir, { deploy, expo, name, platform }) => {
 
 const SAMPLE_HEADING = '## 見本（メモ）を自分の機能に置き換えるとき、触る所\n'
 
-const checkSampleList = (dir, expo) => {
-  const section = readText(dir, 'CLAUDE.md').split(SAMPLE_HEADING)[1]?.split('\n## ')[0]
+const checkSampleList = (dir, expo, heading = SAMPLE_HEADING) => {
+  const section = readText(dir, 'CLAUDE.md').split(heading)[1]?.split('\n## ')[0]
   assert.ok(section, 'CLAUDE.md に、見本を置き換えるとき触る所の一覧がある')
   const paths = [...section.matchAll(/`((?:apps|packages)\/[^`\s]+)`/g)].map(([, path]) => path)
   assert.ok(paths.length >= 15, '一覧のファイルの数')
@@ -1128,6 +1175,7 @@ const checkProject = (
   checkLocalEnv(dir, { deploy, db })
   checkComposeEnv(dir)
   if (dockerDb) checkDockerDb(dir)
+  checkLocalDb(dir, { deploy, db, dockerDb })
   checkScriptReferences(dir)
   checkHookReferences(dir, files)
   checkShell(dir)
@@ -1508,10 +1556,10 @@ const checkReadmeTags = () => {
   const targets = readdirSync(join(HERE, 'targets'), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
-  const readmes = [
-    join(HERE, 'template', 'README.md'),
-    ...targets.map((name) => join(HERE, 'targets', name, 'README.md')),
-  ]
+  const readmes = ['README.md', 'README.en.md'].flatMap((file) => [
+    join(HERE, 'template', file),
+    ...targets.map((name) => join(HERE, 'targets', name, file)),
+  ])
   for (const file of readmes.filter((path) => existsSync(path)))
     for (const line of readText(file).split('\n')) {
       const tag = line.match(TAGGED_LINE)?.[2]
@@ -1552,8 +1600,13 @@ const checkPackedFiles = () => {
   )
   for (const path of [
     'index.mjs',
+    'language.mjs',
+    'translations.json',
     'README.md',
+    'README.ja.md',
     'LICENSE',
+    'template/README.en.md',
+    'template/CLAUDE.en.md',
     'template/_gitignore',
     'template/.node-version',
     'template/.prettierignore',
@@ -1684,6 +1737,7 @@ const checkOverlayRules = () => {
     )
   const everything = { cloudflare: true, mobile: true, ownLogin: true }
   put('index.mjs', readText(published, 'index.mjs'))
+  put('language.mjs', readText(published, 'language.mjs'))
   symlinkSync(join(HERE, 'node_modules'), join(fixture, 'node_modules'))
   put('template/_gitignore', 'node_modules/\n')
   put('template/.prettierignore', 'dist/\n')
@@ -1861,6 +1915,521 @@ const checkOverlayRules = () => {
   assert.ok(conflict.stderr.includes(join('targets', 'node-postgres', 'eslint.config.mjs')))
 }
 
+const CODE_TRANSLATIONS = sortedTable(readJson(HERE, 'translations.json'))
+const softFailures = []
+
+const soft = (name, problems) => {
+  if (problems.length > 0) softFailures.push({ name, problems })
+}
+
+const isDoc = (path) => path.endsWith('.md')
+const isJapaneseLocale = (path) => path.split(sep).join('/').includes(JAPANESE_LOCALES)
+const japaneseLine = (text) => text.split('\n').find((line) => JAPANESE.test(line))
+const placeholdersOf = (text) => [...text.matchAll(/\{(\w+)\}/g)].map(([, name]) => name).sort()
+
+const checkMessages = () => {
+  assert.deepEqual(LANGUAGES, ['ja', 'en'])
+  assert.deepEqual(
+    Object.keys(MESSAGES.en).sort(),
+    Object.keys(MESSAGES.ja).sort(),
+    'コマンドの文: 日本語と英語で、キーが同じ',
+  )
+  for (const key of Object.keys(MESSAGES.ja)) {
+    assert.doesNotMatch(MESSAGES.en[key], JAPANESE, `コマンドの文 ${key}: 英語に日本語の字がある`)
+    assert.deepEqual(
+      placeholdersOf(MESSAGES.en[key]),
+      placeholdersOf(MESSAGES.ja[key]),
+      `コマンドの文 ${key}: { } の名前が、日本語と英語で違う`,
+    )
+  }
+  for (const language of LANGUAGES)
+    assert.ok(
+      MESSAGES[language].usage.split('\n')[0].endsWith(' [--no-install] [--yes]'),
+      `${language} の使い方の 1 行目`,
+    )
+}
+
+const checkCodeTranslations = () => {
+  const used = new Set()
+  for (const file of SOURCES.flatMap((source) => filesOf(source))) {
+    const label = relative(HERE, file)
+    if (isDoc(label) || isJapaneseLocale(label) || basename(file) === '.DS_Store') continue
+    const text = readText(file)
+    for (const [ja] of CODE_TRANSLATIONS) if (text.includes(ja)) used.add(ja)
+    const left = japaneseLine(translated(text, CODE_TRANSLATIONS))
+    assert.equal(
+      left,
+      undefined,
+      `${label}: 対応表（translations.json）に無い日本語: ${left?.trim()}`,
+    )
+  }
+  for (const [ja, en] of CODE_TRANSLATIONS) {
+    assert.ok(used.has(ja), `translations.json に、どのファイルにも無いキー: ${ja.slice(0, 60)}`)
+    assert.doesNotMatch(en, JAPANESE, `translations.json の英語に日本語の字: ${en.slice(0, 60)}`)
+  }
+}
+
+const outlineOf = (text) => {
+  const lines = text.split('\n')
+  const headings = []
+  let fenced = false
+  let fences = 0
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) {
+      fences += 1
+      fenced = !fenced
+    } else if (!fenced) {
+      const heading = line.match(/^(#{1,6}) (.+)$/)
+      if (heading) headings.push({ level: heading[1].length, text: heading[2] })
+    }
+  }
+  return {
+    headings,
+    fences,
+    tags: lines.map((line) => line.match(TAGGED_LINE)?.[2]).filter((tag) => tag !== undefined),
+    dropped: [MOBILE_ONLY, CLOUDFLARE_ONLY, OWN_LOGIN_ONLY].map(
+      (pattern) => lines.filter((line) => pattern.test(line)).length,
+    ),
+  }
+}
+
+const sameOutline = (ja, en, where) => {
+  const problems = []
+  const levels = (outline) => outline.headings.map(({ level }) => level).join('')
+  if (levels(ja) !== levels(en))
+    problems.push(
+      `${where}: 見出しの数と段の深さが違う（日本語 ${ja.headings.length} 個 ${levels(ja)}・英語 ${en.headings.length} 個 ${levels(en)}）`,
+    )
+  if (ja.fences !== en.fences)
+    problems.push(`${where}: コードの囲みの数が違う（日本語 ${ja.fences}・英語 ${en.fences}）`)
+  if (ja.tags.join(',') !== en.tags.join(','))
+    problems.push(
+      `${where}: 行の印の並びが違う（日本語 ${ja.tags.join(',')}・英語 ${en.tags.join(',')}）`,
+    )
+  const [mobile, cloudflare, ownLogin] = ja.dropped.map((count, i) => [count, en.dropped[i]])
+  for (const [name, [a, b]] of [
+    ['expo か mobile', mobile],
+    ['cloudflare 系の語', cloudflare],
+    ['better-auth 系の語', ownLogin],
+  ])
+    if (a !== b)
+      problems.push(
+        `${where}: 行を落とす仕組みが見る語（${name}）を含む行の数が違う（日本語 ${a}・英語 ${b}）。違うと、英語と日本語で、残る行が変わる`,
+      )
+  return problems
+}
+
+const markdownSources = () =>
+  SOURCES.flatMap((source) =>
+    filesOf(source).filter((file) => isDoc(file) && !ENGLISH_DOC.test(file)),
+  )
+
+const docPairs = () => markdownSources().map((ja) => ({ ja, en: ja.replace(/\.md$/, '.en.md') }))
+
+const docPairProblems = () => {
+  const problems = []
+  for (const { ja, en } of docPairs()) {
+    const where = relative(HERE, en)
+    if (!existsSync(en)) {
+      problems.push(`${where}: ありません（${relative(HERE, ja)} の英語）`)
+      continue
+    }
+    const english = readText(en)
+    const left = japaneseLine(english)
+    if (left) problems.push(`${where}: 日本語の字が残っている: ${left.trim().slice(0, 60)}`)
+    problems.push(...sameOutline(outlineOf(readText(ja)), outlineOf(english), where))
+  }
+  for (const file of SOURCES.flatMap((source) => filesOf(source)).filter((f) =>
+    ENGLISH_DOC.test(f),
+  ))
+    if (!existsSync(file.replace(ENGLISH_DOC, '.md')))
+      problems.push(`${relative(HERE, file)}: 日本語の元の .md がありません`)
+  return problems
+}
+
+const headingProblems = () => {
+  const found = new Map()
+  for (const { ja, en } of docPairs()) {
+    if (!existsSync(en)) continue
+    const [a, b] = [ja, en].map((file) => outlineOf(readText(file)).headings)
+    if (a.length !== b.length || a.some(({ level }, i) => level !== b[i].level)) continue
+    a.forEach(({ text }, i) => {
+      const english = found.get(text) ?? new Map()
+      english.set(b[i].text, [...(english.get(b[i].text) ?? []), relative(HERE, en)])
+      found.set(text, english)
+    })
+  }
+  return [...found]
+    .filter(([, english]) => english.size > 1)
+    .map(
+      ([text, english]) =>
+        `「${text}」の英語が、ファイルによって違う: ${[...english]
+          .map(([name, files]) => `"${name}"（${files.join('・')}）`)
+          .join(' / ')}`,
+    )
+}
+
+const createWith = (lang, cwd, ...args) => create(cwd, '--lang', lang, ...args)
+
+const checkLanguageChoice = () => {
+  writeFileSync(join(root, 'a-file'), 'x')
+  const blank = { LC_ALL: '', LC_MESSAGES: '', LANG: '' }
+  const helpIn = (extraEnv, ...args) =>
+    runWith({ ...blank, ...extraEnv }, root, ...args, '--help').stdout
+  const languageOf = (stdout) =>
+    stdout.startsWith('使い方: ') ? 'ja' : stdout.startsWith('Usage: ') ? 'en' : stdout.slice(0, 20)
+  const fallback = execFileSync(
+    process.execPath,
+    ['-e', 'process.stdout.write(Intl.DateTimeFormat().resolvedOptions().locale)'],
+    { env: { ...env, ...blank }, encoding: 'utf8' },
+  )
+  for (const [settings, expected] of [
+    [{ LC_ALL: 'ja_JP.UTF-8' }, 'ja'],
+    [{ LC_ALL: 'en_US.UTF-8' }, 'en'],
+    [{ LC_ALL: 'C' }, 'en'],
+    [{ LANG: 'ja_JP.UTF-8' }, 'ja'],
+    [{ LANG: 'ja' }, 'ja'],
+    [{ LANG: 'en_US.UTF-8' }, 'en'],
+    [{ LANG: 'C' }, 'en'],
+    [{ LANG: 'C.UTF-8' }, 'en'],
+    [{ LC_MESSAGES: 'ja_JP.UTF-8' }, 'ja'],
+    [{ LC_ALL: 'en_US.UTF-8', LANG: 'ja_JP.UTF-8' }, 'en'],
+    [{ LC_ALL: 'ja_JP.UTF-8', LANG: 'en_US.UTF-8' }, 'ja'],
+    [{ LC_MESSAGES: 'en_US.UTF-8', LANG: 'ja_JP.UTF-8' }, 'en'],
+    [{ LC_MESSAGES: 'ja_JP.UTF-8', LANG: 'en_US.UTF-8' }, 'ja'],
+    [{}, /^ja/i.test(fallback) ? 'ja' : 'en'],
+  ])
+    assert.equal(languageOf(helpIn(settings)), expected, JSON.stringify(settings))
+  for (const [args, settings, expected] of [
+    [['--lang', 'en'], { LC_ALL: 'ja_JP.UTF-8' }, 'en'],
+    [['--lang=en'], { LC_ALL: 'ja_JP.UTF-8' }, 'en'],
+    [['--lang', 'ja'], { LC_ALL: 'en_US.UTF-8' }, 'ja'],
+    [['--lang=ja'], { LANG: 'en_US.UTF-8' }, 'ja'],
+  ])
+    assert.equal(
+      languageOf(helpIn(settings, ...args)),
+      expected,
+      `${args.join(' ')} ${JSON.stringify(settings)}`,
+    )
+  assert.equal(helpIn({ LC_ALL: 'en_US.UTF-8' }, '--lang', 'ja'), MESSAGES.ja.usage + '\n')
+  assert.equal(helpIn({ LC_ALL: 'ja_JP.UTF-8' }, '--lang', 'en'), MESSAGES.en.usage + '\n')
+  assert.equal(helpIn({ LC_ALL: 'ja_JP.UTF-8' }, '-h'), MESSAGES.ja.usage + '\n')
+
+  for (const [settings, language, message] of [
+    [{ LC_ALL: 'ja_JP.UTF-8' }, 'ja', '--lang には ja か en を指定してください（fr）'],
+    [{ LC_ALL: 'en_US.UTF-8' }, 'en', '--lang must be ja or en (got fr)'],
+  ]) {
+    const refused = runWith(settings, root, 'bad-lang-app', '--lang', 'fr', '--yes')
+    assert.equal(refused.status, 1, language)
+    assert.ok(refused.stderr.startsWith(`${message}\n\n`), refused.stderr.slice(0, 80))
+    assert.ok(refused.stderr.includes(MESSAGES[language].usage), `${language} の使い方も出る`)
+    assert.ok(!existsSync(join(root, 'bad-lang-app')))
+  }
+  for (const [settings, message] of [
+    [{ LC_ALL: 'ja_JP.UTF-8' }, '--lang には、値が要ります'],
+    [{ LC_ALL: 'en_US.UTF-8' }, '--lang needs a value'],
+  ])
+    assert.ok(
+      runWith(settings, root, 'bad-lang-app', '--yes', '--lang').stderr.startsWith(`${message}\n`),
+      message,
+    )
+
+  const english = (...args) => run(root, '--lang', 'en', ...args)
+  for (const [args, message] of [
+    [['--nope', 'x-app', '--yes'], 'Unknown option: --nope'],
+    [['--aws', 'x-app', '--yes'], '--aws is now --deploy aws'],
+    [['--node', 'x-app', '--yes'], '--node is now --deploy node'],
+    [['x-app', '--yes', '--db'], '--db needs a value'],
+    [['x-app', '--deploy', '--yes'], '--deploy needs a value'],
+    [['x-app', '--yes=1'], '--yes does not take a value'],
+    [['x-app', '--yes', '--db', 'mysql'], '--db must be postgres or sqlite (got mysql)'],
+    [
+      ['x-app', '--yes', '--deploy', 'gcp'],
+      '--deploy must be one of cloudflare, aws, node (got gcp)',
+    ],
+    [
+      ['x-app', '--yes', '--db', 'sqlite', '--deploy', 'aws'],
+      '--deploy aws runs on PostgreSQL (RDS), so it cannot be used with --db sqlite',
+    ],
+    [
+      ['x-app', '--yes', '--db', 'sqlite', '--docker-db'],
+      '--docker-db runs the local PostgreSQL in Docker, so it cannot be used with --db sqlite',
+    ],
+    [
+      ['x-app', '--yes', '--platform', 'Acme'],
+      '--platform must be the prefix of the platform Worker names',
+    ],
+    [
+      ['x-app', '--yes', '--platform', 'acme', '--deploy', 'aws'],
+      '--platform works only with Cloudflare, SQLite and no mobile app',
+    ],
+    [['one', 'two', '--yes'], 'Give only one folder (one two)'],
+  ]) {
+    const refused = english(...args)
+    assert.equal(refused.status, 1, args.join(' '))
+    assert.ok(
+      refused.stderr.startsWith(message),
+      `${args.join(' ')}: ${refused.stderr.slice(0, 100)}`,
+    )
+    assert.ok(refused.stderr.includes(MESSAGES.en.usage), `${args.join(' ')}: usage`)
+    assert.doesNotMatch(refused.stderr, JAPANESE, args.join(' '))
+    assert.ok(!existsSync(join(root, 'x-app')) && !existsSync(join(root, 'one')), args.join(' '))
+  }
+  assert.ok(
+    english('a-file', '--yes').stderr.startsWith(`${join(root, 'a-file')} is a file. Use another`),
+  )
+  const busyHere = workdir('busy-en')
+  writeFileSync(join(busyHere, 'notes.txt'), 'keep')
+  assert.match(
+    runWith({}, busyHere, '--lang', 'en', '.', '--yes').stderr,
+    /^The current folder is not empty \(/,
+  )
+}
+
+const checkSummaries = () => {
+  const problems = []
+  for (const language of LANGUAGES) {
+    for (const combo of [...COMBOS, PLATFORM_COMBO]) {
+      const work = workdir(`summary-${language}-${combo.name}`)
+      const shown = createWith(
+        language,
+        work,
+        'my-app',
+        '--no-expo',
+        ...publishArgs(combo, false),
+        ...(combo.platform ? ['--platform', combo.platform] : []),
+      )
+      assert.ok(
+        !shown.includes('Done. Next:'),
+        `${language} ${combo.name}: Done. Next: の行は出さない`,
+      )
+      assert.equal(JAPANESE.test(shown), language === 'ja', `${language} ${combo.name}`)
+      const readme = readText(work, 'my-app/README.md')
+      const headings = new Set([...readme.matchAll(/^#{1,6} (.+)$/gm)].map(([, title]) => title))
+      const quoted =
+        language === 'ja'
+          ? [...shown.matchAll(/README\.md の「([^」]+)」/g)]
+          : [...shown.matchAll(/README\.md, under "([^"]+)"/g)]
+      assert.ok(quoted.length > 0, `${language} ${combo.name}: README の節を指す案内`)
+      for (const [, title] of quoted)
+        if (!headings.has(title))
+          problems.push(
+            `${language} ${combo.name}: 案内が指す「${title}」が、README の見出しに無い`,
+          )
+    }
+  }
+  assert.deepEqual(
+    problems.filter((problem) => problem.startsWith('ja ')),
+    [],
+    '日本語の案内が指す節',
+  )
+  soft(
+    '英語の案内が指す README の節',
+    problems.filter((problem) => problem.startsWith('en ')),
+  )
+}
+
+const checkJapaneseBuilds = () => {
+  for (const combo of TARGET_COMBOS) {
+    const flags = [
+      ...publishArgs(combo, false),
+      ...(combo.platform ? ['--platform', combo.platform] : []),
+    ]
+    const [named, chosen] = ['named', 'chosen'].map((kind) => {
+      const work = workdir(`ja-${kind}-${combo.name}`)
+      if (kind === 'named') createWith('ja', work, 'my-app', '--no-expo', ...flags)
+      else create(work, 'my-app', '--no-expo', ...flags)
+      return join(work, 'my-app')
+    })
+    const only = (dir) =>
+      Object.fromEntries(
+        Object.entries(snapshot(dir)).filter(([path]) => !SECRET_FILES.includes(basename(path))),
+      )
+    assert.deepEqual(
+      only(named),
+      only(chosen),
+      `${combo.name}: --lang ja と、言語の設定が ja のとき`,
+    )
+    assert.deepEqual(
+      filesOf(named).filter((file) => ENGLISH_DOC.test(file)),
+      [],
+      `${combo.name}: 日本語のアプリに .en.md を入れない`,
+    )
+  }
+}
+
+const englishApp = (kind, combo, expo) => {
+  const work = workdir(`${kind}-${combo.name}-${expo ? 'expo' : 'plain'}`)
+  create(
+    work,
+    'my-app',
+    '--lang',
+    kind,
+    expo ? '--expo' : '--no-expo',
+    ...publishArgs(combo, false),
+    ...(combo.platform ? ['--platform', 'my-platform'] : []),
+  )
+  return join(work, 'my-app')
+}
+
+const docStructureProblems = (jaDir, enDir, where) => {
+  const problems = []
+  for (const file of filesOf(jaDir).filter((path) => isDoc(path))) {
+    const label = relative(jaDir, file)
+    const other = join(enDir, label)
+    if (!existsSync(other)) {
+      problems.push(`${where}: ${label} が英語のアプリに無い`)
+      continue
+    }
+    const english = readText(other)
+    const left = japaneseLine(english)
+    if (left)
+      problems.push(`${where}: ${label} に日本語の字が残っている: ${left.trim().slice(0, 60)}`)
+    problems.push(
+      ...sameOutline(outlineOf(readText(file)), outlineOf(english), `${where}: ${label}`),
+    )
+  }
+  return problems
+}
+
+const ENGLISH_DEPLOY_SECTIONS = {
+  cloudflare: 'Deploy to Cloudflare',
+  aws: 'Deploy to AWS',
+  node: 'Deploy to a Node.js server',
+}
+const ENGLISH_README_HEADINGS = [
+  'Run locally',
+  'Common commands',
+  'Working with an AI',
+  'What it does',
+  'About the template',
+  "What's included",
+]
+
+const englishHeadingOf = (jaFile, jaHeading) => {
+  const ja = outlineOf(readText(jaFile)).headings
+  const en = outlineOf(readText(jaFile.replace(/\.md$/, '.en.md'))).headings
+  return en[ja.findIndex(({ text }) => text === jaHeading)].text
+}
+
+const checkEnglishDocs = (dir, { deploy, db, expo }) => {
+  const where = `${deploy}-${db}`
+  const readme = readText(dir, 'README.md')
+  assert.ok(
+    readme.startsWith('# my-app\n\n('),
+    `${where}: README starts with the title and a one-line description`,
+  )
+  assert.deepEqual(
+    [...readme.matchAll(/^## (.+)$/gm)].slice(0, 6).map(([, heading]) => heading),
+    ENGLISH_README_HEADINGS,
+  )
+  assert.ok(readme.includes('git push -u origin main'), `${where}: git push`)
+  for (const [other, section] of Object.entries(ENGLISH_DEPLOY_SECTIONS))
+    assert.equal(readme.includes(section), other === deploy, `${where}: README: ${section}`)
+  if (deploy === 'cloudflare') assert.match(readme, /Workers Builds/)
+  for (const word of ['triggers.scheduled', 'local/scheduled'])
+    assert.equal(readme.includes(word), deploy === 'cloudflare', `${where}: README: ${word}`)
+  assert.equal(/pglite|54320/i.test(readme), db === 'postgres', `${where}: README: PGlite`)
+  assert.doesNotMatch(readme, OTHER_DB_WORDS[db], `${where}: README: words of the other database`)
+  assert.deepEqual(
+    [
+      ...new Set(
+        [...readme.matchAll(/Node\.js (\d+(?:\.\d+)?) or later/g)].map(([, version]) => version),
+      ),
+    ],
+    [deploy === 'cloudflare' ? CLOUDFLARE_NODE : NODE_MAJOR],
+    `${where}: README: one Node.js version, matching the deploy target`,
+  )
+  assert.ok(
+    !readme.split('\n').some((line) => TAGGED_LINE.test(line)),
+    `${where}: README: no row tags left`,
+  )
+  assert.match(readme, /Ctrl\+C/, `${where}: README: how to stop pnpm dev`)
+  const titles = new Set(
+    [...readme.matchAll(/^#{2,4} (.+)$/gm), ...readme.matchAll(/^\*\*(.+?)\*\*:/gm)].map(
+      ([, title]) => title,
+    ),
+  )
+  const pointer = readme
+    .split('\n')
+    .find((line) => line.startsWith('- How the database runs locally'))
+  assert.ok(pointer, `${where}: README: pointer to the local database`)
+  for (const [, section] of pointer.matchAll(/"([^"]+)"/g))
+    assert.ok(
+      titles.has(section),
+      `${where}: README points to "${section}", which is not a heading`,
+    )
+  checkSampleList(
+    dir,
+    expo,
+    `## ${englishHeadingOf(join(HERE, 'template/CLAUDE.md'), SAMPLE_HEADING.slice(3, -1))}\n`,
+  )
+  for (const file of ['CLAUDE.md', 'README.md'])
+    assert.ok(
+      readText(dir, file).includes("c.var.di.get('"),
+      `${where}: ${file}: how to get a dependency`,
+    )
+  for (const file of ['CLAUDE.md', 'README.md'])
+    assert.ok(readText(dir, file).includes('pnpm score'), `${where}: ${file}: pnpm score`)
+}
+
+const checkEnglishBuilds = async () => {
+  const docProblems = []
+  const formatDocProblems = []
+  for (const combo of TARGET_COMBOS)
+    for (const expo of combo.platform ? [false] : [false, true]) {
+      const where = `${combo.name}（Expo ${expo ? 'あり' : 'なし'}）`
+      const ja = englishApp('ja', combo, expo)
+      const en = englishApp('en', combo, expo)
+      const jaFiles = filesOf(ja).map((file) => relative(ja, file))
+      const enFiles = filesOf(en).map((file) => relative(en, file))
+      assert.deepEqual(
+        enFiles.sort(),
+        jaFiles.sort(),
+        `${where}: 英語と日本語で、ファイルの一覧が同じ`,
+      )
+      assert.deepEqual(
+        enFiles.filter((path) => ENGLISH_DOC.test(path)),
+        [],
+        `${where}: 英語のアプリに .en.md を入れない`,
+      )
+      const changed = []
+      for (const label of jaFiles.filter((path) => !SECRET_FILES.includes(basename(path)))) {
+        if (isDoc(label)) continue
+        const original = readText(ja, label)
+        const english = readText(en, label)
+        if (isJapaneseLocale(label)) {
+          assert.equal(english, original, `${where}: ${label} は、英語のアプリでも日本語のまま`)
+          continue
+        }
+        assert.equal(
+          english,
+          translated(original, CODE_TRANSLATIONS),
+          `${where}: ${label} は、日本語のファイルに対応表を当てたものと同じ`,
+        )
+        assert.equal(
+          japaneseLine(english),
+          undefined,
+          `${where}: ${label} に日本語の字が残っている`,
+        )
+        if (english !== original) changed.push(label)
+      }
+      assert.ok(changed.length > 0, `${where}: 対応表で変わるファイルがある`)
+      checkSyntax(
+        en,
+        filesOf(en).filter((file) => !SECRET_FILES.includes(basename(file))),
+      )
+      const formatProblems = await formatProblemsOf(en, (label) => !isDoc(label))
+      assert.deepEqual(formatProblems, [], `${where}: 英語のアプリの整形`)
+      const docsFormat = await formatProblemsOf(en, (label) => isDoc(label))
+      formatDocProblems.push(...docsFormat.map((problem) => `${where}: ${problem}`))
+      docProblems.push(...docStructureProblems(ja, en, where))
+      if (!combo.platform) checkEnglishDocs(en, { ...combo, expo })
+    }
+  soft('英語で作ったアプリの説明書き（.md）', docProblems)
+  soft('英語で作ったアプリの説明書きの整形', formatDocProblems)
+}
+
 const sourcesBefore = SOURCES.map(snapshot)
 
 try {
@@ -1873,7 +2442,8 @@ try {
   writeCommand(bareBin, 'git', [`exec "${gitPath}" "$@"`])
   mkdirSync(published)
   symlinkSync(join(HERE, 'node_modules'), join(published, 'node_modules'))
-  cpSync(join(HERE, 'index.mjs'), join(published, 'index.mjs'))
+  for (const file of ['index.mjs', 'language.mjs', 'translations.json'])
+    cpSync(join(HERE, file), join(published, file))
   for (const source of SOURCES)
     cpSync(source, join(published, basename(source)), { recursive: true })
   checkVersionsAgree()
@@ -1883,6 +2453,14 @@ try {
   checkTargetFolders()
   checkPackedFiles()
   checkOverlayRules()
+  checkMessages()
+  checkCodeTranslations()
+  soft('説明書きの対応（.md と .en.md）', docPairProblems())
+  soft('同じ日本語の見出しは、全部のファイルで、同じ英語', headingProblems())
+  checkLanguageChoice()
+  checkSummaries()
+  checkJapaneseBuilds()
+  await checkEnglishBuilds()
 
   const help = run(root, '--help')
   assert.equal(help.status, 0)
@@ -2292,7 +2870,17 @@ try {
 
   assert.equal(new Set(secrets).size, secrets.length)
   assert.deepEqual(SOURCES.map(snapshot), sourcesBefore)
-  console.log('ok')
+  if (softFailures.length === 0) console.log('ok')
+  else {
+    for (const { name, problems } of softFailures)
+      console.error(
+        `落ちている確かめ: ${name}（${problems.length} 件）\n${problems
+          .slice(0, 25)
+          .map((problem) => `  - ${problem}`)
+          .join('\n')}${problems.length > 25 ? '\n  - …' : ''}`,
+      )
+    process.exitCode = 1
+  }
 } finally {
   rmSync(root, { recursive: true, force: true })
 }

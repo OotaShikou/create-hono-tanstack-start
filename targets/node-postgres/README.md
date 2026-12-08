@@ -1,6 +1,7 @@
 **Node.js のサーバでの DB**: `DATABASE_URL` に PostgreSQL の接続文字列を入れます。サーバは、起動のたびに migration を当ててから待ち受けます。
 
-- `pnpm start` は、手元の DB（PGlite）を起こしてからサーバを起こします。`pnpm dev` と同じ DB を使うので、同時には動かせません
+- PGlite のとき、`pnpm start` は、手元の DB を起こしてからサーバを起こします。`pnpm dev` と同じ DB を使うので、同時には動かせません
+- [db-postgres-docker] `--docker-db` で作ったときは、`pnpm start` は、Docker の PostgreSQL（`pnpm dev` と同じコンテナ）を起こしてから、サーバを起こします。`pnpm start` を止めても、コンテナは動いたままで、データも残ります
 - 本物の PostgreSQL に向けて起こすときは、`DATABASE_URL='<接続文字列>' pnpm --filter @app/server start:server`（接続文字列には `&` が入ることが多いので、`'` で囲みます）
 - イメージを動かす例: `docker run -p 3000:3000 -e DATABASE_URL='<接続文字列>' -e BETTER_AUTH_SECRET=<秘密の値> -e BETTER_AUTH_URL=<公開した URL> my-app`
 
