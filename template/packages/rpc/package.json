@@ -19,7 +19,7 @@
     "@app/i18n": "workspace:*",
     "@tanstack/react-query": "5.108.4",
     "better-auth": "1.7.29",
-    "hono": "^4.13.23"
+    "hono": "^5.0.0"
   },
   "peerDependencies": {
     "react": "^19"

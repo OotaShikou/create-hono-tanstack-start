@@ -1,7 +1,7 @@
 ## Cloudflare
 
 - **サーバの入口は `apps/api/src/worker.ts`（Cloudflare Workers）。** Cloudflare だけの型や API は `worker.ts` 以外に書かない。
-- **Cloudflare の部品（`hono/cloudflare-workers`）は使わない。** Hono v5 で `hono` の外に出るため。
+- **Cloudflare の部品（`hono/cloudflare-workers`）は使わない。** Hono 5 で `hono` の外に出たため、`hono/cloudflare-workers` は無い。要るときは `@hono/cloudflare-workers`。
 - **画面は `VITE_API_URL` でサーバの URL を上書きする。** 本番のビルドで `VITE_API_URL` が無いと、`localhost` を向いたまま公開しないように `apps/web/vite.config.ts` がビルドを止める（環境変数 `LOCAL_BUILD` があるときは止めない）。手元のビルドの確認は `pnpm --filter @app/web build:local`（`LOCAL_BUILD=1 cf build`。`VITE_API_URL` が無いので、`DEFAULT_API_URL`（`API_PORT` の `localhost`）を向く。`cf build` は `--mode` を受け付けないので、モードではなく環境変数で分けている）。
 - **手元の秘密は `apps/api/.dev.vars`、Cloudflare へは `apps/api/.env.deploy`。** `pnpm deploy:cf` が `--secrets-file` で渡す。README の「Cloudflare に公開する」。`.dev.vars` は、無ければ `pnpm dev` が作る（`apps/api/package.json` の `dev:env`）。`.env.deploy` は作らない（公開の値なので、元の PC のものを写す）。
 - **Cloudflare の操作は `cf` コマンドでする。** 設定は各アプリの `cloudflare.config.ts`。公開は `pnpm deploy:cf`（DB の用意と migration も一緒に流れる）。アカウントに触るコマンド（`cf auth login`、`pnpm deploy:cf`、空実行でない `cf deploy` など）は、人に頼まれたときだけ流す。

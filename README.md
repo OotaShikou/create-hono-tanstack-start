@@ -77,6 +77,11 @@ DB の中身を見るのは、どの公開先でも `pnpm db:studio`（Drizzle S
 
 入るものの一覧: pnpm + turbo のモノレポ、`apps/api`（Hono + Drizzle + better-auth。vitest + Hono の `testClient` のテストの見本つき）、`apps/web`（TanStack Start + Tailwind CSS v4 + shadcn/ui + TanStack Query）、`apps/mobile`（Expo。画面と同じログインとメモ）、`packages/rpc`（Hono RPC の型つきフック）、`packages/i18n`（日本語と英語の文言）、ESLint / Prettier / husky（コミットと push の前の確かめ）、VS Code の設定、GitHub Actions（開発中の push と pull request では回らず、`main` に入ったときに回る。CI と、Cloudflare では、CI が通ったときだけ `pnpm deploy:cf` まで流す `deploy.yml`）、`pnpm score`（コードの点数（目安）。簡潔さ・重複・要所の決まり・型と lint・テストの 5 項目を、道具と数字で測る。`tools/score.mjs`）、`CLAUDE.md` / `AGENTS.md`。AWS と Node.js のサーバでは、画面と API を 1 つにまとめた Node.js のサーバ（`apps/server`）も入ります。手元用の秘密の値と、公開用の秘密の値は、作るときに別々の乱数で入れます。使い方は、作られたフォルダの `README.md` にあります。
 
+## 0.4.1 で変わったこと
+
+- Hono を 5 に上げました（`hono ^5.0.0`。入る版は 5.0.0）。公開先の部品は、もう `@hono/*`（`@hono/aws-lambda`・`@hono/node-server`）を使っているので、書き換えたのは、5 で非推奨になった `createMiddleware`（`hono/factory`）を `defineMiddleware`（`hono/handler`）にした所だけです。サーバの応答は、前と同じです（Hono 4 のアプリと並べて、同じリクエストを送って比べました）
+- すでに作ったアプリは、自動では上がりません。上げるときは、`hono` を `^5.0.0` に直し、`createMiddleware` を使っていれば `defineMiddleware`（`hono/handler`）に置き換えます
+
 ## 0.4.0 で変わったこと
 
 - 依存の受け取り方を、[InferDI](https://inferdi.com) にしました。`apps/api/src/container.ts` の 1 か所に登録して、ルートは `c.var.di.get('notes')` で受け取ります。model は、DB を受け取って関数の束を返す形（`noteModel(db)`）で、ルートから直に import すると ESLint が止めます。リクエストごとにスコープを開いて閉じるつなぎは、`apps/api/src/scope.ts` の短いミドルウェアで、InferDI の Hono 用の部品は使いません（Hono の版に縛られないためです）。API の形（`AppType`）と応答は、変わりません
