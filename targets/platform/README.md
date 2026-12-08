@@ -43,6 +43,7 @@ TanStack Start と Hono RPC で作るアプリの雛形です。DB（Drizzle）�
 | `tools/workers-dev.mjs`           | 公開の手順が使う、`workers.dev` の URL から、同じアカウントの別の Worker の URL を決める部品（`tools/workers-dev.test.mjs` が確かめる）                                                       |
 | `.vscode/`                        | 保存したときの整形と ESLint、フォルダを開くと走る型チェックの watch                                                                                                                           |
 | `CLAUDE.md` / `AGENTS.md`         | AI が読む、このリポジトリの決まり                                                                                                                                                             |
+| `@hono/cli`                       | AI が、サーバを起こさずに、API の道の一覧を見たり、リクエストを送ったりする道具（`hono` コマンド。使い方は `CLAUDE.md` の「サーバを起こさずに確かめる」）                                     |
 | ESLint / Prettier / husky / turbo | コミットの前に型・書式・コメント・API と画面の境目・秘密の混入・migration の作り忘れを、push の前に CI と同じもの（画面のビルドとサーバのテストは触ったときだけ）を、手元で確かめる           |
 | `.github/workflows/ci.yml`        | CI。`main` に入ったときだけ、下の `deploy.yml` が呼ぶ（GitHub Actions の無料の枠を、開発中の push や pull request で使わないため）                                                            |
 | `.github/workflows/deploy.yml`    | `main` に入ったら CI を流し、通ったときだけ `pnpm deploy:cf` を流す（下の「ログインを設定する」の「公開するとき」）                                                                           |

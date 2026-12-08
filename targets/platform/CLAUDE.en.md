@@ -43,3 +43,21 @@ The sample notes and the greeting (Hello World) are scattered across the files b
 - **For local checks, start the platform too.** Web app on `PLATFORM_WEB_PORT`, server on `PLATFORM_API_PORT` (the numbers are in `apps/api/src/limits.ts`). If this app's URL is not in the platform's app list, you cannot return after signing in.
 - **Server tests run with the stand-in for the platform (`apps/api/tests/platform.ts`) set as `PLATFORM` in `env`.** They never ask the real platform. `signedInCookie(email, plan)` creates a signed-in cookie. To fake just one dependency, use `testApp({ notes: fake })` (`apps/api/tests/app.ts`; the sample is `log.test.ts`). The `mail` of `GET /api/session` comes from `platformState.mailReady` (default `false`), and the answer of `GET /api/plans` comes from `platformState.plansAnswer` (default `open: true`).
 - **CORS is `allowedOrigin` in `apps/api/src/origins.ts` (only `WEB_ORIGIN` and the local `localhost`).** Security headers come from `apps/api/src/securityHeaders.ts` on the server and from `headers` in `apps/web/src/routes/__root.tsx` on the web app (CSP with a nonce). When you call a new destination, add it to the CSP's `connect-src`.
+
+## Check without starting the server
+
+The `hono` command (`@hono/cli`) lists the routes of `apps/api` and sends requests to it without starting the server (`pnpm dev`). It checks only the API (it does not look at the web app). Run `pnpm --filter @app/api exec hono …` from the top of the repository. You do not need to pass the entry file `apps/api/src/index.ts`. Requests go through Vite and run the same way as under `pnpm dev` (with the local D1 and the secrets in `apps/api/.dev.vars`).
+
+```bash
+pnpm --filter @app/api dev:env
+pnpm --filter @app/api db:migrate:local
+pnpm --filter @app/api exec hono routes --plain
+pnpm --filter @app/api exec hono request /api/hello --compact
+pnpm --filter @app/api exec hono request /api/notes --compact
+```
+
+- **There are two preparations.** `dev:env` creates `apps/api/.dev.vars` if it does not exist. `db:migrate:local` applies the migrations to the local D1 (`apps/api/.cloudflare/state`, the same one `pnpm dev` uses); run it the first time and after you add a migration.
+- **Sign-in is asked of the platform.** `/api/me` and `/api/notes` decide from the cookie they receive by asking the platform's `GET /api/session` (locally, on the number `PLATFORM_API_PORT`). If the platform is not running you get 503 (`platform unavailable`), and if it is running and there is no cookie you get 401. The last line above checks this.
+- **Send a signed-in flow with a cookie, in `hono batch`.** Start the platform and pass the signed-in cookie with `-H 'cookie: name=value'`. For routes that write, also add `-H 'origin: http://localhost:3000'` (any number works as long as it starts with `http://localhost:`). How to write the lines of `hono batch` (`expect`, `save`, `--compact`) is in `hono batch --help`. This flow has not been checked with the real platform.
+- **`hono diff` does not work in this scaffold.** It stops with `vite is not installed in this project`, but vite is installed (do not install it again): the temporary working folder that `hono diff` creates cannot see the `node_modules` at the top of the repository. After a change, check with `pnpm test`.
+- Checked with `@hono/cli` 1.0.0.

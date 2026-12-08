@@ -1088,6 +1088,50 @@ const checkEnvRecovery = (dir, { deploy }) => {
   assert.equal(envOf(dir, path).BETTER_AUTH_URL, original.BETTER_AUTH_URL)
 }
 
+const HONO_CLI = '@hono/cli'
+const HONO_CLI_HEADINGS = {
+  ja: '\n## サーバを起こさずに確かめる\n',
+  en: '\n## Check without starting the server\n',
+}
+const HONO_CLI_WORDS = {
+  sqlite: ['db:migrate:local', '.cloudflare/state', '/api/auth/sign-up/email'],
+  postgres: ['drizzle-kit migrate', 'DATABASE_URL', '-e pg', '/api/auth/sign-up/email'],
+  platform: ['db:migrate:local', 'PLATFORM_API_PORT', 'GET /api/session'],
+}
+
+const checkHonoCli = (dir, { deploy, db, platform }, language = 'ja') => {
+  const cloudflare = deploy === 'cloudflare'
+  const where = `${deploy}-${db}${platform ? '-platform' : ''}（${language}）`
+  const heading = HONO_CLI_HEADINGS[language]
+  const claude = readText(dir, 'CLAUDE.md')
+  assert.equal(
+    claude.split(heading).length - 1,
+    cloudflare ? 1 : 0,
+    `${where}: CLAUDE.md の ${heading.trim()}`,
+  )
+  assert.equal(
+    readText(dir, 'README.md').includes(`| \`${HONO_CLI}\``),
+    cloudflare,
+    `${where}: README の表の ${HONO_CLI}`,
+  )
+  const holders = filesOf(dir)
+    .filter(isPackageJson)
+    .filter((file) => {
+      const pkg = readJson(file)
+      return HONO_CLI in { ...pkg.dependencies, ...pkg.devDependencies }
+    })
+    .map((file) => relative(dir, file).split(sep).join('/'))
+  assert.deepEqual(holders, cloudflare ? ['apps/api/package.json'] : [], `${where}: ${HONO_CLI}`)
+  if (!cloudflare) return
+  const { devDependencies } = readJson(dir, 'apps/api/package.json')
+  assert.ok(devDependencies[HONO_CLI], `${where}: ${HONO_CLI} は apps/api の devDependencies`)
+  assert.ok(devDependencies.esbuild, `${where}: esbuild（vite の peer を満たす）`)
+  const section = claude.split(heading)[1].split('\n## ')[0]
+  for (const word of HONO_CLI_WORDS[platform ? 'platform' : db])
+    assert.ok(section.includes(word), `${where}: ${heading.trim()} に ${word}`)
+  assert.equal(section.includes('/api/auth/'), !platform, `${where}: 自前のログインの流れ`)
+}
+
 const checkDbWords = (files, db) => {
   const text = textOf(files.filter((file) => !DB_WORDS_EXEMPT.includes(basename(file))))
   assert.match(text, OWN_DB_WORDS[db])
@@ -1193,6 +1237,7 @@ const checkProject = (
   assert.ok(existsSync(join(dir, 'apps/web/src/routes/_app/index.tsx')), 'ホーム画面のルート')
   checkRequestLanguage(dir)
   checkServerWithoutText(dir)
+  checkHonoCli(dir, { deploy, db })
   checkEnvRecovery(dir, { deploy })
 }
 
@@ -1457,6 +1502,7 @@ const checkPlatformProject = (dir, { name, platform }) => {
   checkDi(dir)
   checkRequestLanguage(dir)
   checkServerWithoutText(dir)
+  checkHonoCli(dir, { deploy: 'cloudflare', db: 'sqlite', platform })
 }
 
 const withoutReact = (pkg) => {
@@ -2425,6 +2471,7 @@ const checkEnglishBuilds = async () => {
       formatDocProblems.push(...docsFormat.map((problem) => `${where}: ${problem}`))
       docProblems.push(...docStructureProblems(ja, en, where))
       if (!combo.platform) checkEnglishDocs(en, { ...combo, expo })
+      checkHonoCli(en, combo, 'en')
     }
   soft('英語で作ったアプリの説明書き（.md）', docProblems)
   soft('英語で作ったアプリの説明書きの整形', formatDocProblems)

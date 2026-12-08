@@ -43,3 +43,21 @@ pnpm モノレポ。手順は README.md。
 - **手元の確かめには、プラットフォームも起こす。** 画面 `PLATFORM_WEB_PORT`・サーバ `PLATFORM_API_PORT`（番号は `apps/api/src/limits.ts`）。プラットフォームの「アプリの一覧」に、このアプリの URL が載っていないと、ログインのあとに戻れない。
 - **サーバのテストは、プラットフォームの代わり（`apps/api/tests/platform.ts`）を、`env` の `PLATFORM` に入れて流す。** 本物のプラットフォームには聞かない。`signedInCookie(メール, プラン)` が、ログインした Cookie を作る。1 つの部品だけ偽物にするときは `testApp({ notes: 偽物 })`（`apps/api/tests/app.ts`。見本は `log.test.ts`）。`GET /api/session` の `mail` は `platformState.mailReady`（既定は `false`）で、`GET /api/plans` の答えは `platformState.plansAnswer`（既定は `open: true`）で返す。
 - **CORS は `apps/api/src/origins.ts` の `allowedOrigin`（`WEB_ORIGIN`・手元の `localhost` だけ）。** セキュリティのヘッダーは、サーバが `apps/api/src/securityHeaders.ts`、画面が `apps/web/src/routes/__root.tsx` の `headers`（CSP は nonce つき）。新しい接続先を呼ぶときは CSP の `connect-src` に足す。
+
+## サーバを起こさずに確かめる
+
+`hono` コマンド（`@hono/cli`）は、サーバ（`pnpm dev`）を起こさずに、`apps/api` の道の一覧を見たり、リクエストを送ったりする。API だけを確かめる（画面は見ない）。リポジトリの一番上で、`pnpm --filter @app/api exec hono …` と流す。入口の `apps/api/src/index.ts` は、引数に渡さなくてよい。リクエストは Vite を通り、`pnpm dev` と同じ形（手元の D1 と、`apps/api/.dev.vars` の秘密が入る）で動く。
+
+```bash
+pnpm --filter @app/api dev:env
+pnpm --filter @app/api db:migrate:local
+pnpm --filter @app/api exec hono routes --plain
+pnpm --filter @app/api exec hono request /api/hello --compact
+pnpm --filter @app/api exec hono request /api/notes --compact
+```
+
+- **前準備は 2 つ。** `dev:env` は、`apps/api/.dev.vars` が無ければ作る。`db:migrate:local` は、手元の D1（`apps/api/.cloudflare/state`。`pnpm dev` と同じもの）に migration を当てる（初回と、migration を足したあと）。
+- **ログインは、プラットフォームに聞く。** `/api/me` と `/api/notes` は、受けた Cookie を、プラットフォームの `GET /api/session`（手元は `PLATFORM_API_PORT` の番号）に聞いて決める。プラットフォームを起こしていないと 503（`platform unavailable`）、起こしていて Cookie が無いと 401 になる。上の最後の行は、その確かめ。
+- **ログインした流れは、Cookie を付けて `hono batch` で流す。** プラットフォームを起こし、ログインした Cookie を `-H 'cookie: 名前=値'` で渡す。書き込みの道には、`-H 'origin: http://localhost:3000'` も付ける（`http://localhost:` で始まれば、番号はどれでもよい）。`hono batch` の書き方は `hono batch --help`（`expect`・`save`・`--compact`）。この流れは、本物のプラットフォームとの組み合わせでは、確かめていない。
+- **`hono diff` は、このひな形では動かない。** `vite is not installed in this project` と止まるが、vite は入っている（入れ直さない）。`hono diff` が作る一時の作業フォルダから、リポジトリの一番上の `node_modules` が見えないため。変えたあとの確かめは、`pnpm test` でする。
+- 確かめたのは、`@hono/cli` 1.0.0。
