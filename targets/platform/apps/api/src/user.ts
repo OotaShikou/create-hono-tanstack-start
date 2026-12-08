@@ -1,4 +1,4 @@
-import { createMiddleware } from 'hono/factory'
+import { defineMiddleware } from 'hono/handler'
 import type { DiEnv } from './container'
 import { allowedOrigin } from './origins'
 import type { Session } from './platform'
@@ -9,7 +9,7 @@ export type UserEnv = DiEnv & {
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
-export const requireUser = createMiddleware<UserEnv>(async (c, next) => {
+export const requireUser = defineMiddleware<UserEnv>(async (c, next) => {
   const result = await c.var.di.get('platform').findSession(c.req.header('Cookie'))
   if (result.kind === 'unavailable') return c.json({ error: 'platform unavailable' }, 503)
   for (const cookie of result.cookies) c.header('Set-Cookie', cookie, { append: true })
