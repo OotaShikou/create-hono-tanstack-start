@@ -1,6 +1,6 @@
 {
   "name": "create-hono-tanstack-start",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "TanStack Start と Hono RPC で作るアプリの雛形。Drizzle と better-auth つき。公開先（Cloudflare・AWS・Node.js のサーバ）と DB（PostgreSQL・SQLite）を選べる。CLAUDE.md / AGENTS.md つき",
   "keywords": [
     "create",

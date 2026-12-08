@@ -2,7 +2,7 @@
 
 版ごとに、変えたことと、確かめたこと・確かめていないことを残します。
 
-## 次の版（まだ上げていません）で変わったこと
+## 0.3.2 で変わったこと
 
 - このひな形を、別のリポジトリの中の 1 つのパッケージから、独立した公開のリポジトリ（https://github.com/OotaShikou/create-hono-tanstack-start）に移しました。作られるアプリの中身は、0.3.1 と同じです。変わったのは、このリポジトリの道具です。(1) 依存の版を、元のリポジトリから写す仕組み（`prepack.mjs`）をやめ、`template/` と `targets/` の `package.json` に書いてある版を正としました（同じ依存の版が全部の場所でそろっていること・`better-auth` と `@better-auth/*` が 1 つの版であること・`template/package.json` に `packageManager` があることを、`test.mjs` の `checkVersionsAgree` が確かめます）。(2) 点を測る道具（`template/tools/score.mjs`）と、項目の文・合格点・式は、このひな形が持ちます（元のリポジトリの同じ道具と比べる確かめは、なくしました。`--platform` の `limits.ts` が `template/` と同じことは、引き続き確かめます）。(3) ESLint（コメントを書かない決まりつき。`index.mjs`・`test.mjs`・`targets/` を見ます。`template/` は、作られるアプリの中で確かめます）と Prettier の設定、`.node-version`、GitHub Actions（`main` への push と pull request で ESLint・Prettier・テスト、手で流す npm への公開）を、このリポジトリに置きました。(4) `test.mjs` から、よそのアプリの名前の一覧と、元のリポジトリを前提にした確かめを外し、例のプラットフォームの名前を `acme` にしました。確かめ（Node.js 26.14.0）: `pnpm install`・`pnpm check`・`pnpm test`。7 通り（Cloudflare + SQLite・Cloudflare + PostgreSQL・AWS・Node.js + PostgreSQL・Node.js + SQLite・`--platform`・Expo あり）を、移す前の 0.3.1 の `index.mjs` と、移したあとの `index.mjs` で作って `diff -r` で比べ、乱数の秘密の値のほかは、1 字も違いませんでした。npm に公開された 0.3.1 の包みの `index.mjs`・`template/`・`targets/` とも、1 字も違いません。移したあとの `index.mjs` で作った Cloudflare + SQLite のアプリで、`pnpm install`・`pnpm check`・`pnpm test`・`pnpm score`（5 項目とも 100 点）。`npm publish --dry-run`（公開はされません）で警告 0 行。確かめていないのは、GitHub Actions の実際の実行と、npm の Trusted Publishing の設定です（公開を許すリポジトリとワークフローのファイル名を、新しいリポジトリに合わせて直す必要があります）
 

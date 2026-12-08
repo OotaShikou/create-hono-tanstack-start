@@ -76,6 +76,10 @@ DB の中身を見るのは、どの公開先でも `pnpm db:studio`（Drizzle S
 
 入るものの一覧: pnpm + turbo のモノレポ、`apps/api`（Hono + Drizzle + better-auth。vitest + Hono の `testClient` のテストの見本つき）、`apps/web`（TanStack Start + Tailwind CSS v4 + shadcn/ui + TanStack Query）、`apps/mobile`（Expo。画面と同じログインとメモ）、`packages/rpc`（Hono RPC の型つきフック）、`packages/i18n`（日本語と英語の文言）、ESLint / Prettier / husky（コミットと push の前の確かめ）、VS Code の設定、GitHub Actions（開発中の push と pull request では回らず、`main` に入ったときに回る。CI と、Cloudflare では、CI が通ったときだけ `pnpm deploy:cf` まで流す `deploy.yml`）、`pnpm score`（コードの点数（目安）。簡潔さ・重複・要所の決まり・型と lint・テストの 5 項目を、道具と数字で測る。`tools/score.mjs`）、`CLAUDE.md` / `AGENTS.md`。AWS と Node.js のサーバでは、画面と API を 1 つにまとめた Node.js のサーバ（`apps/server`）も入ります。手元用の秘密の値と、公開用の秘密の値は、作るときに別々の乱数で入れます。使い方は、作られたフォルダの `README.md` にあります。
 
+## 0.3.2 で変わったこと
+
+- このひな形のコードを、公開のリポジトリ（https://github.com/OotaShikou/create-hono-tanstack-start）に置きました。npm のページから、コード・変更の記録・不具合の報告先を開けます。作られるアプリの中身は、0.3.1 と同じです
+
 ## 0.3.1 で変わったこと
 
 - サーバで描くページ（`ssr: false` にしないページ）の送信ボタンは、画面が動き出すまで押せません。開いた直後に押すと、ブラウザのふつうの送信になり、URL に `?` が付いて読み込み直され、入れた字が消えていました。そのページの欄は、動き出す前に入れた字が残る形にする決まりも、作られるアプリの `CLAUDE.md` と README に書きました
