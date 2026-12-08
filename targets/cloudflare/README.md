@@ -2,15 +2,15 @@
 
 手元の開発も公開も、公式の `cf` コマンドで動きます。Node.js は 26.12 以上が要ります（`cf` コマンドが求めます）。
 
-| 場所                           | 中身                                                                                                                                         |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/api/src/worker.ts`       | サーバの、Cloudflare だけの入口。サーバのほかのコードは、どの公開先でも同じ                                                                  |
-| `deploy.cf.mjs`                | Cloudflare に公開する一続きの手順（`pnpm deploy:cf`）。DB の用意と migration、サーバ、画面の順に公開する。サーバの分は `apps/api/deploy.mjs` |
-| `tools/run.mjs`                | 公開の手順（`deploy.cf.mjs`・`apps/api/deploy.mjs`）が使う、コマンドを流し、失敗したら止める部品                                             |
-| `apps/api/vitest.config.ts`    | 空の設定。`vite.config.ts` の Cloudflare のプラグインを、vitest に読ませないため                                                             |
-| `.husky/pre-push`              | push の前に、サーバ（`apps/api`）・`packages`・`tools` を触ったときだけ、サーバの公開の空実行（Cloudflare のアカウントには触らない）も流す   |
-| `.github/workflows/ci.yml`     | CI（`main` に入ったとき、下の `deploy.yml` が呼ぶ）。サーバの公開の空実行（Cloudflare のアカウントには触らない）も確かめる                   |
-| `.github/workflows/deploy.yml` | `main` に入ったら CI を流し、通ったときだけ `pnpm deploy:cf` を流す（下の「GitHub Actions で、main に入るたびに公開する」）                  |
+| 場所                           | 中身                                                                                                                                                                                                               |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/api/src/worker.ts`       | サーバの、Cloudflare だけの入口。サーバのほかのコードは、どの公開先でも同じ                                                                                                                                        |
+| `deploy.cf.mjs`                | Cloudflare に公開する一続きの手順（`pnpm deploy:cf`）。DB の用意と migration、サーバ、画面の順に公開する。サーバの分は `apps/api/deploy.mjs`                                                                       |
+| `tools/run.mjs`                | 公開の手順（`deploy.cf.mjs`・`apps/api/deploy.mjs`）が使う、コマンドを流し、失敗したら止める部品                                                                                                                   |
+| `apps/api/vitest.config.ts`    | 空の設定。`vite.config.ts` の Cloudflare のプラグインを、vitest に読ませないため                                                                                                                                   |
+| `.husky/pre-push`              | push の前に、サーバ（`apps/api`）・`packages`・`tools`・`pnpm-lock.yaml` を触ったとき（比べる先のブランチが無い、最初の push などは、いつも）に、サーバの公開の空実行（Cloudflare のアカウントには触らない）も流す |
+| `.github/workflows/ci.yml`     | CI（`main` に入ったとき、下の `deploy.yml` が呼ぶ）。サーバの公開の空実行（Cloudflare のアカウントには触らない）も確かめる                                                                                         |
+| `.github/workflows/deploy.yml` | `main` に入ったら CI を流し、通ったときだけ `pnpm deploy:cf` を流す（下の「GitHub Actions で、main に入るたびに公開する」）                                                                                        |
 
 ### 手元で動かすとき
 

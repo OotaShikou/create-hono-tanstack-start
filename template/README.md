@@ -43,7 +43,7 @@ pnpm dev
 
 このフォルダを、AI の道具（Claude Code・Codex など）で開いて、作りたいものを、ふつうの言葉で伝えます。作りの決まりは `CLAUDE.md` にあり（`AGENTS.md` は、それを読むように言う 1 行です）、AI は、それを読んで進めます。
 
-AI が変えたあとは、`pnpm check`・`pnpm test`・`pnpm score` で確かめられます。コミットと push の前の確かめ（husky）も、型・lint・書式・テストの誤りを止めます（テストは、サーバ・`packages`・`tools` を触った push のときです）。
+AI が変えたあとは、`pnpm check`・`pnpm test`・`pnpm score` で確かめられます。コミットと push の前の確かめ（husky）も、型・lint・書式・テストの誤りを止めます（テストは、サーバ・`packages`・`tools`・`pnpm-lock.yaml` を触った push のときです。比べる先のブランチ（`origin/HEAD` か `origin/main`）が無い、最初の push などは、いつも流します）。
 
 ## できること
 
@@ -136,7 +136,7 @@ TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（b
 
 **応答のヘッダーを、別のオリジンの画面から読む**: ファイル名の `Content-Disposition` などの応答のヘッダーは、`apps/api/src/index.ts` の `cors` の `exposeHeaders` にその名前を足さないと、ブラウザが読めません。
 
-**表を足す・変える**: `apps/api/src/db/schema/` を直して `pnpm db:generate` を流すと、`apps/api/migrations/` に migration ができます。migration を作らずにコミットすると、コミットの前の確かめが止めます。当て方は、下の「DB」の節から、たどれます。見本の表を自分の表に置き換えるとき、まだ公開していなければ、`apps/api/migrations/` を消して、`pnpm db:generate` で最初の migration を作り直してかまいません。手元の DB も、まっさらに戻します（戻し方は、手元の DB の説明にあります。場所は、上の「手元で動かす」の最後の行が指しています。古い migration が当たったままだと、新しい migration が落ちます）。公開したあとは、古い migration は消さず、新しく足します。
+**表を足す・変える**: `apps/api/src/db/schema/` を直して `pnpm db:generate` を流すと、`apps/api/migrations/` に migration ができます。migration を作らずにコミットすると、コミットの前の確かめが止めます。当て方は、下の「DB」の節から、たどれます。見本の表を自分の表に置き換えるとき、まだ公開していなければ、`apps/api/migrations/` を消して、`pnpm db:generate` で最初の migration を作り直してかまいません。手元の DB も、まっさらに戻します（戻し方は、手元の DB の説明にあります。場所は、上の「手元で動かす」の、「DB の手元での動き方は」で始まる行が指しています。古い migration が当たったままだと、新しい migration が落ちます）。公開したあとは、古い migration は消さず、新しく足します。
 
 **文言を足す**: 画面の文字はコードに書かず、`packages/i18n/src/locales/ja/<section>.ts` にキーを足して `t('section.key')` で引きます。`en` にも同じ形で足します（足りないと型チェックで落ちます）。節（`<section>.ts`）が 9 つ以上になると、`ja/index.ts` と `en/index.ts` の import の並びが、`pnpm score` の重複に数えられます（8 つまでは数えられません）。そのときは、いくつかの節を 1 つのファイルにまとめます。
 

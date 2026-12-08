@@ -1,7 +1,8 @@
 {
   "scripts": {
     "db": "pglite-server --db=.data --port=54320 --max-connections=50",
-    "dev": "pnpm db --include-database-url --run \"pnpm dev:app\"",
+    "db:run": "pnpm db --include-database-url --run",
+    "dev": "pnpm db:run \"pnpm dev:app\"",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio"
   },

@@ -96,6 +96,6 @@ pnpm score           # コードの点数（目安）。簡潔さ・重複・要
 
 `pnpm score` は、コードの点数を、AI を使わず、道具と数字で測る（何度流しても同じ点が出る）。AI がコードの点を付けるときは、`pnpm score --json` を流して、その結果をそのまま使う。項目の文・合格点・式（`apps/api/src/limits.ts` の `SCORE_ITEMS`・`SCORE_TARGET`・`scoreOf`）と `tools/score.mjs` は、採点の共通の基準なので、変えない。
 
-開発中の確かめは、手元の husky がする。コミットの前は typecheck と、staged のファイルの eslint / prettier、API キーやシークレットの値の混入、schema（`apps/api/src/db/schema/`）を変えたのに migration を作って add していないことを止める。push の前は、CI と同じ `pnpm check` を流し、画面か packages を触ったときだけ `pnpm check:routes` を、サーバか packages か tools を触ったときだけ `pnpm test` も流す。
+開発中の確かめは、手元の husky がする。コミットの前は typecheck と、staged のファイルの eslint / prettier、API キーやシークレットの値の混入、schema（`apps/api/src/db/schema/`）を変えたのに migration を作って add していないことを止める。push の前は、CI と同じ `pnpm check` を流し、画面か packages か `pnpm-lock.yaml` を触ったときだけ `pnpm check:routes` を、サーバか packages か tools か `pnpm-lock.yaml` を触ったときだけ `pnpm test` も流す。比べる先のブランチ（`origin/HEAD` か `origin/main`）が無いとき（最初の push など）は、触ったかを見ずに、全部流す。
 
 GitHub の CI は `main` に入ったときだけ回る（GitHub Actions の無料の枠を、開発中の push や pull request で使わないため）。

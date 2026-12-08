@@ -1,6 +1,6 @@
 {
   "scripts": {
-    "start": "pnpm --filter @app/api db --include-database-url --run \"pnpm --filter @app/server start:server\"",
+    "start": "pnpm --filter @app/api db:run \"pnpm --filter @app/server start:server\"",
     "start:server": "node --env-file-if-exists=../../.env dist/node/node.mjs"
   },
   "devDependencies": {

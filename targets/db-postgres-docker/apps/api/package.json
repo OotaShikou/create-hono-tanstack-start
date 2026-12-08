@@ -1,7 +1,7 @@
 {
   "scripts": {
     "db": "docker compose --file ../../compose.dev.yaml up --detach --wait",
-    "dev": "pnpm db && DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54320/postgres pnpm dev:app",
+    "db:run": "pnpm db && DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54320/postgres sh -c",
     "db:studio": "pnpm db && drizzle-kit studio"
   }
 }

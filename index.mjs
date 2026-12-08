@@ -17,8 +17,23 @@ import {
 import { homedir } from 'node:os'
 import { basename, dirname, join, parse, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  JOINERS,
+  LANGUAGES,
+  LANGUAGE_QUESTION,
+  MESSAGES,
+  format,
+  languageOfArgv,
+  languageOfLocale,
+  sortedTable,
+  translated,
+} from './language.mjs'
 
 const NODE_MAJOR = 26
+
+let lang = languageOfArgv(process.argv.slice(2)) ?? languageOfLocale()
+
+const say = (key, params) => format(MESSAGES[lang][key], params)
 
 const die = (message) => {
   console.error(message)
@@ -26,9 +41,7 @@ const die = (message) => {
 }
 
 if (Number(process.versions.node.split('.')[0]) < NODE_MAJOR)
-  die(
-    `Node.js ${NODE_MAJOR} 以上が要ります（いまは ${process.version}）。Node.js を上げてから、もう一度流してください。`,
-  )
+  die(say('nodeTooOld', { major: NODE_MAJOR, current: process.version }))
 
 const { parseArgs } = await import('node:util')
 const { cancel, confirm, intro, isCancel, log, outro, select, text } =
@@ -69,30 +82,30 @@ const TAGGED_LINE = /^(- )?\[([a-z-]+)\] /
 const APPENDED = ['_gitignore', '.dockerignore', '.env.example', '.prettierignore']
 const MERGED_FIELDS = ['scripts', 'dependencies', 'devDependencies']
 const SORTED_FIELDS = ['dependencies', 'devDependencies']
-const DEPLOY_CHOICES = {
-  cloudflare: { label: 'Cloudflare', hint: 'サーバと画面を Workers に出します' },
-  aws: { label: 'AWS', hint: 'CloudFront + Lambda + RDS' },
-  node: { label: 'Node.js のサーバ', hint: 'Docker。自分のサーバや VPS に' },
-}
-const DEPLOYS = Object.keys(DEPLOY_CHOICES)
+const DEPLOYS = ['cloudflare', 'aws', 'node']
 const DBS = ['postgres', 'sqlite']
-const DB_CHOICES = {
-  cloudflare: [
-    {
-      value: 'postgres',
-      label: 'PostgreSQL',
-      hint: '既定。Hyperdrive を通して、Neon などにつなぎます',
-    },
-    { value: 'sqlite', label: 'SQLite', hint: 'D1' },
-  ],
-  node: [
-    { value: 'postgres', label: 'PostgreSQL', hint: '既定' },
-    { value: 'sqlite', label: 'SQLite', hint: 'libSQL。ファイルか、Turso など' },
-  ],
-}
+const ENGLISH_DOC = /\.en\.md$/
+const JAPANESE_LOCALES = join('packages', 'i18n', 'src', 'locales', 'ja')
+const deployChoice = (value) =>
+  ({
+    cloudflare: { label: 'Cloudflare', hint: say('deployCloudflareHint') },
+    aws: { label: 'AWS', hint: say('deployAwsHint') },
+    node: { label: say('deployNodeLabel'), hint: say('deployNodeHint') },
+  })[value]
+const dbChoices = (deploy) =>
+  ({
+    cloudflare: [
+      { value: 'postgres', label: 'PostgreSQL', hint: say('dbPostgresCloudflareHint') },
+      { value: 'sqlite', label: 'SQLite', hint: say('dbSqliteCloudflareHint') },
+    ],
+    node: [
+      { value: 'postgres', label: 'PostgreSQL', hint: say('dbPostgresNodeHint') },
+      { value: 'sqlite', label: 'SQLite', hint: say('dbSqliteNodeHint') },
+    ],
+  })[deploy]
 const POSTGRES_ONLY = [
-  [({ deploy }) => deploy === 'aws', '--deploy aws は PostgreSQL（RDS）で動かします'],
-  [(values) => values['docker-db'], '--docker-db は手元の PostgreSQL を Docker で動かします'],
+  [({ deploy }) => deploy === 'aws', 'postgresOnlyAws'],
+  [(values) => values['docker-db'], 'postgresOnlyDockerDb'],
 ]
 const PLATFORM_ONLY = [
   [
@@ -104,6 +117,7 @@ const PLATFORM_ONLY = [
   [(values) => values.expo, () => '--expo'],
 ]
 const OPTIONS = {
+  lang: { type: 'string' },
   db: { type: 'string' },
   'docker-db': { type: 'boolean' },
   expo: { type: 'boolean' },
@@ -114,37 +128,7 @@ const OPTIONS = {
   help: { type: 'boolean', short: 'h' },
 }
 const RENAMED_OPTIONS = { '--aws': '--deploy aws', '--node': '--deploy node' }
-const USAGE = `使い方: npm create hono-tanstack-start@latest [フォルダ] -- [--deploy cloudflare|aws|node] [--db postgres|sqlite] [--docker-db] [--no-expo] [--platform <名前>] [--no-install] [--yes]
-
-  フォルダ      作る場所。「.」なら今のフォルダ（空のとき）に作る
-  --deploy      どこにデプロイするか。cloudflare（既定）・aws（CloudFront + Lambda + RDS）・node（Node.js のサーバ。Docker）。選んだ 1 つに合うものだけを作る
-  --db          DB の種類。postgres（既定）か sqlite（cloudflare では D1、node では libSQL）。aws は postgres（RDS）だけ
-  --docker-db   手元の PostgreSQL を Docker で動かす（既定は、何も入れずに動く PGlite）。postgres のときだけ
-  --no-expo     スマホアプリ（Expo）を入れない
-  --expo        スマホアプリ（Expo）を入れる（既定）
-  --platform    ログインを自分で持たず、共通のログインと課金を持つプラットフォームに聞くアプリを作る。<名前> は、プラットフォームの Worker の名前の頭（<名前>-api・<名前>-web）。cloudflare・sqlite・スマホなしでだけ使える（聞かずに、この組み合わせにする）
-  --no-install  作ったあとに pnpm install をしない
-  --yes, -y     何も聞かずに既定で作る（作ったあとの起動もしない）
-  --help, -h    この説明を出す
-
-何も付けずに端末で流すと、フラグで決まっていないものを、この順に選べます。
-  1. 作るフォルダの名前
-  2. どこにデプロイしますか？ Cloudflare（既定）・AWS・Node.js のサーバ
-  3. DB はどうしますか？ PostgreSQL か SQLite（AWS は PostgreSQL だけなので聞きません）
-  4. 手元の PostgreSQL はどう動かしますか？ PGlite か Docker（PostgreSQL のとき）
-  5. Expo（スマホアプリ）も入れますか？
---yes か、端末につながっていないときは、聞かずに既定（Cloudflare・PostgreSQL・PGlite・Expo あり）で作ります。
-
-作ると、pnpm install まで流します。対話のときは、そのまま手元で起動する（pnpm dev）かを聞きます。
-公開は、cloudflare なら pnpm deploy:cf、aws なら pnpm deploy:aws（手元の Floci で試すのは pnpm deploy:aws:local。Docker が要ります。DB の RDS は公開のときに一緒にできます）、node なら pnpm build:node のあと pnpm start です。`
-const GIT_NOTES = {
-  existing:
-    'すでに git の管理の中にあるフォルダなので、git init はしていません。コミット前の確認（husky）は、このフォルダが git リポジトリの一番上（.git がある場所）のときだけ入ります。',
-  missing:
-    'git が見つからなかったので、git init と依存の追加（pnpm install）はしていません。コミット前の確認（husky）は git を使うので、git を入れて git init をしてから、pnpm install してください。',
-}
-const PNPM_NOTE =
-  'pnpm が見つからなかったので、依存は入れていません。pnpm を入れて（npm install -g pnpm）から、上の手順を進めてください。'
+const gitNotes = () => ({ existing: say('gitExisting'), missing: say('gitMissing') })
 
 const read = (path) => readFileSync(path, 'utf8')
 
@@ -153,33 +137,38 @@ const argsMessage = ({ code, message }) => {
   if (name === undefined) return message
   if (code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION')
     return name in RENAMED_OPTIONS
-      ? `${name} は、${RENAMED_OPTIONS[name]} になりました`
-      : `知らないオプションです: ${name}`
+      ? say('optionRenamed', { name, renamed: RENAMED_OPTIONS[name] })
+      : say('optionUnknown', { name })
   if (code === 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE')
-    return OPTIONS[name.slice(2)]?.type === 'boolean'
-      ? `${name} には、値を付けられません`
-      : `${name} には、値が要ります`
+    return say(OPTIONS[name.slice(2)]?.type === 'boolean' ? 'optionNoValue' : 'optionNeedsValue', {
+      name,
+    })
   return message
 }
+
+const withUsage = (message) => `${message}\n\n${say('usage')}`
 
 const readArgs = () => {
   try {
     return parseArgs({ allowPositionals: true, allowNegative: true, options: OPTIONS })
   } catch (error) {
-    return die(`${argsMessage(error)}\n\n${USAGE}`)
+    return die(withUsage(argsMessage(error)))
   }
 }
 
 const chosen = (answer) => {
   if (!isCancel(answer)) return answer
-  cancel('やめました')
+  cancel(say('cancelled'))
   return process.exit(1)
 }
 
-const YES_NO = { initialValue: true, active: 'はい', inactive: 'いいえ' }
+const yesNo = () => ({ initialValue: true, active: say('yes'), inactive: say('no') })
 
 const askStart = async () =>
-  (await confirm({ ...YES_NO, message: 'このまま手元で起動しますか？', withGuide: false })) === true
+  (await confirm({ ...yesNo(), message: say('askStart'), withGuide: false })) === true
+
+const askLanguage = async () =>
+  chosen(await select({ ...LANGUAGE_QUESTION, initialValue: lang, showInstructions: false }))
 
 const nameOf = (typed) => typed?.trim() || PLACEHOLDER
 
@@ -187,7 +176,7 @@ const askDir = async () =>
   nameOf(
     chosen(
       await text({
-        message: '作るフォルダの名前（「.」なら今のフォルダ）',
+        message: say('askDir'),
         placeholder: PLACEHOLDER,
         defaultValue: PLACEHOLDER,
         validate: (typed) => folderProblem(resolve(nameOf(typed))),
@@ -198,12 +187,13 @@ const askDir = async () =>
 const askDeploy = async (db) =>
   chosen(
     await select({
-      message: 'どこにデプロイしますか？',
-      options: Object.entries(DEPLOY_CHOICES).map(([value, { label, hint }]) =>
-        value === 'aws' && db === 'sqlite'
-          ? { value, label, hint: 'SQLite では選べません。PostgreSQL だけです', disabled: true }
-          : { value, label, hint },
-      ),
+      message: say('askDeploy'),
+      options: DEPLOYS.map((value) => {
+        const { label, hint } = deployChoice(value)
+        return value === 'aws' && db === 'sqlite'
+          ? { value, label, hint: say('awsNeedsPostgres'), disabled: true }
+          : { value, label, hint }
+      }),
       showInstructions: false,
     }),
   )
@@ -211,8 +201,8 @@ const askDeploy = async (db) =>
 const askDb = async (deploy) =>
   chosen(
     await select({
-      message: 'DB はどうしますか？',
-      options: DB_CHOICES[deploy],
+      message: say('askDb'),
+      options: dbChoices(deploy),
       showInstructions: false,
     }),
   )
@@ -220,10 +210,10 @@ const askDb = async (deploy) =>
 const askDockerDb = async () =>
   chosen(
     await select({
-      message: '手元の PostgreSQL はどう動かしますか？',
+      message: say('askDockerDb'),
       options: [
-        { value: false, label: 'PGlite', hint: '既定。何も入れずに動きます' },
-        { value: true, label: 'Docker', hint: 'Docker が要ります' },
+        { value: false, label: 'PGlite', hint: say('dockerDbPgliteHint') },
+        { value: true, label: 'Docker', hint: say('dockerDbDockerHint') },
       ],
       showInstructions: false,
     }),
@@ -232,11 +222,11 @@ const askDockerDb = async () =>
 const decideDb = async (values, deploy) => {
   if (values.db !== undefined) return values.db
   if (deploy === 'aws') {
-    log.info('DB は RDS の PostgreSQL です')
+    log.info(say('dbIsRds'))
     return 'postgres'
   }
   if (values['docker-db']) {
-    log.info('DB は PostgreSQL にします（--docker-db は PostgreSQL のときだけ使えます）')
+    log.info(say('dbIsPostgresForDockerDb'))
     return 'postgres'
   }
   return askDb(deploy)
@@ -244,11 +234,13 @@ const decideDb = async (values, deploy) => {
 
 const choiceLine = ({ deploy, db, dockerDb, expo, platform }) =>
   [
-    `公開先: ${DEPLOY_CHOICES[deploy].label}`,
-    `DB: ${db === 'postgres' ? `PostgreSQL（手元は ${dockerDb ? 'Docker' : 'PGlite'}）` : 'SQLite'}`,
-    `スマホアプリ: ${expo ? 'あり' : 'なし'}`,
-    ...(platform ? [`ログイン: プラットフォーム（${platform}）`] : []),
-  ].join(' ／ ')
+    say('choiceDeploy', { label: deployChoice(deploy).label }),
+    db === 'postgres'
+      ? say('choiceDbPostgres', { local: dockerDb ? 'Docker' : 'PGlite' })
+      : say('choiceDbSqlite'),
+    say('choiceMobile', { state: say(expo ? 'choiceMobileYes' : 'choiceMobileNo') }),
+    ...(platform ? [say('choicePlatform', { platform })] : []),
+  ].join(JOINERS[lang].choices)
 
 const PLATFORM_CHOICES = { deploy: 'cloudflare', db: 'sqlite', dockerDb: false, expo: false }
 
@@ -256,9 +248,7 @@ const askChoices = async (values) => {
   const deploy = values.deploy ?? (await askDeploy(values.db))
   const db = await decideDb(values, deploy)
   const dockerDb = values['docker-db'] ?? (db === 'postgres' && (await askDockerDb()))
-  const expo =
-    values.expo ??
-    chosen(await confirm({ ...YES_NO, message: 'Expo（スマホアプリ）も入れますか？' }))
+  const expo = values.expo ?? chosen(await confirm({ ...yesNo(), message: say('askExpo') }))
   return { deploy, db, dockerDb, expo }
 }
 
@@ -276,13 +266,14 @@ const choicesOf = (values, interactive) => {
 
 const answers = async ({ values, positionals: [named] }, interactive) => {
   if (interactive) intro('create-hono-tanstack-start')
+  if (interactive && values.lang === undefined) lang = await askLanguage()
   const dir = named || (interactive ? await askDir() : PLACEHOLDER)
   const problem = folderProblem(resolve(dir))
   if (problem) die(problem)
   const result = { dir, platform: values.platform, ...(await choicesOf(values, interactive)) }
   if (interactive) {
     log.info(choiceLine(result))
-    outro('この内容で作ります')
+    outro(say('outro'))
   }
   return result
 }
@@ -315,18 +306,11 @@ const isFile = (path) => existsSync(path) && !statSync(path).isDirectory()
 const isHere = (target) => target === process.cwd()
 
 const FOLDER_PROBLEMS = [
-  [
-    isPersonal,
-    (target) =>
-      `${target} は、ふだん使うフォルダ（ホーム・デスクトップ・書類・ダウンロード）かディスクの一番上なので、ここには作りません。新しいフォルダを作ってその中で実行するか、フォルダの名前を指定してください`,
-  ],
-  [isFile, (target) => `${target} は、ファイルです。別の名前か、空のフォルダを指定してください`],
+  [isPersonal, (target) => say('folderPersonal', { target })],
+  [isFile, (target) => say('folderIsFile', { target })],
   [
     (target) => !isEmpty(target),
-    (target) =>
-      isHere(target)
-        ? `今のフォルダは空ではありません（${target}）。空のフォルダで実行するか、フォルダの名前を指定してください`
-        : `${target} は空ではありません。別の名前か、空のフォルダを指定してください`,
+    (target) => say(isHere(target) ? 'folderHereNotEmpty' : 'folderNotEmpty', { target }),
   ],
 ]
 
@@ -426,7 +410,7 @@ const overlay = (source, target, replacing = false) => {
       writeFileSync(to, (replacing ? withSections : appended)(read(to), read(from)))
     else if (APPENDED.includes(entry.name)) writeFileSync(to, appended(read(to), read(from)))
     else if (replacing) copyFileSync(from, to)
-    else throw new Error(`ひな形の誤り: ${relative(HERE, from)} は、すでにあるファイルに重なります`)
+    else throw new Error(say('templateConflict', { path: relative(HERE, from) }))
   }
 }
 
@@ -452,7 +436,7 @@ const portsOf = (target, platform) => {
   const text = read(join(target, LIMITS))
   const portOf = (name) => {
     const found = text.match(new RegExp(`export const ${name} = (\\d+)`))
-    if (!found) throw new Error(`ひな形の誤り: ${LIMITS} に ${name} がありません`)
+    if (!found) throw new Error(say('templateMissingPort', { limits: LIMITS, name }))
     return Number(found[1])
   }
   return {
@@ -499,11 +483,25 @@ const withVariants = (text, targets) => {
   return kept.length === lines.length ? joined : joined.replace(/\n{3,}/g, '\n\n')
 }
 
+const settleDocs = (target) => {
+  for (const entry of readdirSync(target, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !ENGLISH_DOC.test(entry.name)) continue
+    const english = join(entry.parentPath, entry.name)
+    if (lang === 'en')
+      renameSync(english, join(entry.parentPath, entry.name.replace(ENGLISH_DOC, '.md')))
+    else rmSync(english)
+  }
+}
+
+const keepsJapanese = (path) => path.endsWith('.md') || path.includes(JAPANESE_LOCALES)
+
 const scaffold = ({ target, name, deploy, db, dockerDb, expo, platform }) => {
   const targets = targetNames({ db, dockerDb, deploy, platform })
+  const table = lang === 'en' ? sortedTable(JSON.parse(read(join(HERE, 'translations.json')))) : []
   cpSync(TEMPLATE, target, { recursive: true })
   for (const targetName of targets)
     overlay(join(TARGETS, targetName), target, targetName === PLATFORM_TARGET)
+  settleDocs(target)
   renameSync(join(target, '_gitignore'), join(target, '.gitignore'))
   if (expo) withWebReactOfExpo(target)
   else rmSync(join(target, 'apps', 'mobile'), { recursive: true, force: true })
@@ -527,7 +525,8 @@ const scaffold = ({ target, name, deploy, db, dockerDb, expo, platform }) => {
       continue
     }
     const text = dropped.reduce((kept, pattern) => without(path, kept, pattern), read(path))
-    const named = text.replaceAll(PLACEHOLDER, name)
+    const localized = keepsJapanese(path) ? text : translated(text, table)
+    const named = localized.replaceAll(PLACEHOLDER, name)
     const written = platform ? named.replaceAll(PLATFORM_PLACEHOLDER, platform) : named
     writeFileSync(
       path,
@@ -541,20 +540,20 @@ const scaffold = ({ target, name, deploy, db, dockerDb, expo, platform }) => {
 
 const setUpGit = (target) => {
   const git = (...args) => spawnSync('git', args, { cwd: target, encoding: 'utf8' })
+  const detail = ({ stderr, status }) => stderr.trim() || say('exitCode', { status })
   const top = git('rev-parse', '--show-toplevel')
   if (top.status === 0 && realpathSync(top.stdout.trim()) !== realpathSync(target))
-    return GIT_NOTES.existing
+    return gitNotes().existing
   if (top.status !== 0) {
     const init = git('init', '-q')
-    if (init.error?.code === 'ENOENT') return GIT_NOTES.missing
-    if (init.status !== 0)
-      return `git init に失敗しました: ${init.stderr.trim() || `終了コード ${init.status}`}`
+    if (init.error?.code === 'ENOENT') return gitNotes().missing
+    if (init.status !== 0) return say('gitInitFailed', { detail: detail(init) })
   }
   if (git('rev-parse', '--verify', '-q', 'HEAD').status === 0) return null
   const rename = git('symbolic-ref', 'HEAD', `refs/heads/${BRANCH}`)
   return rename.status === 0
     ? null
-    : `ブランチ名を ${BRANCH} にできませんでした: ${rename.stderr.trim() || `終了コード ${rename.status}`}`
+    : say('gitBranchFailed', { branch: BRANCH, detail: detail(rename) })
 }
 
 const quoted = (path) => (/[^\w./-]/.test(path) ? `"${path}"` : path)
@@ -565,12 +564,16 @@ const pnpm = (target, ...args) =>
   spawnSync('pnpm', args, { cwd: target, stdio: 'inherit', shell: process.platform === 'win32' })
 
 const install = (target, here) => {
-  console.log('依存を入れます（pnpm install）\n')
+  console.log(say('installing'))
   const { error, status } = pnpm(target, 'install')
   if (error?.code === 'ENOENT') return 'missing'
   if (status !== 0)
     die(
-      `pnpm install に失敗しました（終了コード ${status}）。作ったファイルは ${target} に残してあります。原因を直してから、流し直してください: ${[...enter(target, here), 'pnpm install'].join(' && ')}`,
+      say('installFailed', {
+        status,
+        target,
+        command: [...enter(target, here), 'pnpm install'].join(' && '),
+      }),
     )
   return 'done'
 }
@@ -580,53 +583,34 @@ const startDev = (target) => {
   process.exit(pnpm(target, 'dev').status ?? 1)
 }
 
-const DB_NOTES = {
-  postgres:
-    'DB は PostgreSQL です。手元では、何も入れずに動く PostgreSQL（PGlite）が pnpm dev と一緒に起きます。',
-  docker:
-    'DB は PostgreSQL です。手元では、Docker の PostgreSQL（compose.dev.yaml）が pnpm dev と一緒に起きます（Docker が要ります）。',
-  sqlite: { cloudflare: 'DB は SQLite（D1）です。', node: 'DB は SQLite（libSQL）です。' },
+const dbNote = (db, dockerDb, deploy) => {
+  if (db === 'postgres') return say(dockerDb ? 'dbDocker' : 'dbPostgres')
+  return say(deploy === 'cloudflare' ? 'dbSqliteD1' : 'dbSqliteLibsql')
 }
 
 const openNote = (deploy, { web, api }) =>
-  deploy === 'cloudflare'
-    ? `画面は http://localhost:${web} 、サーバは http://localhost:${api}/api/hello で開きます。`
-    : `画面も API も http://localhost:${web} で開きます（API の確認は http://localhost:${web}/api/hello）。`
+  deploy === 'cloudflare' ? say('openCloudflare', { web, api }) : say('openServer', { web })
 
-const SECRET_NOTES = {
-  cloudflare: [
-    '手元用の秘密を apps/api/.dev.vars に作りました（git には入りません）。',
-    '公開用の秘密を apps/api/.env.deploy に作りました（git には入りません）。',
-  ],
-  platform: [
-    '手元用の秘密のファイル apps/api/.dev.vars と、公開用の apps/api/.env.deploy を作りました（git には入りません）。どちらも PLATFORM_SECRET は空です。プラットフォームの側と同じ値を書きます。',
-  ],
-  aws: [
-    '手元用の秘密を .env に作りました（git には入りません）。',
-    'AWS 用の秘密を .env.aws に作りました（git には入りません）。',
-  ],
-  node: ['手元用の秘密を .env に作りました（git には入りません）。'],
-}
+const secretNotes = (deploy, platform) =>
+  ({
+    cloudflare: [say('secretCloudflareLocal'), say('secretCloudflareDeploy')],
+    platform: [say('secretPlatform')],
+    aws: [say('secretLocalEnv'), say('secretAws')],
+    node: [say('secretLocalEnv')],
+  })[platform ? 'platform' : deploy]
 
 const deployNotes = (deploy, db) =>
   ({
     cloudflare: [
-      'Cloudflare に公開するには pnpm deploy:cf を実行します。手順は README.md の「Cloudflare に公開する」にあります。',
-      db === 'postgres'
-        ? '先に apps/api/.env.deploy の DATABASE_URL に、公開先の PostgreSQL の接続文字列を書きます。'
-        : null,
+      say('deployCloudflare'),
+      db === 'postgres' ? say('deployCloudflareDatabaseUrl') : null,
     ],
-    aws: [
-      'AWS の手元（Floci）で試すには、Docker を動かして pnpm deploy:aws:local を実行します。',
-      'AWS に公開するには pnpm deploy:aws を実行します。DB（RDS の PostgreSQL）も一緒にできます。手順は README.md の「AWS に公開する」にあります。',
-    ],
-    node: [
-      'Node.js のサーバで公開するには、pnpm build:node のあと pnpm start を実行します。手順は README.md の「Node.js のサーバで公開する」にあります。',
-    ],
+    aws: [say('deployAwsLocal'), say('deployAws')],
+    node: [say('deployNode')],
   })[deploy]
 
 const platformNote = (platform, { platformWeb, platformApi }) =>
-  `ログインは、プラットフォーム（${platform}）が持ちます。手元では、プラットフォームも起こしておきます（画面 http://localhost:${platformWeb}・サーバ http://localhost:${platformApi}）。手順は README.md の「ログインを設定する」にあります。`
+  say('platformNote', { platform, platformWeb, platformApi })
 
 const summary = ({
   target,
@@ -647,25 +631,21 @@ const summary = ({
     'pnpm dev',
   ]
   return [
-    `できました: ${target}${expo ? '' : '（スマホアプリなし）'}`,
-    basename(target) === name
-      ? null
-      : `アプリの名前は「${name}」にしました（フォルダの名前「${basename(target)}」のままでは、アプリの名前に使えないため）。`,
+    say('created', { target, withoutMobile: expo ? '' : say('withoutMobile') }),
+    basename(target) === name ? null : say('renamedApp', { name, folder: basename(target) }),
     '',
-    '次に:',
+    say('next'),
     ...steps.map((step) => `  ${step}`),
     '',
     openNote(deploy, ports),
-    expo ? 'スマホアプリ（Expo）は別のターミナルで pnpm dev:mobile を実行します。' : null,
-    dockerDb ? DB_NOTES.docker : db === 'sqlite' ? DB_NOTES.sqlite[deploy] : DB_NOTES.postgres,
-    'DB の中身は pnpm db:studio で見られます。',
-    ...SECRET_NOTES[platform ? 'platform' : deploy],
+    expo ? say('mobileHint') : null,
+    dbNote(db, dockerDb, deploy),
+    say('dbStudio'),
+    ...secretNotes(deploy, platform),
     ...deployNotes(deploy, db),
     platform ? platformNote(platform, ports) : null,
-    installed === 'missing' ? PNPM_NOTE : null,
+    installed === 'missing' ? say('pnpmMissing') : null,
     gitNote,
-    '',
-    `Done. Next: ${steps.join(' && ')} — see README.md to deploy.`,
     '',
   ]
     .filter((line) => line !== null)
@@ -673,35 +653,33 @@ const summary = ({
 }
 
 const args = readArgs()
+if (args.values.lang !== undefined && !LANGUAGES.includes(args.values.lang))
+  die(withUsage(say('badLang', { value: args.values.lang })))
+if (args.values.lang !== undefined) lang = args.values.lang
 if (args.values.help) {
-  console.log(USAGE)
+  console.log(say('usage'))
   process.exit(0)
 }
 if (args.values.db !== undefined && !DBS.includes(args.values.db))
-  die(`--db には ${DBS.join(' か ')} を指定してください（${args.values.db}）\n\n${USAGE}`)
+  die(withUsage(say('badDb', { choices: DBS.join(JOINERS[lang].or), value: args.values.db })))
 if (args.values.deploy !== undefined && !DEPLOYS.includes(args.values.deploy))
   die(
-    `--deploy には ${DEPLOYS.join('・')} のどれかを指定してください（${args.values.deploy}）\n\n${USAGE}`,
+    withUsage(
+      say('badDeploy', { choices: DEPLOYS.join(JOINERS[lang].any), value: args.values.deploy }),
+    ),
   )
 for (const [applies, reason] of POSTGRES_ONLY)
   if (applies(args.values) && args.values.db === 'sqlite')
-    die(`${reason}。--db sqlite とは一緒に使えません\n\n${USAGE}`)
+    die(withUsage(say('postgresOnly', { reason: say(reason) })))
 const { platform } = args.values
 if (platform !== undefined) {
   if (!PLATFORM_NAME.test(platform) || platform.length > PLATFORM_NAME_MAX)
-    die(
-      `--platform には、プラットフォームの Worker の名前の頭（小文字の英数字とハイフン。${PLATFORM_NAME_MAX} 字まで）を指定してください（${platform}）\n\n${USAGE}`,
-    )
+    die(withUsage(say('badPlatformName', { max: PLATFORM_NAME_MAX, value: platform })))
   for (const [applies, option] of PLATFORM_ONLY)
-    if (applies(args.values))
-      die(
-        `--platform は、Cloudflare + SQLite・スマホアプリなしでだけ使えます（Worker どうしを binding でつなぐため）。${option(args.values)} とは一緒に使えません\n\n${USAGE}`,
-      )
+    if (applies(args.values)) die(withUsage(say('platformOnly', { option: option(args.values) })))
 }
 if (args.positionals.length > 1)
-  die(
-    `フォルダは 1 つだけ指定してください（${args.positionals.join(' ')}）。名前に空白があるときは引用符で囲みます\n\n${USAGE}`,
-  )
+  die(withUsage(say('tooManyFolders', { list: args.positionals.join(' ') })))
 
 const interactive = Boolean(process.stdin.isTTY) && !args.values.yes
 const { dir, deploy, db, dockerDb, expo } = await answers(args, interactive)
@@ -712,7 +690,9 @@ const name = projectName(target)
 const ports = scaffold({ target, name, deploy, db, dockerDb, expo, platform })
 const gitNote = setUpGit(target)
 const installed =
-  args.values.install === false || gitNote === GIT_NOTES.missing ? 'skipped' : install(target, here)
+  args.values.install === false || gitNote === gitNotes().missing
+    ? 'skipped'
+    : install(target, here)
 console.log(
   summary({ target, name, here, deploy, db, dockerDb, expo, platform, installed, gitNote, ports }),
 )
