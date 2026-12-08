@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  workflow_call:
+
+jobs:
+  check:
+    name: typecheck / lint / format / test / build
+    runs-on: ubuntu-latest
+    env:
+      DO_NOT_TRACK: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: 型チェック
+        run: pnpm typecheck
+      - name: ESLint
+        run: pnpm lint
+      - name: Prettier
+        run: pnpm format:check
+      - name: テスト
+        run: pnpm test
+      - name: 画面のビルド（routeTree.gen.ts がコミット済みと一致することも兼ねる）
+        run: pnpm check:routes
+      - name: サーバの公開の空実行（Cloudflare のアカウントには触らない）
+        run: pnpm --filter @app/api exec cf deploy --dry-run

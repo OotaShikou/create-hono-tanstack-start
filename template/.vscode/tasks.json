@@ -1,0 +1,59 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "api: 型検査 (watch)",
+      "type": "shell",
+      "command": "node_modules/.bin/tsc -p apps/api --noEmit --watch --preserveWatchOutput --pretty false",
+      "isBackground": true,
+      "problemMatcher": ["$tsc-watch"],
+      "presentation": { "group": "watch", "panel": "dedicated", "reveal": "never" }
+    },
+    {
+      "label": "web: 型検査 (watch)",
+      "type": "shell",
+      "command": "node_modules/.bin/tsc -p apps/web --noEmit --watch --preserveWatchOutput --pretty false",
+      "isBackground": true,
+      "problemMatcher": ["$tsc-watch"],
+      "presentation": { "group": "watch", "panel": "dedicated", "reveal": "never" }
+    },
+    {
+      "label": "mobile: 型検査 (watch)",
+      "type": "shell",
+      "command": "node_modules/.bin/tsc -p apps/mobile --noEmit --watch --preserveWatchOutput --pretty false",
+      "isBackground": true,
+      "problemMatcher": ["$tsc-watch"],
+      "presentation": { "group": "watch", "panel": "dedicated", "reveal": "never" }
+    },
+    {
+      "label": "rpc: 型検査 (watch)",
+      "type": "shell",
+      "command": "node_modules/.bin/tsc -p packages/rpc --noEmit --watch --preserveWatchOutput --pretty false",
+      "isBackground": true,
+      "problemMatcher": ["$tsc-watch"],
+      "presentation": { "group": "watch", "panel": "dedicated", "reveal": "never" }
+    },
+    {
+      "label": "i18n: 型検査 (watch)",
+      "type": "shell",
+      "command": "node_modules/.bin/tsc -p packages/i18n --noEmit --watch --preserveWatchOutput --pretty false",
+      "isBackground": true,
+      "problemMatcher": ["$tsc-watch"],
+      "presentation": { "group": "watch", "panel": "dedicated", "reveal": "never" }
+    },
+    {
+      "label": "型チェック一式 (watch)",
+      "dependsOn": [
+        "api: 型検査 (watch)",
+        "web: 型検査 (watch)",
+        "mobile: 型検査 (watch)",
+        "rpc: 型検査 (watch)",
+        "i18n: 型検査 (watch)"
+      ],
+      "dependsOrder": "parallel",
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true },
+      "runOptions": { "runOn": "folderOpen" }
+    }
+  ]
+}

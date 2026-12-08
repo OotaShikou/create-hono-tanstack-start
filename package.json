@@ -1,0 +1,57 @@
+{
+  "name": "create-hono-tanstack-start",
+  "version": "0.3.1",
+  "description": "TanStack Start と Hono RPC で作るアプリの雛形。Drizzle と better-auth つき。公開先（Cloudflare・AWS・Node.js のサーバ）と DB（PostgreSQL・SQLite）を選べる。CLAUDE.md / AGENTS.md つき",
+  "keywords": [
+    "create",
+    "hono",
+    "tanstack-start",
+    "drizzle",
+    "better-auth",
+    "cloudflare",
+    "aws",
+    "docker",
+    "expo"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OotaShikou/create-hono-tanstack-start.git"
+  },
+  "homepage": "https://github.com/OotaShikou/create-hono-tanstack-start#readme",
+  "bugs": {
+    "url": "https://github.com/OotaShikou/create-hono-tanstack-start/issues"
+  },
+  "type": "module",
+  "bin": {
+    "create-hono-tanstack-start": "index.mjs"
+  },
+  "files": [
+    "index.mjs",
+    "template",
+    "targets",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=26"
+  },
+  "packageManager": "pnpm@11.22.0",
+  "scripts": {
+    "test": "node test.mjs",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm lint && pnpm format:check"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "prettier": "^3.10.1",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "^8.74.0"
+  }
+}

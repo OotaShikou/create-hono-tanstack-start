@@ -1,0 +1,6 @@
+{
+  "scripts": {
+    "db:migrate": "pnpm --filter @app/api db:migrate",
+    "db:studio": "pnpm --filter @app/api db:studio"
+  }
+}

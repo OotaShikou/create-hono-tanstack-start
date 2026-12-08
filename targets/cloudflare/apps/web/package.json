@@ -1,0 +1,13 @@
+{
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "build:local": "LOCAL_BUILD=1 cf build",
+    "preview": "pnpm build:local && vite preview",
+    "deploy": "cf deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0-rc.8",
+    "cf": "^1.0.0-rc.7"
+  }
+}

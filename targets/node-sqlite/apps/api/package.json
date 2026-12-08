@@ -1,0 +1,10 @@
+{
+  "scripts": {
+    "dev": "pnpm dev:env && drizzle-kit migrate && tsx watch --env-file-if-exists=../../.env src/dev.ts",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit migrate && drizzle-kit studio"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0"
+  }
+}

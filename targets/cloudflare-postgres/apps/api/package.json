@@ -1,0 +1,6 @@
+{
+  "scripts": {
+    "dev:app": "pnpm dev:env && drizzle-kit migrate && cf dev",
+    "deploy": "node --env-file-if-exists=.env.deploy deploy.mjs"
+  }
+}

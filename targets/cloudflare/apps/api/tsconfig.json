@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["vite/client"],
+    "plugins": [
+      {
+        "name": "ts-diagnostic-filter",
+        "ignore": [2589]
+      }
+    ]
+  },
+  "include": [
+    "src",
+    "tests",
+    ".cloudflare/types",
+    "cloudflare.config.ts",
+    "vite.config.ts",
+    "drizzle.config.ts"
+  ]
+}

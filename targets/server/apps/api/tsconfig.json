@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "plugins": [
+      {
+        "name": "ts-diagnostic-filter",
+        "ignore": [2589]
+      }
+    ]
+  },
+  "include": ["src", "tests", "drizzle.config.ts"]
+}

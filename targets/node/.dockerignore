@@ -1,0 +1,9 @@
+.git
+**/node_modules
+**/dist
+**/.tanstack
+**/.turbo
+**/.env
+**/.env.*
+!**/.env.example
+data

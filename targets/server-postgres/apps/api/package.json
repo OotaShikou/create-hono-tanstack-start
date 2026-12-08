@@ -1,0 +1,5 @@
+{
+  "scripts": {
+    "dev:app": "pnpm dev:env && drizzle-kit migrate && tsx watch --env-file-if-exists=../../.env src/dev.ts"
+  }
+}

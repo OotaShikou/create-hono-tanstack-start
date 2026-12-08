@@ -1,0 +1,36 @@
+STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$STAGED" ] && exit 0
+
+if ! pnpm typecheck; then
+  echo "型のエラーがあります。上の「error TS」の行を直してから、もう一度コミットしてください"
+  exit 1
+fi
+
+CODE=$(printf '%s\n' "$STAGED" | grep -E '\.(ts|tsx|mjs|js)$' | grep -v 'routeTree\.gen\.ts' || true)
+if [ -n "$CODE" ]; then
+  printf '%s\n' "$CODE" | xargs pnpm exec eslint --no-warn-ignored --max-warnings 0
+fi
+
+FORMATTED=$(printf '%s\n' "$STAGED" | grep -E '\.(ts|tsx|mjs|js|json|jsonc|md|css|yml|yaml)$' || true)
+if [ -n "$FORMATTED" ]; then
+  printf '%s\n' "$FORMATTED" | xargs pnpm exec prettier --check --ignore-unknown
+fi
+
+SECRET_PATTERN='sk_live_[A-Za-z0-9]{8,}|sk-ant-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{36}|whsec_[A-Za-z0-9+/]{20,}'
+SECRET_PATTERN="$SECRET_PATTERN|"'CLOUDFLARE_API_TOKEN([[:space:]]*=[[:space:]]*["'\'']?|"[[:space:]]*:[[:space:]]*")[A-Za-z0-9]'
+
+if git diff --cached -U0 -- . ':!.husky/pre-commit' | grep -E '^\+' | grep -qE "$SECRET_PATTERN"; then
+  echo "秘密らしき文字列（API キーやシークレットの値）が差分に含まれています。外してからコミットしてください"
+  exit 1
+fi
+
+if printf '%s\n' "$STAGED" | grep -q '^apps/api/src/db/schema/'; then
+  if ! pnpm --filter @app/api db:generate 2>&1 | grep -q 'No schema changes'; then
+    echo "schema を変えたのに migration が無いか、drizzle-kit が判断を求めています。migration を作って add してからコミットしてください"
+    exit 1
+  fi
+  if git status --porcelain -- apps/api/migrations | grep -q '^.[^ ]'; then
+    echo "add していない migration があります。apps/api/migrations を add してからコミットしてください"
+    exit 1
+  fi
+fi

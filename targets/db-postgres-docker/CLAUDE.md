@@ -1,0 +1,1 @@
+- **手元の DB は、Docker の PostgreSQL（`--docker-db`）。** 上の「手元の DB は PGlite」の代わりに、`compose.dev.yaml` の `postgres:19` が `pnpm dev` と一緒に起きる（Docker が要る）。データは名前つきのボリューム `postgres-data`。接続文字列は `postgresql://postgres:postgres@127.0.0.1:54320/postgres`（`apps/api/drizzle.config.ts` の既定と `apps/api/package.json` の `dev` の 2 か所）。

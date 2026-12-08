@@ -1,0 +1,20 @@
+BASE=$(git merge-base HEAD origin/HEAD 2>/dev/null || git merge-base HEAD origin/main 2>/dev/null || true)
+
+touched() {
+  [ -z "$BASE" ] && return 0
+  git diff --name-only "$BASE" HEAD | grep -qE "$1"
+}
+
+pnpm check
+
+if touched '^(apps/web/|packages/|pnpm-lock\.yaml)'; then
+  if ! pnpm check:routes; then
+    echo "Web のビルドが落ちたか、routeTree.gen.ts がビルドの生成物と違います。差分があれば add してから push してください"
+    exit 1
+  fi
+fi
+
+if touched '^(apps/api/|packages/|tools/|pnpm-lock\.yaml)'; then
+  pnpm test
+  CF_SEND_TELEMETRY=false pnpm --filter @app/api exec cf deploy --dry-run
+fi

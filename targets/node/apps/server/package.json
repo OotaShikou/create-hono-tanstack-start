@@ -1,0 +1,6 @@
+{
+  "scripts": {
+    "build:node": "pnpm --filter @app/web run build && node build.node.mjs",
+    "start": "node --env-file-if-exists=../../.env dist/node/node.mjs"
+  }
+}

@@ -1,0 +1,2266 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, delimiter, dirname, join, relative, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import * as prettier from 'prettier'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const PACKAGE_FIELDS = ['scripts', 'dependencies', 'devDependencies']
+const SECRET_FILES = ['.dev.vars', '.env', '.env.aws', '.env.deploy']
+const APPENDED_FILES = ['.gitignore', '.dockerignore', '.env.example', '.prettierignore']
+const LOCAL_D1_ID = '00000000-0000-4000-8000-000000000000'
+const ID_LIKE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|\b[0-9a-f]{32}\b/i
+const DB_WORDS = { postgres: /sqlite|libsql|\bd1\b/i, sqlite: /postgres|pglite|hyperdrive/i }
+const OWN_DB_WORDS = { postgres: /postgres/i, sqlite: /sqlite/i }
+const DB_NOTES = { postgres: 'PostgreSQL', sqlite: 'SQLite' }
+const MOBILE_ONLY = /\bexpo\b|mobile/i
+const CLOUDFLARE_ONLY = /cloudflare|workerd|wrangler|\bcf\b/i
+const NOT_CLOUDFLARE =
+  /cloudflare|workerd|wrangler|hyperdrive|miniflare|dev\.vars|workers\.dev|\bcf\b|\bd1\b/i
+const CLOUDFLARE_PACKAGES = ['cf', '@cloudflare/vite-plugin']
+const OWN_LOGIN_PATHS = [
+  'apps/api/src/auth.ts',
+  'apps/api/src/db/schema/auth.ts',
+  'apps/api/src/routes/signInOptions.ts',
+  'apps/api/tests/auth.test.ts',
+  'apps/web/src/components/login-form.tsx',
+  'apps/web/src/components/password-input.tsx',
+  'apps/web/src/lib/auth-client.ts',
+  'apps/web/src/routes/login.tsx',
+  'packages/rpc/src/features/signIn',
+  'packages/rpc/src/features/signInOptions',
+]
+const PLATFORM_MOVED_HOME = 'apps/web/src/routes/_app/index.tsx'
+const OWN_LOGIN_ONLY =
+  /better-auth|BETTER_AUTH|GOOGLE_CLIENT|GITHUB_CLIENT|\/api\/auth\/|scrypt|login-form|password-input|PasswordInput|clearRpcCache/i
+const PLATFORM_SOURCES = [
+  'template',
+  'targets/db-sqlite',
+  'targets/cloudflare',
+  'targets/cloudflare-sqlite',
+]
+const PLATFORM_DROPPED_LINES = {
+  'packages/rpc/src/query.tsx': 'export const clearRpcCache = () => queryClient.clear()',
+}
+const OWN_LOGIN_WORDS =
+  /better-auth|BETTER_AUTH|GOOGLE_CLIENT|GITHUB_CLIENT|\/api\/auth\/|scrypt|login-form|password-input|PasswordInput|clearRpcCache|authClient|AUTH_DB_PROVIDER|\brate_limit\b/i
+const PLATFORM_NAMES = ['acme', 'a', 'b'.repeat(40)]
+const DB_WORDS_EXEMPT = ['README.md', 'CLAUDE.md']
+const FORMATTED_FILES = /\.(md|jsonc?|m?js|ya?ml|tsx?)$/
+const EDGE_NAMES = ['a', '9'.repeat(40)]
+const PLUGIN_OPTIONS = ['plugins', 'tailwindStylesheet', 'tailwindFunctions']
+const RANDOM_VALUES = { BETTER_AUTH_SECRET: /^[\w-]{43}$/, POSTGRES_PASSWORD: /^[0-9a-f]{32,}$/ }
+const BUILTIN_PNPM = ['install', 'exec', 'dlx', 'add', 'run', 'i', 'remove', 'update', 'create']
+const SOURCES = ['template', 'targets'].map((dir) => join(HERE, dir))
+const LIMITS = 'apps/api/src/limits.ts'
+const COMMIT_IDENTITY = ['user.name=t', 'user.email=t@example.com', 'commit.gpgsign=false'].flatMap(
+  (setting) => ['-c', setting],
+)
+const NODE_MAJOR = readFileSync(join(HERE, 'index.mjs'), 'utf8').match(
+  /^const NODE_MAJOR = (\d+)$/m,
+)[1]
+const CLOUDFLARE_NODE = `${NODE_MAJOR}.12`
+const TAGGED_LINE = /^(- )?\[([a-z-]+)\] /
+const TEMPLATE_LIMITS = readFileSync(join(HERE, 'template', LIMITS), 'utf8')
+const PORTS = Object.fromEntries(
+  [...TEMPLATE_LIMITS.matchAll(/export const (WEB|API)_PORT = (\d+)/g)].map(([, name, value]) => [
+    name.toLowerCase(),
+    Number(value),
+  ]),
+)
+const PREVIEW_OFFSET = Number(
+  TEMPLATE_LIMITS.match(/export const CLOUDFLARE_PREVIEW_PORT = WEB_PORT \+ (\d+)/)[1],
+)
+const PORT_LITERAL = new RegExp(
+  `\\b(${[...Object.values(PORTS), PREVIEW_OFFSET, PORTS.web + PREVIEW_OFFSET].join('|')})\\b`,
+)
+const PLATFORM_PORTS = Object.fromEntries(
+  [
+    ...readFileSync(join(HERE, 'targets/platform', LIMITS), 'utf8').matchAll(
+      /export const PLATFORM_(WEB|API)_PORT = (\d+)/g,
+    ),
+  ].map(([, name, value]) => [name.toLowerCase(), Number(value)]),
+)
+const PLATFORM_PORT_LITERAL = new RegExp(`\\b(${Object.values(PLATFORM_PORTS).join('|')})\\b`)
+const PORT_EXEMPT =
+  /(^|\/)(Dockerfile|compose\.ya?ml|\.env\.example|snapshot\.json|routeTree\.gen\.ts)$|\.md$/
+const MOBILE_FILES = [
+  'App.tsx',
+  'app.json',
+  'metro.config.js',
+  'lib/auth-client.ts',
+  'components/app-header.tsx',
+  'components/login-form.tsx',
+  'components/notes.tsx',
+]
+const COMMON_FILES = [
+  '.gitignore',
+  '.prettierignore',
+  'apps/api/src/log.ts',
+  'apps/api/src/routes/hello.ts',
+  'apps/api/tests/env.ts',
+  'apps/api/tests/log.test.ts',
+  'apps/api/tests/accounts.ts',
+  'apps/api/tests/auth.test.ts',
+  'apps/api/tests/notes.test.ts',
+  'apps/api/tests/routes.test.ts',
+  'apps/web/src/routeTree.gen.ts',
+  'packages/i18n/src/locales/en/home.ts',
+]
+const DEPLOY_FILES = {
+  cloudflare: [
+    'deploy.cf.mjs',
+    '.github/workflows/deploy.yml',
+    'apps/api/deploy.mjs',
+    'tools/run.mjs',
+    'apps/api/cloudflare.config.ts',
+    'apps/api/src/worker.ts',
+    'apps/api/vitest.config.ts',
+    'apps/web/cloudflare.config.ts',
+  ],
+  aws: ['apps/server', 'apps/api/src/dev.ts'],
+  node: ['apps/server', 'apps/api/src/dev.ts'],
+}
+const DEPLOY_SCRIPTS = {
+  cloudflare: ['deploy:cf'],
+  aws: ['deploy:aws', 'deploy:aws:local', 'destroy:aws:local'],
+  node: ['build:node', 'start'],
+}
+const DEPLOY_SECTIONS = {
+  cloudflare: 'Cloudflare に公開する',
+  aws: 'AWS に公開する',
+  node: 'Node.js のサーバで公開する',
+}
+const ROOT_SCRIPTS = [
+  'dev',
+  'dev:api',
+  'dev:web',
+  'db:generate',
+  'db:studio',
+  'build',
+  'typecheck',
+  'check',
+  'test',
+  'check:routes',
+  'score',
+  'lint',
+  'lint:fix',
+  'format',
+  'format:check',
+  'prepare',
+]
+const API_SCRIPTS = ['dev', 'typecheck', 'db:generate', 'db:studio', 'test']
+const WEB_SCRIPTS = ['dev', 'build', 'typecheck']
+const TEST_DB_USES = {
+  postgres: 'PGLiteSocketServer',
+  sqlite: { cloudflare: 'Miniflare', node: 'drizzle-orm/libsql' },
+}
+const COMBOS = [
+  ['cloudflare', 'postgres', false],
+  ['cloudflare', 'postgres', true],
+  ['cloudflare', 'sqlite', false],
+  ['aws', 'postgres', false],
+  ['aws', 'postgres', true],
+  ['node', 'postgres', false],
+  ['node', 'postgres', true],
+  ['node', 'sqlite', false],
+].map(([deploy, db, dockerDb]) => ({
+  name: `${deploy}-${db}${dockerDb ? '-docker' : ''}`,
+  deploy,
+  db,
+  dockerDb,
+}))
+const PLATFORM_COMBO = {
+  name: 'cloudflare-sqlite-platform',
+  deploy: 'cloudflare',
+  db: 'sqlite',
+  dockerDb: false,
+  platform: 'acme',
+}
+const TARGET_COMBOS = [...COMBOS, PLATFORM_COMBO]
+const root = mkdtempSync(join(realpathSync(tmpdir()), 'create-app-'))
+const published = join(root, 'published')
+const fakeBin = join(root, 'fake-bin')
+const bareBin = join(root, 'bare-bin')
+const pnpmLog = join(root, 'pnpm-calls.log')
+const env = {
+  ...process.env,
+  GIT_CEILING_DIRECTORIES: dirname(root),
+  GIT_CONFIG_COUNT: '1',
+  GIT_CONFIG_KEY_0: 'init.defaultBranch',
+  GIT_CONFIG_VALUE_0: 'master',
+  PATH: [fakeBin, process.env.PATH].join(delimiter),
+  FAKE_PNPM_LOG: pnpmLog,
+  FAKE_PNPM_EXIT: '99',
+}
+for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[key]
+const secrets = []
+const syntaxChecked = new Set()
+
+const readText = (...path) => readFileSync(join(...path), 'utf8')
+const readJson = (...path) => JSON.parse(readText(...path))
+const textOf = (files) => files.map((file) => readText(file)).join('\n')
+const envOf = (...path) =>
+  Object.fromEntries(
+    readText(...path)
+      .trim()
+      .split('\n')
+      .map((line) => line.split('=')),
+  )
+
+const filesOf = (dir) =>
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .filter((path) => !relative(dir, path).split(sep).includes('.git'))
+
+const snapshot = (dir) =>
+  Object.fromEntries(filesOf(dir).map((path) => [relative(dir, path), readFileSync(path, 'utf8')]))
+
+const runWith = (extraEnv, cwd, ...args) =>
+  spawnSync(process.execPath, [join(published, 'index.mjs'), ...args], {
+    cwd,
+    env: { ...env, ...extraEnv },
+    encoding: 'utf8',
+  })
+
+const run = (cwd, ...args) => runWith({}, cwd, ...args)
+
+const create = (cwd, ...args) => {
+  const result = run(cwd, ...args, '--yes', '--no-install')
+  assert.equal(result.status, 0, result.stderr)
+  return result.stdout
+}
+
+const branchOf = (dir) =>
+  execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], {
+    cwd: dir,
+    env,
+    encoding: 'utf8',
+  }).trim()
+
+const pnpmCalls = () => (existsSync(pnpmLog) ? readText(pnpmLog).trim().split('\n') : [])
+
+const runLogged = (extraEnv, cwd, ...args) => {
+  rmSync(pnpmLog, { force: true })
+  const result = runWith({ FAKE_PNPM_EXIT: '0', ...extraEnv }, cwd, ...args)
+  return { result, calls: pnpmCalls() }
+}
+
+const writeCommand = (dir, name, lines) => {
+  mkdirSync(dir)
+  writeFileSync(join(dir, name), ['#!/bin/sh', ...lines, ''].join('\n'), { mode: 0o755 })
+}
+
+const workdir = (name) => {
+  const dir = join(root, name)
+  mkdirSync(dir)
+  return dir
+}
+
+const publishArgs = ({ deploy, db, dockerDb }, joined) => [
+  ...(joined ? [`--deploy=${deploy}`, `--db=${db}`] : ['--deploy', deploy, '--db', db]),
+  ...(dockerDb ? ['--docker-db'] : []),
+]
+
+const isPackageJson = (file) => basename(file) === 'package.json'
+const isMigrationSnapshot = (file) => basename(file) === 'snapshot.json'
+
+const isAppended = (path) => path.endsWith('.md') || APPENDED_FILES.includes(basename(path))
+
+const chosenTargets = ({ deploy, db, dockerDb, platform }) => {
+  const own =
+    deploy === 'cloudflare'
+      ? ['cloudflare', `cloudflare-${db}`]
+      : [
+          'server',
+          ...(db === 'postgres' ? ['server-postgres'] : []),
+          ...(deploy === 'aws' ? ['aws'] : ['node', `node-${db}`]),
+        ]
+  return [
+    `db-${db}`,
+    ...(dockerDb ? ['db-postgres-docker'] : []),
+    ...own,
+    ...(platform ? ['platform'] : []),
+  ]
+}
+
+const projectPath = (path) =>
+  join(dirname(path), basename(path) === '_gitignore' ? '.gitignore' : basename(path))
+
+const targetFiles = () =>
+  readdirSync(join(published, 'targets'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .flatMap((entry) => {
+      const base = join(published, 'targets', entry.name)
+      return filesOf(base).map((file) => ({
+        target: entry.name,
+        file,
+        path: projectPath(relative(base, file)),
+      }))
+    })
+
+const templateFiles = () => {
+  const template = join(published, 'template')
+  return new Map(filesOf(template).map((file) => [projectPath(relative(template, file)), file]))
+}
+
+const inChosenOrder = (entries, chosen) =>
+  chosen.flatMap((name) => entries.filter(({ target }) => target === name))
+
+const checkPackageFields = (dir, files, chosen, templateOf) => {
+  const paths = new Set(files.map(({ path }) => path).filter(isPackageJson))
+  for (const path of paths) {
+    const entries = files.filter((entry) => entry.path === path)
+    const chosenPackages = inChosenOrder(entries, chosen).map(({ file }) => readJson(file))
+    const otherPackages = entries
+      .filter(({ target }) => !chosen.includes(target))
+      .map(({ file }) => readJson(file))
+    const base = templateOf.has(path) ? readJson(templateOf.get(path)) : {}
+    const result = existsSync(join(dir, path)) ? readJson(dir, path) : {}
+    for (const field of PACKAGE_FIELDS) {
+      const added = Object.assign({}, ...chosenPackages.map((pkg) => pkg[field]))
+      for (const [key, value] of Object.entries(added))
+        assert.equal(result[field]?.[key], value, `${path} ${field} ${key}`)
+      for (const key of otherPackages.flatMap((pkg) => Object.keys(pkg[field] ?? {})))
+        if (!(key in added) && !(key in (base[field] ?? {})))
+          assert.ok(!(key in (result[field] ?? {})), `選んでいないのに ${path} ${field} に ${key}`)
+    }
+  }
+}
+
+const keyLines = (text, projectName, { expo, deploy }, chosen) =>
+  text
+    .replaceAll('my-app', projectName)
+    .split('\n')
+    .filter((line) => {
+      const tag = line.match(TAGGED_LINE)?.[2]
+      return tag === undefined || chosen.includes(tag)
+    })
+    .map((line) => line.replace(TAGGED_LINE, '$1'))
+    .filter(
+      (line) =>
+        line.trim() &&
+        (expo || !MOBILE_ONLY.test(line)) &&
+        (deploy === 'cloudflare' || !CLOUDFLARE_ONLY.test(line)),
+    )
+
+const checkAppendedFiles = (dir, projectName, flags, files, chosen, templateOf) => {
+  for (const path of new Set(files.map((entry) => entry.path).filter(isAppended))) {
+    if (!existsSync(join(dir, path)) || (flags.platform && path.endsWith('.md'))) continue
+    const lines = readText(dir, path).split('\n')
+    const entries = files.filter((entry) => entry.path === path)
+    const linesOf = (entry) => keyLines(readText(entry.file), projectName, flags, chosen)
+    const known = new Set(
+      templateOf.has(path)
+        ? keyLines(readText(templateOf.get(path)), projectName, flags, chosen)
+        : [],
+    )
+    let cursor = 0
+    for (const entry of inChosenOrder(entries, chosen))
+      for (const line of linesOf(entry)) {
+        const index = lines.indexOf(line, cursor)
+        assert.ok(index >= 0, `${path} ${entry.target}: ${line}`)
+        known.add(line)
+        cursor = index + 1
+      }
+    for (const entry of entries.filter(({ target }) => !chosen.includes(target)))
+      for (const line of linesOf(entry))
+        if (!known.has(line))
+          assert.ok(!lines.includes(line), `選んでいないのに ${path} に ${line}（${entry.target}）`)
+  }
+}
+
+const checkTargets = (dir, projectName, flags) => {
+  const chosen = chosenTargets(flags)
+  const files = targetFiles()
+  const templateOf = templateFiles()
+  const wanted = new Set(
+    files
+      .filter(({ target }) => chosen.includes(target))
+      .map(({ path }) => path)
+      .filter((path) => !flags.platform || !OWN_LOGIN_PATHS.some((own) => path.startsWith(own))),
+  )
+  for (const path of wanted) assert.ok(existsSync(join(dir, path)), path)
+  for (const { target, path } of files)
+    if (!wanted.has(path) && !templateOf.has(path))
+      assert.ok(!existsSync(join(dir, path)), `${target}: ${path}`)
+  checkPackageFields(dir, files, chosen, templateOf)
+  checkAppendedFiles(dir, projectName, flags, files, chosen, templateOf)
+}
+
+const localEnvFiles = ({ deploy, db }) => [
+  {
+    path: 'apps/api/.dev.vars',
+    exists: deploy === 'cloudflare',
+    fixed: {},
+    random: ['BETTER_AUTH_SECRET'],
+  },
+  {
+    path: 'apps/api/.env.deploy',
+    exists: deploy === 'cloudflare',
+    fixed: db === 'postgres' ? { DATABASE_URL: '' } : {},
+    random: ['BETTER_AUTH_SECRET'],
+  },
+  {
+    path: '.env',
+    exists: deploy !== 'cloudflare',
+    fixed: { BETTER_AUTH_URL: `http://localhost:${PORTS.web}` },
+    random: [
+      'BETTER_AUTH_SECRET',
+      ...(deploy === 'node' && db === 'postgres' ? ['POSTGRES_PASSWORD'] : []),
+    ],
+  },
+  { path: '.env.aws', exists: deploy === 'aws', fixed: {}, random: ['BETTER_AUTH_SECRET'] },
+]
+
+const checkLocalEnv = (dir, flags) => {
+  for (const { path, exists, fixed, random } of localEnvFiles(flags)) {
+    assert.equal(existsSync(join(dir, path)), exists, path)
+    if (!exists) continue
+    assert.equal(statSync(join(dir, path)).mode & 0o777, 0o600, `${path} の権限`)
+    const values = envOf(dir, path)
+    assert.deepEqual(Object.keys(values).sort(), [...Object.keys(fixed), ...random].sort(), path)
+    for (const [key, value] of Object.entries(fixed))
+      assert.equal(values[key], value, `${path} ${key}`)
+    for (const key of random) {
+      assert.match(values[key], RANDOM_VALUES[key], `${path} ${key}`)
+      secrets.push(values[key])
+    }
+    const ignored = spawnSync('git', ['check-ignore', '-q', '--', path], { cwd: dir, env })
+    assert.equal(ignored.status, 0, `${path} が git の管理に入ります`)
+  }
+}
+
+const checkComposeEnv = (dir) => {
+  if (!existsSync(join(dir, 'compose.yaml'))) return
+  const defined = envOf(dir, '.env')
+  for (const [, name] of readText(dir, 'compose.yaml').matchAll(/\$\{(\w+):\?/g))
+    assert.ok(name in defined, `compose.yaml に要る ${name} が .env に無い`)
+}
+
+const checkDockerDb = (dir) => {
+  const url = 'postgresql://postgres:postgres@127.0.0.1:54320/postgres'
+  const compose = readText(dir, 'compose.dev.yaml')
+  assert.match(compose, /127\.0\.0\.1:54320:5432/)
+  assert.match(compose, /POSTGRES_PASSWORD: postgres\n/)
+  assert.ok(readText(dir, 'apps/api/drizzle.config.ts').includes(url), 'drizzle.config.ts')
+  assert.ok(
+    readJson(dir, 'apps/api/package.json').scripts.dev.includes(`DATABASE_URL=${url} `),
+    'apps/api の dev',
+  )
+}
+
+const checkScriptReferences = (dir) => {
+  const packages = Object.fromEntries(
+    filesOf(dir)
+      .filter(isPackageJson)
+      .map((file) => readJson(file))
+      .map((pkg) => [pkg.name, pkg]),
+  )
+  const missing = Object.values(packages).flatMap(({ name, scripts = {} }) =>
+    Object.entries(scripts).flatMap(([key, command]) => [
+      ...[...command.matchAll(/pnpm --filter (\S+) (run )?([^\s"-][^\s"]*)/g)]
+        .filter(([, , run, script]) => run || !['exec', 'dlx', 'add'].includes(script))
+        .filter(([, target, , script]) => !packages[target]?.scripts?.[script])
+        .map(([call]) => `${name} の ${key}: ${call}`),
+      ...[...command.matchAll(/\bpnpm (?:run )?([a-z][\w:-]*)/g)]
+        .filter(([, script]) => !BUILTIN_PNPM.includes(script) && !scripts[script])
+        .map(([call]) => `${name} の ${key}: ${call}（同じ package.json に無い）`),
+    ]),
+  )
+  assert.deepEqual(missing, [])
+}
+
+const checkHookReferences = (dir, files) => {
+  const rootScripts = readJson(dir, 'package.json').scripts
+  for (const file of files) {
+    const label = relative(dir, file).split(sep).join('/')
+    if (!/^\.(husky|github)\//.test(label)) continue
+    for (const [call, script] of readText(file).matchAll(/\bpnpm (?:run )?([a-z][\w:-]*)/g))
+      if (!BUILTIN_PNPM.includes(script))
+        assert.ok(script in rootScripts, `${label} が呼ぶ ${call} が、ルートの scripts に無い`)
+  }
+}
+
+const checkShell = (dir) => {
+  const husky = join(dir, '.husky')
+  for (const file of filesOf(husky).filter((path) => !relative(husky, path).startsWith('_'))) {
+    const checked = spawnSync('sh', ['-n', file], { encoding: 'utf8' })
+    assert.equal(checked.status, 0, `${relative(dir, file)} の文法: ${checked.stderr}`)
+  }
+}
+
+const deployJob = (workflow) => workflow.split(/^ {2}deploy:\n/m)[1] ?? ''
+
+const checkDeployWorkflow = (dir, platform) => {
+  const workflow = readText(dir, '.github/workflows/deploy.yml')
+  assert.match(workflow, /^ {4}branches: \[main\]$/m)
+  assert.match(workflow, /^ {2}workflow_dispatch:$/m)
+  assert.doesNotMatch(workflow, /pull_request/)
+  assert.match(workflow, /^ {4}uses: \.\/\.github\/workflows\/ci\.yml$/m)
+  assert.match(workflow, /^ {4}needs: \[check, ready\]$/m)
+  assert.match(workflow, /^ {4}if: needs\.ready\.outputs\.ok == 'true'$/m)
+  assert.match(workflow, /^ {8}run: pnpm deploy:cf$/m)
+  const ready = workflow.split(/^ {2}ready:\n/m)[1]?.split(/^ {2}deploy:\n/m)[0] ?? ''
+  for (const name of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'])
+    assert.ok(ready.includes(`secrets.${name}`), `ready が ${name} を見る`)
+  const job = deployJob(workflow)
+  const envNames = [...job.matchAll(/^ {6}([A-Z_]+): /gm)].map(([, name]) => name)
+  const written = job.match(/for key in ([A-Z_ ]+); do/)?.[1].split(' ') ?? []
+  assert.ok(written.length > 0, '.env.deploy に書く名前')
+  for (const name of written) assert.ok(envNames.includes(name), `${name} が deploy の env に無い`)
+  const needed = platform
+    ? ['PLATFORM_SECRET', 'WEB_ORIGIN', 'VITE_API_URL', 'VITE_PLATFORM_URL']
+    : ['BETTER_AUTH_SECRET', 'BETTER_AUTH_URL', 'WEB_ORIGIN']
+  for (const name of needed) assert.ok(envNames.includes(name), `deploy の env に ${name}`)
+  assert.equal(written.includes('BETTER_AUTH_SECRET'), !platform)
+  assert.equal(written.includes('PLATFORM_SECRET'), Boolean(platform))
+}
+
+const checkLocalChecks = (dir, deploy, platform) => {
+  const ci = readText(dir, '.github/workflows/ci.yml')
+  assert.doesNotMatch(ci, /pull_request/)
+  assert.match(ci, /^ {8}run: pnpm test$/m)
+  if (deploy === 'cloudflare') {
+    assert.match(ci, /^on:\n {2}workflow_call:\n/m)
+    assert.doesNotMatch(ci, /push:/)
+    checkDeployWorkflow(dir, platform)
+  } else {
+    assert.match(ci, /branches: \[main\]/)
+    assert.ok(!existsSync(join(dir, '.github/workflows/deploy.yml')))
+  }
+  const prePush = readText(dir, '.husky/pre-push')
+  assert.match(prePush, /^pnpm check$/m)
+  assert.match(prePush, /^ {2}pnpm test$/m)
+  assert.match(prePush, /touched '\^\(apps\/api\/\|packages\/\|tools\/\|pnpm-lock\\\.yaml\)'/)
+  assert.equal(
+    prePush.includes('cf deploy --dry-run'),
+    deploy === 'cloudflare',
+    `${deploy} の空実行`,
+  )
+}
+
+const checkTests = (dir, deploy, db, rootTest = 'pnpm --filter @app/api test') => {
+  const used = db === 'postgres' ? TEST_DB_USES.postgres : TEST_DB_USES.sqlite[deploy]
+  assert.ok(readText(dir, 'apps/api/tests/env.ts').includes(used), `tests/env.ts が ${used} を使う`)
+  assert.equal(readJson(dir, 'package.json').scripts.test, rootTest)
+  assert.ok(
+    !readText(dir, 'apps/api/tests/notes.test.ts').includes('PUBLIC_ROUTES'),
+    'notes.test.ts',
+  )
+  assert.ok(
+    readText(dir, 'apps/api/tests/routes.test.ts').includes('PUBLIC_ROUTES'),
+    'routes.test.ts',
+  )
+  const api = readJson(dir, 'apps/api/package.json')
+  assert.equal(api.scripts.test, 'vitest run')
+  assert.ok(api.devDependencies.vitest, 'vitest')
+  assert.equal('miniflare' in api.devDependencies, deploy === 'cloudflare' && db === 'sqlite')
+  assert.ok(
+    readJson(dir, 'apps/api/tsconfig.json').include.includes('tests'),
+    'tsconfig の include',
+  )
+  const eslint = readText(dir, 'eslint.config.mjs')
+  for (const word of ['no-restricted-imports', 'hono/client', 'drizzle-orm'])
+    assert.ok(eslint.includes(word), `eslint.config.mjs に ${word}`)
+}
+
+const checkGates = (dir) => {
+  assert.match(readJson(dir, 'package.json').scripts.lint, / --max-warnings 0$/)
+  assert.equal(readJson(dir, 'apps/web/tsconfig.json').extends, '../../tsconfig.base.json')
+  const preCommit = readText(dir, '.husky/pre-commit')
+  assert.match(preCommit, /^if ! pnpm typecheck; then\n {2}echo "型のエラーがあります/m)
+  assert.match(preCommit, /pnpm --filter @app\/api db:generate/)
+  assert.match(preCommit, /No schema changes/)
+}
+
+const checkDeployFiles = (dir, deploy) => {
+  for (const path of new Set(Object.values(DEPLOY_FILES).flat()))
+    assert.equal(
+      existsSync(join(dir, path)),
+      DEPLOY_FILES[deploy].includes(path),
+      `${deploy}: ${path}`,
+    )
+}
+
+const checkDeployScripts = (dir, deploy, db) => {
+  const scriptsOf = (...path) => readJson(dir, ...path, 'package.json').scripts
+  for (const [scripts, names, label] of [
+    [scriptsOf(), ROOT_SCRIPTS, 'ルート'],
+    [scriptsOf('apps', 'api'), API_SCRIPTS, 'apps/api'],
+    [scriptsOf('apps', 'web'), WEB_SCRIPTS, 'apps/web'],
+  ])
+    for (const name of names) assert.ok(scripts[name], `${label} の ${name}`)
+  const rootScripts = scriptsOf()
+  for (const [other, names] of Object.entries(DEPLOY_SCRIPTS))
+    for (const name of names)
+      assert.equal(name in rootScripts, other === deploy, `${deploy}: ${name}`)
+  if (deploy === 'cloudflare' && db === 'sqlite')
+    assert.ok(!('db:migrate:remote' in scriptsOf('apps', 'api')), 'apps/api の db:migrate:remote')
+}
+
+const checkCloudflarePackages = (dir, files, deploy) => {
+  for (const file of files.filter(isPackageJson)) {
+    const pkg = readJson(file)
+    const names = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })
+    const label = relative(dir, file)
+    for (const name of CLOUDFLARE_PACKAGES)
+      if (deploy !== 'cloudflare') assert.ok(!names.includes(name), `${label} に ${name}`)
+      else if (['apps/api', 'apps/web'].includes(dirname(label)))
+        assert.ok(names.includes(name), `${label} に ${name} が無い`)
+  }
+}
+
+const checkWithoutCloudflare = (label, file) => {
+  assert.ok(!NOT_CLOUDFLARE.test(label), `${label} は Cloudflare のファイルです`)
+  const line = readText(file)
+    .split('\n')
+    .find((text) => NOT_CLOUDFLARE.test(text))
+  assert.ok(line === undefined, `${label} に Cloudflare の言葉: ${line?.trim().slice(0, 100)}`)
+}
+
+const checkNoCloudflare = (dir, files) => {
+  for (const file of files) checkWithoutCloudflare(`${basename(dir)}/${relative(dir, file)}`, file)
+}
+
+const checkCloudflareConfigs = (dir, name, db) => {
+  const today = new Date().toISOString().slice(0, 10)
+  for (const app of ['api', 'web']) {
+    const config = readText(dir, 'apps', app, 'cloudflare.config.ts')
+    assert.equal(config.match(/worker: \{\s*name: '([^']+)'/)?.[1], `${name}-${app}`, app)
+    const date = config.match(/compatibilityDate: '([^']+)'/)?.[1]
+    assert.match(date, /^\d{4}-\d{2}-\d{2}$/, app)
+    assert.ok(date <= today, app)
+    assert.ok(!existsSync(join(dir, 'apps', app, 'wrangler.jsonc')), app)
+  }
+  if (db === 'sqlite')
+    for (const file of ['apps/api/cloudflare.config.ts', 'apps/api/package.json'])
+      assert.ok(readText(dir, file).includes(LOCAL_D1_ID), file)
+}
+
+const README_VARIANTS = [
+  ['例外が 1 つあります。`.env` の `BETTER_AUTH_URL`', ({ deploy }) => deploy !== 'cloudflare'],
+  ['下の「DB」の節の「手元の DB」にあります', ({ db }) => db === 'postgres'],
+  ['手元の PostgreSQL が使う 54320 番も', ({ db }) => db === 'postgres'],
+  [
+    '下の「Cloudflare の DB（D1）」の節の「手元の DB」にあります',
+    ({ deploy, db }) => deploy === 'cloudflare' && db === 'sqlite',
+  ],
+  [
+    '下の「Node.js のサーバで公開する」の節の「Node.js のサーバでの DB」にあります',
+    ({ deploy, db }) => deploy === 'node' && db === 'sqlite',
+  ],
+]
+
+const OTHER_DB_WORDS = { postgres: /SQLite|libSQL|\bD1\b/, sqlite: /PostgreSQL|Hyperdrive/ }
+
+const nodeVersionsIn = (readme) => [
+  ...new Set(
+    [...readme.matchAll(/Node\.js (?:は )?(\d+(?:\.\d+)?) 以上/g)].map(([, version]) => version),
+  ),
+]
+
+const checkReadmeVariants = (readme, { deploy, db }) => {
+  const where = `${deploy}-${db}`
+  for (const [text, applies] of README_VARIANTS)
+    assert.equal(readme.includes(text), applies({ deploy, db }), `${where}: README の ${text}`)
+  assert.deepEqual(
+    nodeVersionsIn(readme),
+    [deploy === 'cloudflare' ? CLOUDFLARE_NODE : NODE_MAJOR],
+    `${where}: README の Node.js の版は、1 つだけで、公開先に合う`,
+  )
+  assert.ok(
+    !readme.split('\n').some((line) => TAGGED_LINE.test(line)),
+    `${where}: README に、行の印が残っていない`,
+  )
+  assert.equal(/pglite|54320/i.test(readme), db === 'postgres', `${where}: README の PGlite の話`)
+  assert.doesNotMatch(readme, OTHER_DB_WORDS[db], `${where}: README に、選ばなかった DB の話`)
+  assert.ok(
+    readme.includes('止めるときは、`pnpm dev` を動かしているターミナルで Ctrl+C を押します'),
+  )
+  const titles = new Set(
+    [...readme.matchAll(/^#{2,4} (.+)$/gm), ...readme.matchAll(/^\*\*(.+?)\*\*:/gm)].map(
+      ([, title]) => title,
+    ),
+  )
+  const pointer = readme.split('\n').find((line) => line.startsWith('- DB の手元での動き方は、'))
+  assert.ok(pointer, `${where}: README に、手元の DB への指し先が無い`)
+  for (const [, section] of pointer.matchAll(/「([^」]+)」/g))
+    assert.ok(titles.has(section), `${where}: README が指す「${section}」が、見出しに無い`)
+}
+
+const checkReadme = (dir, deploy, name, db) => {
+  const readme = readText(dir, 'README.md')
+  checkReadmeVariants(readme, { deploy, db })
+  assert.match(readme, /pnpm-lock\.yaml/)
+  assert.ok(readme.startsWith(`# ${name}\n\n（`), 'README の先頭は、題と、1 行の説明の置き場所')
+  assert.deepEqual(
+    [...readme.matchAll(/^## (.+)$/gm)].slice(0, 6).map(([, heading]) => heading),
+    [
+      '手元で動かす',
+      'よく使うコマンド',
+      'AI に任せるとき',
+      'できること',
+      'ひな形について',
+      '入っているもの',
+    ],
+  )
+  assert.ok(readme.includes('git push -u origin main'), 'README の「GitHub に上げる」')
+  for (const [other, section] of Object.entries(DEPLOY_SECTIONS))
+    assert.equal(readme.includes(section), other === deploy, `${deploy}: README の「${section}」`)
+  if (deploy === 'cloudflare') assert.match(readme, /Workers Builds/)
+  for (const word of ['triggers.scheduled', 'local/scheduled'])
+    assert.equal(readme.includes(word), deploy === 'cloudflare', `${deploy}: README の ${word}`)
+}
+
+const firstDifference = (actual, expected) => {
+  const lines = actual.split('\n')
+  const formatted = expected.split('\n')
+  const found = lines.findIndex((line, index) => line !== formatted[index])
+  const at = found === -1 ? lines.length : found
+  const now = lines[at] ?? ''
+  const next = formatted[at] ?? ''
+  let column = 0
+  while (column < Math.min(now.length, next.length) && now[column] === next[column]) column++
+  const show = (line, exists) =>
+    exists ? JSON.stringify(line.slice(Math.max(0, column - 30), column + 50)) : '(行なし)'
+  return `${at + 1} 行目 ${column + 1} 文字目から違う。いま ${show(now, at < lines.length)} 整形後 ${show(next, at < formatted.length)}`
+}
+
+const checkFormatted = async (dir, label) => {
+  const { default: config } = await import(pathToFileURL(join(dir, 'prettier.config.mjs')).href)
+  const options = { ...config }
+  for (const key of PLUGIN_OPTIONS) delete options[key]
+  const ignorePath = join(dir, '.prettierignore')
+  for (const file of filesOf(dir).filter((path) => FORMATTED_FILES.test(path))) {
+    if ((await prettier.getFileInfo(file, { ignorePath, resolveConfig: false })).ignored) continue
+    const text = readText(file)
+    const where = `${label}: ${relative(dir, file)}`
+    let formatted
+    try {
+      formatted = await prettier.format(text, { ...options, filepath: file })
+    } catch (error) {
+      assert.fail(`${where} を Prettier が読めない（${error.message.split('\n')[0]}）`)
+    }
+    if (formatted !== text)
+      assert.fail(
+        `${where} が、プロジェクトの Prettier の決まりと違う（${firstDifference(text, formatted)}）`,
+      )
+  }
+}
+
+const checkScore = (dir) => {
+  assert.equal(
+    readText(dir, 'tools/score.mjs'),
+    readText(HERE, 'template/tools/score.mjs'),
+    'tools/score.mjs',
+  )
+  const { scripts, devDependencies } = readJson(dir, 'package.json')
+  assert.equal(scripts.score, 'node tools/score.mjs')
+  assert.equal(devDependencies.jscpd, readJson(HERE, 'template/package.json').devDependencies.jscpd)
+  for (const file of ['CLAUDE.md', 'README.md'])
+    assert.ok(readText(dir, file).includes('pnpm score'), `${file} の pnpm score`)
+}
+
+const loginForms = (expo) => [
+  { file: 'apps/web/src/components/login-form.tsx', label: '<FormField' },
+  ...(expo
+    ? [
+        {
+          file: 'apps/mobile/components/login-form.tsx',
+          label: '<Text style={styles.label}>{label}</Text>',
+        },
+      ]
+    : []),
+]
+
+const checkLoginLabels = (dir, expo) => {
+  for (const { file, label } of loginForms(expo)) {
+    const form = readText(dir, file)
+    assert.ok(form.includes(label), `${file}: 入力欄にラベル`)
+    for (const key of ['email', 'password'])
+      assert.ok(form.includes(`label={t('auth.login.${key}')}`), `${file}: ${key} のラベル`)
+    assert.ok(!form.includes("placeholder={t('auth."), `${file}: placeholder に文言を入れない`)
+  }
+  assert.ok(
+    readText(dir, 'apps/web/src/components/form-field.tsx').includes('<label htmlFor={id}'),
+    'FormField がラベルを描く',
+  )
+}
+
+const checkScreenRules = (dir, screens = ['login-form.tsx', 'notes.tsx']) => {
+  for (const file of screens)
+    assert.match(
+      readText(dir, 'apps/web/src/components', file),
+      /\bonce\(\(done\) =>/,
+      `${file}: 書き込みの送信は useOnce を通す`,
+    )
+  for (const file of filesOf(join(dir, 'apps/web/src')).filter(
+    (path) => /\.tsx?$/.test(path) && basename(path) !== 'keys.ts',
+  ))
+    assert.doesNotMatch(
+      readText(file),
+      /event\.key ===/,
+      `${relative(dir, file)}: キーは lib/keys.ts の pressed で見る`,
+    )
+}
+
+const checkSharedParts = (dir) => {
+  const root = readText(dir, 'apps/web/src/routes/__root.tsx')
+  assert.ok(
+    root.includes("{ rel: 'icon', type: 'image/svg+xml', href: APP_MARK_HREF }"),
+    'タブの印',
+  )
+  assert.ok(!root.includes("'data:,'"), '空のタブの印')
+  const index = readText(dir, 'apps/api/src/index.ts')
+  assert.ok(index.includes('app.onError('), 'エラーは app.onError で受ける')
+  assert.ok(index.includes("logFailure('api failed', error)"), '失敗の記録は logFailure を通す')
+  assert.doesNotMatch(index, /console\./, 'index.ts に console が直に無い')
+  assert.match(readText(dir, 'apps/api/src/routes/schemas.ts'), /c\.json\(\{ errors: /, 'badInput')
+  assert.doesNotMatch(readText(dir, 'packages/rpc/src/index.ts'), /\bFieldError\b/)
+  assert.match(
+    readText(dir, 'packages/i18n/src/locales/en/index.ts'),
+    /satisfies Shape<typeof ja>/,
+    'en の形が ja と合わないと、型で落ちる',
+  )
+  assert.match(
+    readText(dir, 'apps/web/src/routes/__root.tsx'),
+    /<body className="[^"]*\[word-break:auto-phrase\]/,
+  )
+  const query = readText(dir, 'packages/rpc/src/query.tsx')
+  assert.equal(
+    query.match(/networkMode: 'always'/g)?.length,
+    2,
+    'オフラインで溜めない: 読み込みも書き込みも networkMode: always',
+  )
+  assert.ok(query.includes('new MutationCache('), '書き込みの失敗は MutationCache で受ける')
+  assert.ok(
+    readText(dir, 'apps/web/src/router.tsx').includes('setWriteErrorHandler('),
+    '書き込みの失敗の知らせを登録する',
+  )
+  for (const file of ['addNote.ts', 'deleteNote.ts'])
+    assert.ok(
+      readText(dir, 'packages/rpc/src/features/notes', file).includes('meta: INLINE_ERROR'),
+      `${file}: 画面の中に理由を出す書き込みは INLINE_ERROR`,
+    )
+  assert.match(readText(dir, 'apps/web/src/lib/layout.ts'), /max-w-3xl/, 'ヘッダーと本文の幅')
+  for (const file of ['routes/_app.tsx', 'components/app-header.tsx'])
+    assert.ok(readText(dir, 'apps/web/src', file).includes('PAGE_WIDTH'), `${file}: PAGE_WIDTH`)
+  assert.match(
+    readText(dir, 'apps/web/src/components/submit-button.tsx'),
+    /disabled=\{disabled \|\| !hydrated\}/,
+    '送信ボタンは、画面が動き出すまで押せない',
+  )
+}
+
+const checkRequestLanguage = (dir) => {
+  const i18n = readText(dir, 'packages/i18n/src/index.ts')
+  assert.match(i18n, /i18nOfRequest[\s\S]*cloneInstance\(/, 'リクエストごとの複製を作る')
+  assert.equal(i18n.match(/\.changeLanguage\(/g)?.length, 1, '共有の言語を切り替えるのは 1 か所')
+  const root = readText(dir, 'apps/web/src/routes/__root.tsx')
+  assert.ok(root.includes("Vary: 'Accept-Language'"), '__root.tsx に Vary: Accept-Language')
+  assert.ok(root.includes('<html lang={i18n.language}'), '<html lang> はリクエストの言語')
+}
+
+const checkPortsInOnePlace = (dir, files) => {
+  for (const file of files) {
+    const label = relative(dir, file).split(sep).join('/')
+    if (label === LIMITS || PORT_EXEMPT.test(label)) continue
+    const line = readText(file)
+      .split('\n')
+      .find((text) => PORT_LITERAL.test(text))
+    assert.ok(
+      line === undefined,
+      `${label} に、ポートの番号が直に書いてある（${LIMITS} の 1 か所にする）: ${line?.trim().slice(0, 100)}`,
+    )
+  }
+}
+
+const checkDevPorts = (dir, { deploy, expo, name, platform }) => {
+  const web = readText(dir, 'apps/web/vite.config.ts')
+  assert.match(web, /from '@app\/api\/limits'/)
+  assert.match(web, /strictPort: true/)
+  assert.equal(readJson(dir, 'apps/web/package.json').devDependencies['@app/api'], 'workspace:*')
+  assert.match(
+    readText(dir, 'packages/rpc/src/client.ts'),
+    /import \{ API_PORT \} from '@app\/api\/limits'/,
+  )
+  if (!platform)
+    assert.match(
+      readText(dir, 'apps/api/src/origins.ts'),
+      /import \{ API_PORT \} from '\.\/limits'/,
+    )
+  if (deploy === 'cloudflare') {
+    const api = readText(dir, 'apps/api/vite.config.ts')
+    assert.match(api, /from '@app\/api\/limits'/)
+    assert.match(api, /strictPort: true/)
+    assert.equal(
+      readJson(dir, 'apps/web/package.json').scripts['build:local'],
+      'LOCAL_BUILD=1 cf build',
+    )
+    assert.match(web, /process\.env\.LOCAL_BUILD/)
+    assert.match(web, /preview: \{ port: CLOUDFLARE_PREVIEW_PORT, strictPort: true \}/)
+    assert.match(
+      readText(dir, LIMITS),
+      /^export const CLOUDFLARE_PREVIEW_PORT = WEB_PORT \+ \d+$/m,
+      'preview の番号は limits.ts にある',
+    )
+  } else {
+    assert.match(web, /process\.env\.API_PORT \?\? API_PORT/)
+    assert.match(readText(dir, 'apps/api/src/dev.ts'), /process\.env\.API_PORT \|\| API_PORT/)
+  }
+  if (deploy === 'node')
+    assert.match(readText(dir, 'apps/server/src/node.ts'), /process\.env\.PORT \|\| WEB_PORT/)
+  if (platform) return
+  const auth = readText(dir, 'apps/api/src/auth.ts')
+  assert.ok(auth.includes(`cookiePrefix: '${name}'`), 'auth.ts の cookiePrefix')
+  assert.ok(readText(dir, 'apps/api/tests/auth.test.ts').includes(`COOKIE_PREFIX = '${name}.'`))
+  if (expo)
+    assert.ok(
+      readText(dir, 'apps/mobile/lib/auth-client.ts').includes(`cookiePrefix: '${name}'`),
+      'スマホの cookiePrefix',
+    )
+  for (const file of ['ja', 'en'])
+    assert.match(readText(dir, `packages/i18n/src/locales/${file}/rpc.ts`), /^ {2}server:/m)
+  assert.match(readText(dir, 'apps/web/src/routes/_app.tsx'), /sessionFailure\(error\)/)
+}
+
+const SAMPLE_HEADING = '## 見本（メモ）を自分の機能に置き換えるとき、触る所\n'
+
+const checkSampleList = (dir, expo) => {
+  const section = readText(dir, 'CLAUDE.md').split(SAMPLE_HEADING)[1]?.split('\n## ')[0]
+  assert.ok(section, 'CLAUDE.md に、見本を置き換えるとき触る所の一覧がある')
+  const paths = [...section.matchAll(/`((?:apps|packages)\/[^`\s]+)`/g)].map(([, path]) => path)
+  assert.ok(paths.length >= 15, '一覧のファイルの数')
+  for (const path of paths) assert.ok(existsSync(join(dir, path)), `一覧の ${path}`)
+  assert.equal(section.includes('apps/mobile/'), expo, '一覧のスマホアプリ')
+  assert.ok(
+    section.split('\n').filter((line) => line.startsWith('- ')).length <= 10,
+    '一覧は 10 行まで',
+  )
+}
+
+const checkServerWithoutText = (dir) => {
+  for (const file of ['routes/notes.ts', 'routes/schemas.ts', 'index.ts'])
+    assert.doesNotMatch(
+      readText(dir, 'apps/api/src', file),
+      /[\u3040-\u30ff\u4e00-\u9fff]/,
+      `${file}: 入力の間違いの文は、サーバで作らない`,
+    )
+}
+
+const checkEnvRecovery = (dir, { deploy }) => {
+  const path = deploy === 'cloudflare' ? 'apps/api/.dev.vars' : '.env'
+  const [, script, file, ...fixed] = readJson(dir, 'apps/api/package.json').scripts[
+    'dev:env'
+  ].split(' ')
+  assert.equal(file, path)
+  const ensure = () =>
+    spawnSync(process.execPath, [join(dir, 'apps/api', script), file, ...fixed], {
+      cwd: join(dir, 'apps/api'),
+      env,
+      encoding: 'utf8',
+    })
+  const original = envOf(dir, path)
+  rmSync(join(dir, path))
+  const created = ensure()
+  assert.equal(created.status, 0, created.stderr)
+  assert.equal(
+    created.stdout,
+    `${path} が無かったので、手元用の秘密の値で作りました（git には入りません）\n`,
+  )
+  const recreated = envOf(dir, path)
+  assert.deepEqual(
+    Object.keys(recreated),
+    Object.keys(original).filter((key) => key !== 'POSTGRES_PASSWORD'),
+  )
+  assert.equal(recreated.BETTER_AUTH_URL, original.BETTER_AUTH_URL)
+  assert.match(recreated.BETTER_AUTH_SECRET, RANDOM_VALUES.BETTER_AUTH_SECRET)
+  assert.notEqual(recreated.BETTER_AUTH_SECRET, original.BETTER_AUTH_SECRET)
+  assert.equal(statSync(join(dir, path)).mode & 0o777, 0o600, `${path} の権限`)
+  secrets.push(recreated.BETTER_AUTH_SECRET)
+  const again = ensure()
+  assert.equal(again.status, 0, again.stderr)
+  assert.equal(again.stdout, '')
+  assert.deepEqual(envOf(dir, path), recreated)
+  if (!('BETTER_AUTH_URL' in original)) return
+  const limits = join(dir, LIMITS)
+  const before = readText(limits)
+  writeFileSync(limits, before.replace(/WEB_PORT = \d+/, 'WEB_PORT = 4321'))
+  rmSync(join(dir, path))
+  assert.equal(ensure().status, 0)
+  assert.equal(envOf(dir, path).BETTER_AUTH_URL, 'http://localhost:4321')
+  writeFileSync(limits, before)
+  rmSync(join(dir, path))
+  assert.equal(ensure().status, 0)
+  assert.equal(envOf(dir, path).BETTER_AUTH_URL, original.BETTER_AUTH_URL)
+}
+
+const checkDbWords = (files, db) => {
+  const text = textOf(files.filter((file) => !DB_WORDS_EXEMPT.includes(basename(file))))
+  assert.match(text, OWN_DB_WORDS[db])
+  assert.doesNotMatch(text, DB_WORDS[db])
+}
+
+const checkSyntax = (dir, files) => {
+  for (const file of files) {
+    const label = relative(dir, file)
+    if (file.endsWith('.json')) assert.doesNotThrow(() => JSON.parse(readText(file)), label)
+    if (/\.m?js$/.test(file)) {
+      const checked = `${label}\0${readText(file)}`
+      if (!syntaxChecked.has(checked)) {
+        execFileSync(process.execPath, ['--check', file], { stdio: 'pipe' })
+        syntaxChecked.add(checked)
+      }
+    }
+  }
+}
+
+const checkProject = (
+  dir,
+  { name, expo, deploy = 'cloudflare', db = 'postgres', dockerDb = false },
+) => {
+  const files = filesOf(dir).filter((file) => !SECRET_FILES.includes(basename(file)))
+  checkSyntax(dir, files)
+  const text = textOf(files)
+  const idText = textOf(files.filter((file) => !isMigrationSnapshot(file)))
+  const localD1 = deploy === 'cloudflare' && db === 'sqlite'
+  assert.doesNotMatch(text, /my-app/)
+  assert.doesNotMatch(text, /[a-z0-9-]\.workers\.dev/i)
+  assert.doesNotMatch(localD1 ? idText.replaceAll(LOCAL_D1_ID, '') : idText, ID_LIKE)
+  assert.doesNotMatch(text, /メモの上/)
+  for (const file of files.filter((path) => basename(path) === '.env.example'))
+    assert.doesNotMatch(readText(file), /^\s*#/m, `${relative(dir, file)} にコメントを書かない`)
+  assert.ok(!existsSync(join(dir, '_gitignore')))
+  assert.ok(!existsSync(join(dir, '.mcp.json')))
+  assert.ok(!existsSync(join(dir, '.claude')))
+  for (const file of COMMON_FILES) assert.ok(existsSync(join(dir, file)), file)
+  for (const path of OWN_LOGIN_PATHS)
+    assert.ok(
+      existsSync(join(dir, path)),
+      `--platform が消す ${path} が、自前のログインのアプリに無い`,
+    )
+  assert.equal(readJson(dir, 'package.json').name, name)
+
+  checkDeployFiles(dir, deploy)
+  checkDeployScripts(dir, deploy, db)
+  checkCloudflarePackages(dir, files, deploy)
+  if (deploy === 'cloudflare') checkCloudflareConfigs(dir, name, db)
+  else checkNoCloudflare(dir, files)
+  assert.match(readText(dir, 'apps/web/vite.config.ts'), /VITE_API_URL/)
+  checkReadme(dir, deploy, name, db)
+  const web = readJson(dir, 'apps/web/package.json')
+  assert.ok(web.devDependencies.shadcn && !web.dependencies.shadcn)
+  assert.match(readJson(dir, 'packages/rpc/package.json').peerDependencies.react, /^\^19/)
+
+  if (expo) {
+    assert.match(text, /\bexpo\b/)
+    for (const file of MOBILE_FILES) assert.ok(existsSync(join(dir, 'apps/mobile', file)), file)
+    const { react } = readJson(dir, 'apps/mobile/package.json').dependencies
+    assert.equal(web.dependencies.react, react)
+    assert.equal(web.dependencies['react-dom'], react)
+    const appJson = readJson(dir, 'apps/mobile/app.json').expo
+    assert.ok(!('splash' in appJson))
+    assert.equal(appJson.scheme, name)
+    assert.ok(readText(dir, 'apps/api/src/origins.ts').includes(`'${name}://'`), 'サーバの scheme')
+    assert.ok(readJson(dir, 'apps/api/package.json').dependencies['@better-auth/expo'])
+    assert.ok(existsSync(join(dir, 'apps/api/tests/mobile.test.ts')))
+  } else {
+    assert.ok(!existsSync(join(dir, 'apps/mobile')))
+    assert.ok(!existsSync(join(dir, 'apps/api/tests/mobile.test.ts')))
+    assert.ok(!('@better-auth/expo' in readJson(dir, 'apps/api/package.json').dependencies))
+    assert.doesNotMatch(text, /\bexpo\b|expo_|mobile|スマホ/i)
+    assert.match(readText(dir, 'packages/rpc/src/index.ts'), /^export /m)
+    for (const file of ['extensions', 'settings'])
+      assert.doesNotThrow(() => readJson(dir, `.vscode/${file}.json`), file)
+    assert.deepEqual(
+      readJson(dir, '.vscode/tasks.json').tasks.at(-1).dependsOn,
+      ['api', 'web', 'rpc', 'i18n'].map((app) => `${app}: 型検査 (watch)`),
+    )
+  }
+  checkDbWords(files, db)
+  checkTargets(dir, name, { deploy, db, dockerDb, expo })
+  checkLocalEnv(dir, { deploy, db })
+  checkComposeEnv(dir)
+  if (dockerDb) checkDockerDb(dir)
+  checkScriptReferences(dir)
+  checkHookReferences(dir, files)
+  checkShell(dir)
+  checkLocalChecks(dir, deploy)
+  checkTests(dir, deploy, db)
+  checkGates(dir)
+  checkPortsInOnePlace(dir, files)
+  checkDevPorts(dir, { deploy, expo, name })
+  checkSampleList(dir, expo)
+  checkScore(dir)
+  checkLoginLabels(dir, expo)
+  checkScreenRules(dir)
+  checkSharedParts(dir)
+  assert.ok(existsSync(join(dir, 'apps/web/src/routes/_app/index.tsx')), 'ホーム画面のルート')
+  checkRequestLanguage(dir)
+  checkServerWithoutText(dir)
+  checkEnvRecovery(dir, { deploy })
+}
+
+const PLATFORM_FILES = [
+  '.github/workflows/deploy.yml',
+  'apps/api/src/deletedUsers.ts',
+  'apps/api/src/models/platformSync.ts',
+  'apps/api/src/platform.ts',
+  'apps/api/src/plans.ts',
+  'apps/api/src/routes/me.ts',
+  'apps/api/src/routes/plans.ts',
+  'apps/api/src/user.ts',
+  'apps/api/tests/deletedUsers.test.ts',
+  'apps/api/tests/me.test.ts',
+  'apps/api/tests/plans.test.ts',
+  'apps/api/tests/platform.ts',
+  'apps/web/src/components/landing-page.tsx',
+  'apps/web/src/components/landing-pricing.tsx',
+  'apps/web/src/components/legal-links.tsx',
+  'apps/web/src/lib/flag.ts',
+  'apps/web/src/lib/platform.ts',
+  'apps/web/src/lib/returning.ts',
+  'apps/web/src/lib/signed-in-redirect.ts',
+  'apps/web/src/routes/_app/notes.tsx',
+  'apps/web/src/routes/index.tsx',
+  'packages/rpc/src/features/me/useMe.ts',
+  'packages/rpc/src/features/plans/usePlans.ts',
+  'tools/workers-dev.mjs',
+  'tools/workers-dev.test.mjs',
+]
+const PLATFORM_TEST_SCRIPT = "pnpm --filter @app/api test && node --test 'tools/*.test.mjs'"
+const PLATFORM_PORT_EXEMPT = /\.md$|snapshot\.json$|routeTree\.gen\.ts$/
+
+const checkPlatformNames = (dir, platform) => {
+  const limits = readText(dir, LIMITS)
+  assert.ok(
+    readText(dir, 'apps/api/cloudflare.config.ts').includes(
+      `const PLATFORM_WORKER = '${platform}-api'`,
+    ),
+    'PLATFORM_WORKER',
+  )
+  assert.ok(limits.includes(`PLATFORM_WEB_WORKER = '${platform}-web'`), 'PLATFORM_WEB_WORKER')
+  assert.match(limits, new RegExp(`^export const PLATFORM_WEB_PORT = ${PLATFORM_PORTS.web}$`, 'm'))
+  assert.match(limits, new RegExp(`^export const PLATFORM_API_PORT = ${PLATFORM_PORTS.api}$`, 'm'))
+  assert.match(limits, new RegExp(`^export const WEB_PORT = ${PORTS.web}$`, 'm'))
+  assert.match(limits, new RegExp(`^export const API_PORT = ${PORTS.api}$`, 'm'))
+  assert.ok(
+    readText(dir, 'apps/api/tests/platform.ts').includes(`'${platform}.session_token'`),
+    'テスト用のプラットフォームの Cookie の名前',
+  )
+  for (const lang of ['ja', 'en'])
+    assert.ok(
+      readText(dir, `packages/i18n/src/locales/${lang}/auth.ts`).includes(
+        `platformName: '${platform}'`,
+      ),
+      `${lang} の platformName`,
+    )
+  const files = filesOf(dir)
+  for (const file of files) {
+    const label = relative(dir, file).split(sep).join('/')
+    if (label === LIMITS || PLATFORM_PORT_EXEMPT.test(label) || label.startsWith('.git/')) continue
+    if (SECRET_FILES.includes(basename(file))) continue
+    assert.doesNotMatch(
+      readText(file),
+      PLATFORM_PORT_LITERAL,
+      `${label} に、プラットフォームの番号が直に書いてある（${LIMITS} の 1 か所にする）`,
+    )
+  }
+}
+
+const checkPlatformSecrets = (dir) => {
+  for (const path of ['apps/api/.dev.vars', 'apps/api/.env.deploy']) {
+    assert.equal(readText(dir, path), 'PLATFORM_SECRET=\n', path)
+    assert.equal(statSync(join(dir, path)).mode & 0o777, 0o600, `${path} の権限`)
+    const ignored = spawnSync('git', ['check-ignore', '-q', '--', path], { cwd: dir, env })
+    assert.equal(ignored.status, 0, `${path} が git の管理に入ります`)
+  }
+  assert.equal(readText(dir, 'apps/api/.dev.vars.example'), 'PLATFORM_SECRET=\n')
+  const [, script, file] = readJson(dir, 'apps/api/package.json').scripts['dev:env'].split(' ')
+  const ensure = () =>
+    spawnSync(process.execPath, [join(dir, 'apps/api', script), file], {
+      cwd: join(dir, 'apps/api'),
+      env,
+      encoding: 'utf8',
+    })
+  rmSync(join(dir, file))
+  const created = ensure()
+  assert.equal(created.status, 0, created.stderr)
+  assert.match(
+    created.stdout,
+    /^apps\/api\/\.dev\.vars が無かったので、空の PLATFORM_SECRET で作りました/,
+  )
+  assert.equal(readText(dir, file), 'PLATFORM_SECRET=\n')
+  assert.equal(statSync(join(dir, file)).mode & 0o777, 0o600, `${file} の権限`)
+  assert.equal(ensure().stdout, '')
+}
+
+const checkPlatformApp = (dir, platform, name) => {
+  const limits = readText(dir, LIMITS)
+  assert.ok(limits.includes("PLANS = ['free', 'light', 'standard']"), 'ライトのプランも通す')
+  assert.ok(limits.includes(`PLATFORM_APP_ID = '${name}'`), '戻り先の印の id は、アプリの名前')
+  assert.ok(
+    readText(dir, 'apps/api/src/platform.ts').includes("z.enum(PLANS).catch('free')"),
+    '知らないプランは、無料として読む',
+  )
+  assert.ok(
+    readText(dir, 'apps/web/src/lib/platform.ts').includes('?from=${PLATFORM_APP_ID}'),
+    'プラットフォームのページへのリンクの戻り先の印',
+  )
+  assert.ok(
+    readText(dir, 'apps/api/src/index.ts').includes(".route('/api/plans', plansRoute)"),
+    '料金を返す道',
+  )
+  const config = readText(dir, 'apps/api/cloudflare.config.ts')
+  assert.ok(config.includes('bindings.worker({ worker: PLATFORM_WORKER })'), 'PLATFORM の binding')
+  assert.ok(config.includes('PLATFORM_SECRET: bindings.secret()'), 'PLATFORM_SECRET')
+  assert.match(config, /triggers: \[triggers\.scheduled\(\{ schedule: DELETED_USERS_CRON \}\)\]/)
+  const worker = readText(dir, 'apps/api/src/worker.ts')
+  assert.ok(worker.includes('scheduled:') && worker.includes('removeDeletedUsers'), 'worker.ts')
+  assert.ok(
+    readText(dir, 'apps/web/vite.config.ts').includes('VITE_PLATFORM_URL'),
+    'vite.config.ts',
+  )
+  assert.ok(
+    readText(dir, 'deploy.cf.mjs').includes(
+      "import { PLATFORM_WEB_WORKER } from './apps/api/src/limits.ts'",
+    ),
+    'deploy.cf.mjs',
+  )
+  assert.match(
+    readText(dir, 'apps/api/src/platform.ts'),
+    /import \{[^}]*\bPLATFORM_API_PORT\b[^}]*\} from '\.\/limits'/,
+    '手元のプラットフォームの番号は limits.ts から',
+  )
+  const readme = readText(dir, 'README.md')
+  for (const heading of [
+    '## ログインを設定する',
+    '### 持ち主の作業',
+    '### プラットフォームの側が守る約束',
+    '### ログインなしの相手に見せるページに、制作者の屋号・ロゴ・色を出すとき',
+    '### 知らせのメールを、プラットフォームから送らせるとき',
+    '### プランごとの上限と、月の数え方',
+    '### 見本と本物を、ずらさない',
+    '### 確かめていないこと',
+  ])
+    assert.ok(readme.includes(`${heading}\n`), `README の ${heading}`)
+  for (const word of [
+    'GET /api/session',
+    '/login?redirect=',
+    '/logout?redirect=',
+    '`/account`',
+    '`/apps`',
+    'GET /api/deleted-users',
+    'PLATFORM_SECRET',
+    'Run workflow',
+    'CLOUDFLARE_API_TOKEN',
+    platform,
+  ])
+    assert.ok(readme.includes(word), `README に ${word}`)
+  assert.ok(
+    readme.includes('GitHub Actions で実際に流したことは、まだありません'),
+    'README の確かめていないこと',
+  )
+  assert.ok(
+    readText(dir, 'CLAUDE.md').includes('## ログインはプラットフォームが持つ\n'),
+    'CLAUDE.md',
+  )
+}
+
+const checkPlatformDropsOnlyDocs = () => {
+  const own = join(HERE, 'targets/platform')
+  const replaced = new Set(filesOf(own).map((file) => projectPath(relative(own, file))))
+  for (const source of PLATFORM_SOURCES) {
+    const base = join(HERE, source)
+    for (const file of filesOf(base)) {
+      const path = projectPath(relative(base, file))
+      const name = basename(path)
+      if (replaced.has(path) || name.endsWith('.md') || isPackageJson(path)) continue
+      if (OWN_LOGIN_PATHS.some((own) => path.startsWith(own))) continue
+      if (path.startsWith('apps/mobile/') || MOBILE_ONLY.test(name) || OWN_LOGIN_ONLY.test(name))
+        continue
+      assert.doesNotMatch(
+        readText(file)
+          .split('\n')
+          .filter((line) => line !== PLATFORM_DROPPED_LINES[path])
+          .join('\n'),
+        OWN_LOGIN_ONLY,
+        `${source}/${path}: --platform のとき、この語を含む行が、黙って消える（文書と package.json 以外は、targets/platform で置き換える。消えてよい行は PLATFORM_DROPPED_LINES に書く）`,
+      )
+    }
+  }
+}
+
+const checkPlatformScoreItems = async (dir) => {
+  const [template, own] = await Promise.all(
+    [join(HERE, 'template'), dir].map((base) => import(pathToFileURL(join(base, LIMITS)).href)),
+  )
+  assert.deepEqual(own.SCORE_ITEMS, template.SCORE_ITEMS)
+  assert.equal(own.SCORE_TARGET, template.SCORE_TARGET)
+  assert.equal(String(own.scoreOf), String(template.scoreOf))
+}
+
+const checkPlatformProject = (dir, { name, platform }) => {
+  const files = filesOf(dir).filter((file) => !SECRET_FILES.includes(basename(file)))
+  checkSyntax(dir, files)
+  const text = textOf(files)
+  assert.doesNotMatch(text, /my-app|my-platform/)
+  assert.doesNotMatch(text.replaceAll('acme.workers.dev', ''), /[a-z0-9-]\.workers\.dev/)
+  assert.doesNotMatch(text, OWN_LOGIN_WORDS)
+  assert.doesNotMatch(text, /\bexpo\b|expo_|mobile|スマホ/i)
+  assert.doesNotMatch(text, /メモの上/)
+  for (const path of [...OWN_LOGIN_PATHS, PLATFORM_MOVED_HOME])
+    assert.ok(!existsSync(join(dir, path)), path)
+  for (const path of PLATFORM_FILES) assert.ok(existsSync(join(dir, path)), path)
+  assert.ok(!existsSync(join(dir, 'apps/mobile')))
+  for (const file of files.filter(isPackageJson)) {
+    const names = Object.keys({
+      ...readJson(file).dependencies,
+      ...readJson(file).devDependencies,
+    })
+    assert.deepEqual(
+      names.filter((dependency) => /better-auth|^expo/.test(dependency)),
+      [],
+      relative(dir, file),
+    )
+  }
+  assert.equal(readJson(dir, 'package.json').name, name)
+  assert.ok(!existsSync(join(dir, '.mcp.json')) && !existsSync(join(dir, '.claude')))
+  for (const file of COMMON_FILES.filter((path) => !/auth|accounts/.test(path)))
+    assert.ok(existsSync(join(dir, file)), file)
+
+  checkDeployFiles(dir, 'cloudflare')
+  checkDeployScripts(dir, 'cloudflare', 'sqlite')
+  checkCloudflarePackages(dir, files, 'cloudflare')
+  checkCloudflareConfigs(dir, name, 'sqlite')
+  assert.match(readText(dir, 'apps/web/vite.config.ts'), /VITE_API_URL/)
+  checkReadme(dir, 'cloudflare', name, 'sqlite')
+  checkDbWords(files, 'sqlite')
+  checkTargets(dir, name, {
+    deploy: 'cloudflare',
+    db: 'sqlite',
+    dockerDb: false,
+    expo: false,
+    platform,
+  })
+  checkPlatformNames(dir, platform)
+  checkPlatformSecrets(dir)
+  checkPlatformApp(dir, platform, name)
+  checkComposeEnv(dir)
+  checkScriptReferences(dir)
+  checkHookReferences(dir, files)
+  checkShell(dir)
+  checkLocalChecks(dir, 'cloudflare', platform)
+  checkTests(dir, 'cloudflare', 'sqlite', PLATFORM_TEST_SCRIPT)
+  checkGates(dir)
+  checkPortsInOnePlace(dir, files)
+  checkDevPorts(dir, { deploy: 'cloudflare', expo: false, name, platform })
+  checkSampleList(dir, false)
+  checkScore(dir)
+  checkScreenRules(dir, ['notes.tsx'])
+  checkSharedParts(dir)
+  checkRequestLanguage(dir)
+  checkServerWithoutText(dir)
+}
+
+const withoutReact = (pkg) => {
+  const { react: _react, 'react-dom': _reactDom, ...dependencies } = pkg.dependencies
+  return { ...pkg, dependencies }
+}
+
+const checkOnlyExpoRemoved = (expoDir, plainDir) => {
+  for (const file of filesOf(plainDir).filter((path) => !SECRET_FILES.includes(basename(path)))) {
+    const label = relative(plainDir, file)
+    const original = readText(expoDir, label)
+    if (label === join('apps', 'web', 'package.json'))
+      assert.deepEqual(withoutReact(JSON.parse(readText(file))), withoutReact(JSON.parse(original)))
+    else if (!/expo|mobile/i.test(original)) assert.equal(readText(file), original, label)
+  }
+}
+
+const checkVersionsAgree = () => {
+  const found = new Map()
+  for (const source of SOURCES)
+    for (const file of filesOf(source).filter(isPackageJson)) {
+      const label = relative(HERE, file).split(sep).join('/')
+      const pkg = readJson(file)
+      for (const field of ['dependencies', 'devDependencies'])
+        for (const [name, version] of Object.entries(pkg[field] ?? {})) {
+          if (version.startsWith('workspace:')) continue
+          if (name === 'react' && label === 'template/apps/mobile/package.json') continue
+          found.set(name, [...(found.get(name) ?? []), { version, label }])
+        }
+    }
+  for (const [name, uses] of found)
+    assert.equal(
+      new Set(uses.map(({ version }) => version)).size,
+      1,
+      `${name} の版が、場所によって違う: ${uses.map(({ version, label }) => `${label} ${version}`).join(' / ')}`,
+    )
+  const authVersions = [...found]
+    .filter(([name]) => name === 'better-auth' || name.startsWith('@better-auth/'))
+    .flatMap(([, uses]) => uses.map(({ version }) => version))
+  assert.equal(new Set(authVersions).size, 1, 'better-auth と @better-auth/* は、同じ版')
+  assert.match(
+    readJson(HERE, 'template/package.json').packageManager,
+    /^pnpm@\d+\.\d+\.\d+$/,
+    'template/package.json の packageManager は、作られるアプリの pnpm の版の、1 か所',
+  )
+}
+
+const checkNoPlaceholderInTables = () => {
+  for (const source of SOURCES)
+    for (const file of filesOf(source).filter((path) => path.endsWith('.md')))
+      for (const line of readText(file).split('\n'))
+        assert.ok(
+          !/^\s*\|.*(my-app|my-platform)/.test(line),
+          `${relative(source, file)}: 表の中の my-app と my-platform は、名前の長さで Prettier の整形がずれる: ${line}`,
+        )
+}
+
+const nodeNumbers = (files, pattern) =>
+  files.flatMap((file) => [...readText(file).matchAll(pattern)].map(([, number]) => number))
+
+const checkNodeVersions = () => {
+  const template = join(published, 'template')
+  const files = filesOf(join(published, 'targets'))
+  const named = (name) => files.filter((file) => basename(file) === name)
+  const workflows = files.filter(
+    (file) =>
+      /\.ya?ml$/.test(file) && dirname(file).split(sep).slice(-2).join('/') === '.github/workflows',
+  )
+  const engine = (...path) => [readJson(...path).engines.node.match(/^>=(\d+)$/)?.[1]]
+  const found = {
+    'package.json の engines': engine(HERE, 'package.json'),
+    'このリポジトリの .node-version': [
+      readText(HERE, '.node-version').match(/^(\d+)\.\d+\.\d+\n$/)?.[1],
+    ],
+    'このリポジトリの workflow の node-version': nodeNumbers(
+      filesOf(join(HERE, '.github/workflows')),
+      /^\s+node-version: (\d+)$/gm,
+    ),
+    'template/package.json の engines': engine(template, 'package.json'),
+    'template/.node-version': [
+      readText(template, '.node-version').match(/^(\d+)\.\d+\.\d+\n$/)?.[1],
+    ],
+    'workflow の node-version': nodeNumbers(workflows, /^\s+node-version: (\d+)$/gm),
+    'Dockerfile の node:N-slim': nodeNumbers(named('Dockerfile'), /^FROM node:(\d+)-slim/gm),
+    'cdk.ts の NODEJS_N_X': nodeNumbers(named('cdk.ts'), /NODEJS_(\d+)_X/g),
+    'build.mjs の nodeN': nodeNumbers(named('build.mjs'), /target: 'node(\d+)'/g),
+  }
+  for (const [where, numbers] of Object.entries(found))
+    assert.deepEqual(
+      [...new Set(numbers)],
+      [NODE_MAJOR],
+      `${where} が、index.mjs の NODE_MAJOR（${NODE_MAJOR}）と同じ番号ではない`,
+    )
+}
+
+const checkReadmeTags = () => {
+  const targets = readdirSync(join(HERE, 'targets'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+  const readmes = [
+    join(HERE, 'template', 'README.md'),
+    ...targets.map((name) => join(HERE, 'targets', name, 'README.md')),
+  ]
+  for (const file of readmes.filter((path) => existsSync(path)))
+    for (const line of readText(file).split('\n')) {
+      const tag = line.match(TAGGED_LINE)?.[2]
+      if (tag !== undefined)
+        assert.ok(
+          targets.includes(tag),
+          `${relative(HERE, file)}: 行の印 [${tag}] が、targets/ のフォルダの名前に無い（その行は、どの組み合わせでも消える）`,
+        )
+    }
+}
+
+const checkTargetFolders = () => {
+  const targets = join(published, 'targets')
+  const names = readdirSync(targets, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort()
+  assert.deepEqual(names, [...new Set(TARGET_COMBOS.flatMap(chosenTargets))].sort())
+  for (const name of names.filter(
+    (target) => !['cloudflare', 'platform'].some((own) => target.startsWith(own)),
+  ))
+    for (const file of filesOf(join(targets, name)))
+      checkWithoutCloudflare(`targets/${relative(targets, file)}`, file)
+}
+
+const checkPackedFiles = () => {
+  const [{ files }] = JSON.parse(
+    execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+      cwd: HERE,
+      encoding: 'utf8',
+    }),
+  )
+  const paths = files.map((file) => file.path)
+  assert.deepEqual(
+    readJson(HERE, 'package.json').bin,
+    { 'create-hono-tanstack-start': 'index.mjs' },
+    'bin に ./ を付けない（付けると、npm publish が「script name … was invalid and removed」と警告する）',
+  )
+  for (const path of [
+    'index.mjs',
+    'README.md',
+    'LICENSE',
+    'template/_gitignore',
+    'template/.node-version',
+    'template/.prettierignore',
+    'template/.husky/pre-commit',
+    'template/.husky/pre-push',
+    'template/apps/api/tests/notes.test.ts',
+    'template/apps/api/tests/routes.test.ts',
+    'template/apps/api/tests/mobile.test.ts',
+    'template/apps/mobile/lib/auth-client.ts',
+    'template/tools/ensure-env.mjs',
+    'template/tools/score.mjs',
+    'template/.vscode/tasks.json',
+    'targets/cloudflare/deploy.cf.mjs',
+    'targets/cloudflare/.github/workflows/ci.yml',
+    'targets/cloudflare/.github/workflows/deploy.yml',
+    'targets/server/.github/workflows/ci.yml',
+    'targets/platform/README.md',
+    'targets/platform/deploy.cf.mjs',
+    'targets/platform/.github/workflows/deploy.yml',
+    'targets/platform/apps/api/src/platform.ts',
+    'targets/platform/apps/api/migrations/20261201121824_init/migration.sql',
+    'targets/cloudflare/apps/web/cloudflare.config.ts',
+    'targets/cloudflare-postgres/apps/api/cloudflare.config.ts',
+    'targets/cloudflare-sqlite/apps/api/cloudflare.config.ts',
+    'targets/db-postgres/apps/api/drizzle.config.ts',
+    'targets/db-postgres-docker/compose.dev.yaml',
+    'targets/server/README.md',
+    'targets/server-postgres/apps/api/src/dev.ts',
+    'targets/aws/README.md',
+    'targets/node/README.md',
+    'targets/node-sqlite/apps/api/src/dev.ts',
+  ])
+    assert.ok(paths.includes(path), path)
+  for (const file of filesOf(join(HERE, 'targets')).filter((f) => basename(f) !== '.DS_Store'))
+    assert.ok(paths.includes(relative(HERE, file).split(sep).join('/')), relative(HERE, file))
+  assert.deepEqual(
+    paths.filter((path) => /\.claude|\.mcp\.json|node_modules|\.DS_Store|\.git\//.test(path)),
+    [],
+  )
+}
+
+const sortedObject = (object) =>
+  Object.fromEntries(
+    Object.keys(object)
+      .sort()
+      .map((key) => [key, object[key]]),
+  )
+
+const fixturePackage = (target) => ({
+  ...(target === 'server' && { name: 'server', version: '9' }),
+  scripts: { [target]: target, last: target },
+  dependencies: { [`dep-${target}`]: '1', shared: target },
+  devDependencies: { [`dev-${target}`]: '1' },
+})
+
+const fixtureSettings = ({ cloudflare, mobile }) => ({
+  'editor.formatOnSave': true,
+  ...(cloudflare && { 'cloudflare.path': 'x' }),
+  ...(mobile && { 'mobile.path': 'y' }),
+  'files.exclude': { ...(cloudflare && { '**/.wrangler': true }), '**/.turbo': true },
+  'search.exclude': { '**/node_modules': true, ...(cloudflare && { '**/.cloudflare': true }) },
+  tasks: [
+    ...(cloudflare ? [{ label: 'cloudflare dev', type: 'shell' }] : []),
+    { label: 'api', type: 'shell' },
+    ...(mobile ? [{ label: 'expo start', type: 'shell' }] : []),
+  ],
+})
+
+const fixtureHook = ({ cloudflare, mobile }) =>
+  [
+    'echo start',
+    ...(cloudflare ? ['echo wrangler deploy'] : []),
+    ...(mobile ? ['echo expo start'] : []),
+    'echo end',
+    '',
+  ].join('\n')
+
+const fixtureSample = ({ cloudflare, mobile, ownLogin }) => ({
+  name: 'sample',
+  scripts: {
+    dev: 'base',
+    ...(cloudflare && { 'deploy:cf': 'node deploy.cf.mjs' }),
+    ...(mobile && { 'dev:mobile': 'expo start' }),
+  },
+  dependencies: {
+    ...(cloudflare && { '@cloudflare/vite-plugin': '1' }),
+    ...(mobile && { expo: '1' }),
+    ...(ownLogin && { 'better-auth': '1' }),
+    zod: '1',
+  },
+})
+
+const prettyJson = (value) => `${JSON.stringify(value, null, 2)}\n`
+
+const FIXTURE_BUILDS = [
+  { name: 'out-cloudflare', deploy: 'cloudflare', db: 'postgres', dockerDb: false, expo: false },
+  { name: 'out-docker', deploy: 'aws', db: 'postgres', dockerDb: true, expo: false },
+  { name: 'out-sqlite', deploy: 'node', db: 'sqlite', dockerDb: false, expo: false },
+  { name: 'out-aws-expo', deploy: 'aws', db: 'postgres', dockerDb: false, expo: true },
+  { name: 'out-cloudflare-expo', deploy: 'cloudflare', db: 'sqlite', dockerDb: false, expo: true },
+  { ...PLATFORM_COMBO, name: 'out-platform', expo: false, platform: 'plat-x' },
+]
+const FIXTURE_PLATFORM_PORTS = { web: 5123, api: 6234 }
+
+const checkOverlayRules = () => {
+  const fixture = join(root, 'fixture')
+  const targetNames = [...new Set(TARGET_COMBOS.flatMap(chosenTargets))]
+  const put = (path, content) => {
+    mkdirSync(dirname(join(fixture, path)), { recursive: true })
+    writeFileSync(
+      join(fixture, path),
+      typeof content === 'string' ? content : JSON.stringify(content),
+    )
+  }
+  const build = (name, { deploy, db, dockerDb, expo, platform }) =>
+    spawnSync(
+      process.execPath,
+      [
+        join(fixture, 'index.mjs'),
+        name,
+        ...publishArgs({ deploy, db, dockerDb }),
+        expo ? '--expo' : '--no-expo',
+        ...(platform ? ['--platform', platform] : []),
+        '--yes',
+        '--no-install',
+      ],
+      { cwd: fixture, env, encoding: 'utf8' },
+    )
+  const everything = { cloudflare: true, mobile: true, ownLogin: true }
+  put('index.mjs', readText(published, 'index.mjs'))
+  symlinkSync(join(HERE, 'node_modules'), join(fixture, 'node_modules'))
+  put('template/_gitignore', 'node_modules/\n')
+  put('template/.prettierignore', 'dist/\n')
+  put('template/README.md', '# my-app\n\n\n')
+  put('template/eslint.config.mjs', 'base\n')
+  put('template/apps/api/package.json', {})
+  put(
+    'template/apps/api/src/limits.ts',
+    `export const WEB_PORT = 4123\nexport const API_PORT = 9234\nexport const PLATFORM_WEB_PORT = ${FIXTURE_PLATFORM_PORTS.web}\nexport const PLATFORM_API_PORT = ${FIXTURE_PLATFORM_PORTS.api}\n`,
+  )
+  put('template/apps/api/src/auth.ts', 'own login\n')
+  put('template/apps/web/src/components/password-input.tsx', 'own login\n')
+  put('template/own-login.txt', 'keep\n\nline of better-auth\n\nlast\n')
+  put('template/NOTES.md', '## keep\n\nbase keep\n\n## swap\n\nbase swap\n')
+  put('template/swap.txt', 'base\n')
+  put('template/apps/web/package.json', { name: '@app/web', dependencies: {} })
+  put('template/' + PLATFORM_MOVED_HOME, "createFileRoute('/_app/')\n")
+  put('template/apps/mobile/package.json', {
+    name: '@app/mobile',
+    dependencies: { react: '19.9.9' },
+  })
+  put('template/settings.json', prettyJson(fixtureSettings(everything)))
+  put('template/hook.sh', fixtureHook(everything))
+  put('template/mobile-only.txt', 'x\n')
+  put('template/cloudflare-only.txt', 'x\n')
+  put('template/packages/sample/package.json', prettyJson(fixtureSample(everything)))
+  put('template/package.json', {
+    name: 'my-app',
+    private: true,
+    scripts: { dev: 'base', start: 'base' },
+    dependencies: { zod: '1', hono: '1' },
+    devDependencies: { tsx: '1' },
+  })
+  for (const target of targetNames) {
+    put(`targets/${target}/package.json`, fixturePackage(target))
+    put(`targets/${target}/README.md`, `#### ${target} of my-app\n`)
+    put(`targets/${target}/_gitignore`, `${target}/\n`)
+    put(`targets/${target}/.prettierignore`, `${target}/\n`)
+    put(`targets/${target}/.dockerignore`, `${target}\n`)
+    put(`targets/${target}/.env.example`, `${target}=1\n`)
+    put(`targets/${target}/${target}.txt`, 'x\n')
+  }
+  put('targets/platform/NOTES.md', '## swap\n\nplatform swap\n\n## added\n\nplatform added\n')
+  put('targets/platform/swap.txt', 'platform\n')
+  put('targets/platform/where.txt', 'my-platform\n')
+
+  for (const flags of FIXTURE_BUILDS) {
+    const { name, deploy, expo, platform } = flags
+    const built = build(name, flags)
+    assert.equal(built.status, 0, built.stderr)
+    assert.ok(
+      built.stdout.includes(
+        deploy === 'cloudflare'
+          ? 'http://localhost:9234/api/hello'
+          : 'http://localhost:4123/api/hello',
+      ),
+      `${name} の案内の番号は、limits.ts から読む`,
+    )
+    if (deploy !== 'cloudflare')
+      assert.ok(
+        readText(fixture, name, '.env').includes('BETTER_AUTH_URL=http://localhost:4123\n'),
+        `${name} の .env の番号は、limits.ts から読む`,
+      )
+    const chosen = chosenTargets(flags)
+    const merged = (field, base) =>
+      Object.assign({}, base, ...chosen.map((target) => fixturePackage(target)[field]))
+    assert.equal(
+      readText(fixture, name, 'package.json'),
+      prettyJson({
+        name,
+        private: true,
+        scripts: merged('scripts', { dev: 'base', start: 'base' }),
+        dependencies: sortedObject(merged('dependencies', { zod: '1', hono: '1' })),
+        devDependencies: sortedObject(merged('devDependencies', { tsx: '1' })),
+        ...(chosen.includes('server') && { version: '9' }),
+      }),
+      `${name} の package.json`,
+    )
+    assert.equal(
+      readText(fixture, name, 'README.md'),
+      `# ${name}\n\n${chosen.map((target) => `#### ${target} of ${name}`).join('\n\n')}\n`,
+      `${name} の README の順`,
+    )
+    for (const [file, base] of [
+      ['.gitignore', 'node_modules/\n\n'],
+      ['.prettierignore', 'dist/\n\n'],
+    ])
+      assert.equal(
+        readText(fixture, name, file),
+        `${base}${chosen.map((target) => `${target}/`).join('\n\n')}\n`,
+        `${name} の ${file}`,
+      )
+    for (const [file, line] of [
+      ['.dockerignore', (target) => target],
+      ['.env.example', (target) => `${target}=1`],
+    ])
+      assert.equal(
+        readText(fixture, name, file),
+        `${chosen.map(line).join('\n\n')}\n`,
+        `${name} の ${file}`,
+      )
+    for (const target of targetNames)
+      assert.equal(
+        existsSync(join(fixture, name, `${target}.txt`)),
+        chosen.includes(target),
+        target,
+      )
+    assert.equal(existsSync(join(fixture, name, 'apps/mobile')), expo, `${name} の apps/mobile`)
+    for (const [file, kept] of [
+      ['mobile-only.txt', expo],
+      ['cloudflare-only.txt', deploy === 'cloudflare'],
+    ])
+      assert.equal(existsSync(join(fixture, name, file)), kept, `${name} の ${file}`)
+
+    const kept = { cloudflare: deploy === 'cloudflare', mobile: expo, ownLogin: !platform }
+    assert.equal(
+      readText(fixture, name, 'settings.json'),
+      prettyJson(fixtureSettings(kept)),
+      `${name} の settings.json`,
+    )
+    assert.equal(readText(fixture, name, 'hook.sh'), fixtureHook(kept), `${name} の hook.sh`)
+    assert.equal(
+      readText(fixture, name, 'packages/sample/package.json'),
+      prettyJson(fixtureSample(kept)),
+      `${name} の packages/sample/package.json`,
+    )
+    const own = ['apps/api/src/auth.ts', 'apps/web/src/components/password-input.tsx']
+    for (const file of own)
+      assert.equal(existsSync(join(fixture, name, file)), !platform, `${name} の ${file}`)
+    assert.equal(
+      readText(fixture, name, 'own-login.txt'),
+      platform ? 'keep\n\nlast\n' : 'keep\n\nline of better-auth\n\nlast\n',
+      `${name} の own-login.txt`,
+    )
+    assert.equal(
+      readText(fixture, name, 'swap.txt'),
+      platform ? 'platform\n' : 'base\n',
+      `${name} の swap.txt`,
+    )
+    assert.equal(
+      readText(fixture, name, 'NOTES.md'),
+      platform
+        ? '## keep\n\nbase keep\n\n## swap\n\nplatform swap\n\n## added\n\nplatform added\n'
+        : '## keep\n\nbase keep\n\n## swap\n\nbase swap\n',
+      `${name} の NOTES.md`,
+    )
+    assert.equal(
+      existsSync(join(fixture, name, 'where.txt')),
+      Boolean(platform),
+      `${name} の where.txt`,
+    )
+    if (platform) {
+      assert.equal(readText(fixture, name, 'where.txt'), `${platform}\n`)
+      assert.equal(
+        readText(fixture, name, 'apps/web/src/routes/_app/notes.tsx'),
+        "createFileRoute('/_app/notes')\n",
+      )
+      for (const [text, port] of [
+        ['画面', FIXTURE_PLATFORM_PORTS.web],
+        ['サーバ', FIXTURE_PLATFORM_PORTS.api],
+      ])
+        assert.ok(
+          built.stdout.includes(`http://localhost:${port}`),
+          `${name} の案内の ${text} の番号`,
+        )
+      for (const file of ['.dev.vars', '.env.deploy'])
+        assert.equal(readText(fixture, name, 'apps/api', file), 'PLATFORM_SECRET=\n')
+    }
+  }
+
+  put('targets/node-postgres/eslint.config.mjs', 'node\n')
+  const conflict = build('conflict', { deploy: 'node', db: 'postgres', dockerDb: false })
+  assert.notEqual(conflict.status, 0)
+  assert.ok(conflict.stderr.includes('ひな形の誤り'))
+  assert.ok(conflict.stderr.includes(join('targets', 'node-postgres', 'eslint.config.mjs')))
+}
+
+const sourcesBefore = SOURCES.map(snapshot)
+
+try {
+  writeCommand(fakeBin, 'pnpm', [
+    'echo "$(pwd -P) $* git=$([ -d .git ] && echo yes || echo no)" >> "$FAKE_PNPM_LOG"',
+    'echo "fake-pnpm $*"',
+    'exit "$FAKE_PNPM_EXIT"',
+  ])
+  const gitPath = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
+  writeCommand(bareBin, 'git', [`exec "${gitPath}" "$@"`])
+  mkdirSync(published)
+  symlinkSync(join(HERE, 'node_modules'), join(published, 'node_modules'))
+  cpSync(join(HERE, 'index.mjs'), join(published, 'index.mjs'))
+  for (const source of SOURCES)
+    cpSync(source, join(published, basename(source)), { recursive: true })
+  checkVersionsAgree()
+  checkNodeVersions()
+  checkReadmeTags()
+  checkNoPlaceholderInTables()
+  checkTargetFolders()
+  checkPackedFiles()
+  checkOverlayRules()
+
+  const help = run(root, '--help')
+  assert.equal(help.status, 0)
+  for (const option of [
+    '--deploy cloudflare|aws|node',
+    '--db',
+    '--docker-db',
+    '--no-expo',
+    '--expo',
+    '--platform',
+    '--no-install',
+    '--yes',
+    '--help',
+  ])
+    assert.ok(help.stdout.includes(option), option)
+  for (const removed of ['--aws', '--node'])
+    assert.ok(!help.stdout.includes(removed), `${removed} は消えた`)
+  for (const text of [
+    'どこにデプロイしますか？',
+    'DB はどうしますか？',
+    'RDS',
+    'pnpm deploy:cf',
+    'pnpm deploy:aws:local',
+    'pnpm build:node',
+  ])
+    assert.ok(help.stdout.includes(text), text)
+  assert.equal(run(root, '-h').stdout, help.stdout)
+  assert.ok(help.stdout.split('\n')[0].endsWith(' [--no-install] [--yes]'), '使い方の 1 行目')
+
+  for (const [args, message] of [
+    [['--nope'], '知らないオプションです: --nope'],
+    [['--aws'], '--aws は、--deploy aws になりました'],
+    [['--node'], '--node は、--deploy node になりました'],
+  ]) {
+    const unknown = run(root, ...args, 'nope-app', '--yes')
+    assert.equal(unknown.status, 1, args.join(' '))
+    assert.ok(unknown.stderr.startsWith(`${message}\n`), args.join(' '))
+    assert.ok(unknown.stderr.includes('使い方'), args.join(' '))
+    assert.ok(!existsSync(join(root, 'nope-app')), args.join(' '))
+  }
+
+  for (const [args, message] of [
+    [['--yes', '--db'], '--db には、値が要ります'],
+    [['--deploy', '--yes'], '--deploy には、値が要ります'],
+    [['--yes=1'], '--yes には、値を付けられません'],
+  ])
+    assert.ok(run(root, 'bad-value-app', ...args).stderr.startsWith(`${message}\n`), args.join(' '))
+  assert.ok(!existsSync(join(root, 'bad-value-app')))
+
+  for (const args of [['--db', 'mysql'], ['--db=mysql'], ['--yes', '--db']]) {
+    const badDb = run(root, 'bad-db-app', ...args)
+    assert.equal(badDb.status, 1, args.join(' '))
+    assert.ok(badDb.stderr.includes('--db'), args.join(' '))
+    assert.ok(badDb.stderr.includes('使い方'), args.join(' '))
+    assert.ok(!existsSync(join(root, 'bad-db-app')), args.join(' '))
+  }
+
+  for (const args of [['--deploy', 'gcp'], ['--deploy=gcp'], ['--yes', '--deploy']]) {
+    const badDeploy = run(root, 'bad-deploy-app', ...args)
+    assert.equal(badDeploy.status, 1, args.join(' '))
+    assert.ok(badDeploy.stderr.includes('--deploy'), args.join(' '))
+    assert.ok(badDeploy.stderr.includes('使い方'), args.join(' '))
+    assert.ok(!existsSync(join(root, 'bad-deploy-app')), args.join(' '))
+  }
+  assert.ok(run(root, 'bad-deploy-app', '--deploy', 'gcp').stderr.includes('cloudflare・aws・node'))
+
+  for (const [args, option] of [
+    [['--db', 'sqlite', '--deploy', 'aws'], '--deploy aws'],
+    [['--db=sqlite', '--deploy=aws'], '--deploy aws'],
+    [['--db=sqlite', '--docker-db'], '--docker-db'],
+    [['--deploy', 'node', '--docker-db', '--db', 'sqlite'], '--docker-db'],
+  ]) {
+    const refused = run(root, 'postgres-only-app', ...args, '--yes')
+    assert.equal(refused.status, 1, args.join(' '))
+    assert.ok(refused.stderr.includes(option), args.join(' '))
+    assert.ok(refused.stderr.includes('--db sqlite とは一緒に使えません'), args.join(' '))
+    assert.ok(refused.stderr.includes('使い方'), args.join(' '))
+    assert.ok(!existsSync(join(root, 'postgres-only-app')), args.join(' '))
+  }
+
+  const twoFolders = run(root, 'one', 'two', '--yes')
+  assert.equal(twoFolders.status, 1)
+  assert.match(twoFolders.stderr, /1 つだけ/)
+  assert.ok(!existsSync(join(root, 'one')))
+
+  writeFileSync(join(root, 'a-file'), 'x')
+  const fileName = run(root, 'a-file', '--yes')
+  assert.equal(fileName.status, 1)
+  assert.ok(fileName.stderr.startsWith(`${join(root, 'a-file')} は、ファイルです。`))
+
+  const emptyName = workdir('empty-name')
+  create(emptyName, '')
+  assert.ok(existsSync(join(emptyName, 'my-app/package.json')))
+  assert.ok(!existsSync(join(emptyName, 'package.json')))
+
+  const expoWork = workdir('expo')
+  const shown = create(expoWork, 'Shop App', '--expo')
+  checkProject(join(expoWork, 'Shop App'), { name: 'shop-app', expo: true })
+  assert.ok(shown.includes('cd "Shop App"'))
+  assert.ok(
+    shown.includes(
+      'アプリの名前は「shop-app」にしました（フォルダの名前「Shop App」のままでは、アプリの名前に使えないため）。',
+    ),
+  )
+  assert.ok(existsSync(join(expoWork, 'Shop App', '.git')))
+  assert.equal(branchOf(join(expoWork, 'Shop App')), 'main')
+  assert.ok(!shown.includes('git init はしていません'))
+  const sameName = create(expoWork, 'with-default-expo')
+  assert.ok(existsSync(join(expoWork, 'with-default-expo/apps/mobile/App.tsx')))
+  assert.ok(!sameName.includes('アプリの名前は'))
+
+  const plainWork = workdir('plain')
+  create(plainWork, 'Shop App', '--no-expo')
+  checkProject(join(plainWork, 'Shop App'), { name: 'shop-app', expo: false })
+  checkOnlyExpoRemoved(join(expoWork, 'Shop App'), join(plainWork, 'Shop App'))
+  const nonEmpty = run(plainWork, 'Shop App', '--yes')
+  assert.equal(nonEmpty.status, 1)
+  assert.match(nonEmpty.stderr, /空ではありません/)
+
+  create(plainWork, '日本語', '--no-expo')
+  assert.equal(readJson(plainWork, '日本語', 'package.json').name, 'my-app')
+  assert.ok(
+    readText(plainWork, '日本語', 'apps/api/src/auth.ts').includes("cookiePrefix: 'my-app'"),
+  )
+
+  const long = 'a-very-long-project-name-for-the-customer-support-dashboard'
+  create(plainWork, long)
+  assert.equal(
+    readJson(plainWork, long, 'package.json').name,
+    'a-very-long-project-name-for-the-custome',
+  )
+  create(plainWork, '2026-app', '--no-expo')
+  checkProject(join(plainWork, '2026-app'), { name: 'app-2026-app', expo: false })
+
+  for (const combo of COMBOS)
+    for (const name of EDGE_NAMES) {
+      const work = workdir(`${combo.name}-${name.length}`)
+      create(work, name, '--expo', ...publishArgs(combo, true))
+      await checkFormatted(join(work, name), `${combo.name}（名前 ${name.length} 字）`)
+    }
+
+  const combosWork = workdir('combos')
+  for (const combo of COMBOS) {
+    const { deploy, db, dockerDb } = combo
+    const dirs = {}
+    for (const expo of [false, true]) {
+      const name = expo ? `${combo.name}-expo` : combo.name
+      const dir = join(combosWork, name)
+      dirs[expo] = dir
+      const shownCombo = create(
+        combosWork,
+        name,
+        expo ? '--expo' : '--no-expo',
+        ...publishArgs(combo, expo),
+      )
+      checkProject(dir, { name, expo, deploy, db, dockerDb })
+      await checkFormatted(dir, `${name}（Expo ${expo ? 'あり' : 'なし'}）`)
+      for (const [text, expected] of [
+        [DB_NOTES.postgres, db === 'postgres'],
+        [DB_NOTES.sqlite, db === 'sqlite'],
+        ['PGlite', db === 'postgres' && !dockerDb],
+        ['compose.dev.yaml', dockerDb],
+        ['SQLite（D1）', deploy === 'cloudflare' && db === 'sqlite'],
+        ['SQLite（libSQL）', deploy === 'node' && db === 'sqlite'],
+        ['「Cloudflare に公開する」', deploy === 'cloudflare'],
+        ['「AWS に公開する」', deploy === 'aws'],
+        ['「Node.js のサーバで公開する」', deploy === 'node'],
+        ['pnpm deploy:cf', deploy === 'cloudflare'],
+        ['pnpm deploy:aws:local', deploy === 'aws'],
+        ['pnpm build:node のあと pnpm start', deploy === 'node'],
+        ['RDS', deploy === 'aws'],
+        ['.env.aws', deploy === 'aws'],
+        ['apps/api/.dev.vars', deploy === 'cloudflare'],
+        ['apps/api/.env.deploy', deploy === 'cloudflare'],
+        ['手元用の秘密を .env に', deploy !== 'cloudflare'],
+        ['DATABASE_URL に', deploy === 'cloudflare' && db === 'postgres'],
+        [`http://localhost:${PORTS.api}/api/hello`, deploy === 'cloudflare'],
+        [`画面も API も http://localhost:${PORTS.web} で開きます`, deploy !== 'cloudflare'],
+        ['pnpm db:studio', true],
+      ])
+        assert.equal(shownCombo.includes(text), expected, `${name}: ${text}`)
+      if (deploy !== 'cloudflare')
+        assert.doesNotMatch(shownCombo.replaceAll(dir, ''), NOT_CLOUDFLARE, `${name} の案内`)
+    }
+    checkOnlyExpoRemoved(dirs[true], dirs[false])
+  }
+
+  checkPlatformDropsOnlyDocs()
+  const platformWork = workdir('platform')
+  const platformShown = create(platformWork, 'Shop App', '--platform', 'acme')
+  const platformDir = join(platformWork, 'Shop App')
+  checkPlatformProject(platformDir, { name: 'shop-app', platform: 'acme' })
+  await checkPlatformScoreItems(platformDir)
+  await checkFormatted(platformDir, 'プラットフォームにつなぐアプリ')
+  for (const [text, expected] of [
+    ['ログインは、プラットフォーム（acme）が持ちます', true],
+    [`http://localhost:${PLATFORM_PORTS.web}`, true],
+    [`http://localhost:${PLATFORM_PORTS.api}`, true],
+    ['PLATFORM_SECRET は空です', true],
+    ['README.md の「ログインを設定する」', true],
+    ['pnpm deploy:cf', true],
+    ['BETTER_AUTH', false],
+    ['スマホアプリ（Expo）は別のターミナル', false],
+  ])
+    assert.equal(platformShown.includes(text), expected, `platform の案内: ${text}`)
+  assert.ok(existsSync(join(platformDir, '.git')))
+  assert.equal(branchOf(platformDir), 'main')
+  create(workdir('platform-joined'), 'joined-app', '--platform=acme', '--no-expo')
+  for (const platform of PLATFORM_NAMES.slice(1))
+    for (const name of EDGE_NAMES) {
+      const work = workdir(`platform-${platform.length}-${name.length}`)
+      create(work, name, `--platform=${platform}`)
+      await checkFormatted(
+        join(work, name),
+        `プラットフォーム ${platform.length} 字・名前 ${name.length} 字`,
+      )
+      checkPlatformNames(join(work, name), platform)
+    }
+
+  for (const [args, option] of [
+    [['--deploy', 'aws'], '--deploy aws'],
+    [['--deploy=node'], '--deploy node'],
+    [['--db', 'postgres'], '--db postgres'],
+    [['--db=postgres'], '--db postgres'],
+    [['--docker-db'], '--docker-db'],
+    [['--expo'], '--expo'],
+  ]) {
+    const refused = run(root, 'platform-refused-app', '--platform', 'acme', ...args, '--yes')
+    assert.equal(refused.status, 1, args.join(' '))
+    assert.ok(refused.stderr.includes(`${option} とは一緒に使えません`), args.join(' '))
+    assert.ok(refused.stderr.includes('Cloudflare + SQLite'), args.join(' '))
+    assert.ok(refused.stderr.includes('使い方'), args.join(' '))
+    assert.ok(!existsSync(join(root, 'platform-refused-app')), args.join(' '))
+  }
+  for (const bad of ['Acme', '-a', 'a-', 'a_b', 'a--b', '1a', 'b'.repeat(41), 'あ', '']) {
+    const refused = run(root, 'platform-refused-app', `--platform=${bad}`, '--yes')
+    assert.equal(refused.status, 1, bad)
+    assert.ok(refused.stderr.includes('--platform'), bad)
+    assert.ok(refused.stderr.includes('使い方'), bad)
+    assert.ok(!existsSync(join(root, 'platform-refused-app')), bad)
+  }
+  const noValue = run(root, 'platform-refused-app', '--yes', '--platform')
+  assert.equal(noValue.status, 1)
+  assert.ok(noValue.stderr.includes('--platform') && noValue.stderr.includes('使い方'))
+  create(
+    workdir('platform-explicit'),
+    'explicit-app',
+    '--platform',
+    'acme',
+    '--deploy',
+    'cloudflare',
+    '--db',
+    'sqlite',
+    '--no-expo',
+  )
+
+  const hereWork = workdir('Here App')
+  const hereShown = create(hereWork, '.', '--no-expo')
+  checkProject(hereWork, { name: 'here-app', expo: false })
+  assert.doesNotMatch(hereShown, /\bcd\b/)
+  assert.ok(existsSync(join(hereWork, '.git')))
+  assert.equal(branchOf(hereWork), 'main')
+  assert.ok(!hereShown.includes('git init はしていません'))
+
+  const binary = Buffer.from([0xff, 0xfe, 0x00, 0x80])
+  const gitOnly = workdir('git-only')
+  execFileSync('git', ['init', '-q'], { cwd: gitOnly, env })
+  writeFileSync(join(gitOnly, '.git', 'binary'), binary)
+  assert.equal(branchOf(gitOnly), 'master')
+  const gitOnlyShown = create(gitOnly, '.', '--no-expo')
+  assert.ok(existsSync(join(gitOnly, 'package.json')))
+  assert.equal(branchOf(gitOnly), 'main')
+  assert.doesNotMatch(gitOnlyShown, /\bcd\b/)
+  assert.ok(!gitOnlyShown.includes('git init はしていません'))
+  assert.deepEqual(readFileSync(join(gitOnly, '.git', 'binary')), binary)
+
+  const realParent = workdir('real-parent')
+  mkdirSync(join(realParent, 'app'))
+  execFileSync('git', ['init', '-q'], { cwd: join(realParent, 'app'), env })
+  symlinkSync(realParent, join(root, 'link-parent'))
+  const linkShown = create(root, 'link-parent/app', '--no-expo')
+  assert.ok(existsSync(join(realParent, 'app/package.json')))
+  assert.ok(!linkShown.includes('git init はしていません'))
+  assert.equal(branchOf(join(realParent, 'app')), 'main')
+
+  const committed = workdir('git-committed')
+  execFileSync('git', ['init', '-q'], { cwd: committed, env })
+  execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/trunk'], { cwd: committed, env })
+  execFileSync('git', [...COMMIT_IDENTITY, 'commit', '-q', '--allow-empty', '-m', 'first'], {
+    cwd: committed,
+    env,
+  })
+  create(committed, '.', '--no-expo')
+  assert.ok(existsSync(join(committed, 'package.json')))
+  assert.equal(branchOf(committed), 'trunk')
+
+  const dsStoreOnly = workdir('ds-store-only')
+  writeFileSync(join(dsStoreOnly, '.DS_Store'), binary)
+  create(dsStoreOnly, '.', '--no-expo')
+  assert.ok(existsSync(join(dsStoreOnly, 'package.json')))
+  assert.equal(branchOf(dsStoreOnly), 'main')
+  assert.deepEqual(readFileSync(join(dsStoreOnly, '.DS_Store')), binary)
+
+  const busy = workdir('busy')
+  writeFileSync(join(busy, 'notes.txt'), 'keep')
+  const busyResult = run(busy, '.', '--yes')
+  assert.equal(busyResult.status, 1)
+  assert.match(busyResult.stderr, /今のフォルダは空ではありません/)
+  assert.deepEqual(readdirSync(busy), ['notes.txt'])
+
+  const home = workdir('home')
+  const runAtHome = (cwd, ...args) =>
+    runWith({ HOME: home, USERPROFILE: home }, cwd, ...args, '--yes', '--no-install')
+  const desktop = join(home, 'Desktop')
+  mkdirSync(desktop)
+  writeFileSync(join(desktop, '.DS_Store'), 'x')
+  for (const [cwd, args, left] of [
+    [desktop, ['.'], ['.DS_Store']],
+    [home, ['.'], ['Desktop']],
+    [home, ['Desktop'], ['Desktop']],
+  ]) {
+    const refused = runAtHome(cwd, ...args)
+    assert.equal(refused.status, 1, `${cwd} ${args.join(' ')}`)
+    assert.match(refused.stderr, /ここには作りません/)
+    assert.deepEqual(readdirSync(cwd), left)
+  }
+  assert.deepEqual(readdirSync(desktop), ['.DS_Store'])
+  const underHome = join(home, 'my-project')
+  mkdirSync(underHome)
+  assert.equal(runAtHome(underHome, '.', '--no-expo').status, 0)
+  assert.ok(existsSync(join(underHome, 'package.json')))
+  assert.ok(existsSync(join(underHome, '.git')))
+  assert.equal(branchOf(underHome), 'main')
+  assert.equal(runAtHome(desktop, 'app', '--no-expo').status, 0)
+  assert.ok(existsSync(join(desktop, 'app/.git')))
+  assert.equal(branchOf(join(desktop, 'app')), 'main')
+  assert.ok(!existsSync(join(desktop, '.git')))
+
+  const insideWork = workdir('inside-git')
+  execFileSync('git', ['init', '-q'], { cwd: insideWork, env })
+  const insideShown = create(insideWork, 'sub/app', '--no-expo')
+  assert.ok(existsSync(join(insideWork, 'sub/app/package.json')))
+  assert.ok(!existsSync(join(insideWork, 'sub/app/.git')))
+  assert.ok(insideShown.includes('git init はしていません'))
+  assert.ok(insideShown.includes('cd sub/app'))
+  assert.equal(branchOf(insideWork), 'master')
+  const insideHere = join(insideWork, 'here')
+  mkdirSync(insideHere)
+  const insideHereShown = create(insideHere, '.', '--no-expo')
+  assert.ok(existsSync(join(insideHere, 'package.json')))
+  assert.ok(!existsSync(join(insideHere, '.git')))
+  assert.ok(insideHereShown.includes('git init はしていません'))
+  assert.doesNotMatch(insideHereShown, /\bcd\b/)
+
+  const installWork = workdir('install')
+  const nextSteps = (...steps) => `次に:\n${steps.map((step) => `  ${step}\n`).join('')}\n`
+  const installed = runLogged({}, installWork, 'app', '--no-expo', '--yes')
+  assert.equal(installed.result.status, 0, installed.result.stderr)
+  assert.deepEqual(installed.calls, [`${join(installWork, 'app')} install git=yes`])
+  assert.match(installed.result.stdout, /fake-pnpm install\n[\s\S]*できました/)
+  assert.ok(installed.result.stdout.includes(nextSteps('cd app', 'pnpm dev')))
+  assert.doesNotMatch(installed.result.stdout, /起動しますか/)
+
+  const skipped = runLogged({}, installWork, 'skipped', '--no-expo', '--yes', '--no-install')
+  assert.equal(skipped.result.status, 0, skipped.result.stderr)
+  assert.deepEqual(skipped.calls, [])
+  assert.ok(skipped.result.stdout.includes(nextSteps('cd skipped', 'pnpm install', 'pnpm dev')))
+
+  const piped = runLogged({}, installWork, 'piped', '--no-expo')
+  assert.equal(piped.result.status, 0, piped.result.stderr)
+  assert.deepEqual(piped.calls, [`${join(installWork, 'piped')} install git=yes`])
+  assert.doesNotMatch(piped.result.stdout, /起動しますか/)
+
+  const missing = runWith({ PATH: bareBin }, installWork, 'missing', '--no-expo', '--yes')
+  assert.equal(missing.status, 0, missing.stderr)
+  assert.ok(missing.stdout.includes(nextSteps('cd missing', 'pnpm install', 'pnpm dev')))
+  assert.ok(missing.stdout.includes('npm install -g pnpm'))
+  assert.ok(existsSync(join(installWork, 'missing/.git')))
+
+  const noGit = runLogged({ PATH: fakeBin }, installWork, 'no-git', '--no-expo', '--yes')
+  assert.equal(noGit.result.status, 0, noGit.result.stderr)
+  assert.deepEqual(noGit.calls, [])
+  assert.ok(noGit.result.stdout.includes(nextSteps('cd no-git', 'pnpm install', 'pnpm dev')))
+  assert.ok(noGit.result.stdout.includes('git が見つからなかったので'))
+  assert.ok(existsSync(join(installWork, 'no-git/package.json')))
+
+  const failed = runLogged({ FAKE_PNPM_EXIT: '3' }, installWork, 'failed', '--no-expo', '--yes')
+  assert.equal(failed.result.status, 1)
+  assert.deepEqual(failed.calls, [`${join(installWork, 'failed')} install git=yes`])
+  assert.match(failed.result.stderr, /pnpm install に失敗しました（終了コード 3）/)
+  assert.ok(failed.result.stderr.includes('cd failed && pnpm install'))
+  assert.ok(existsSync(join(installWork, 'failed/package.json')))
+  assert.doesNotMatch(failed.result.stdout, /できました/)
+
+  const hereDoneDir = workdir('install-here-done')
+  const hereDone = runLogged({}, hereDoneDir, '.', '--no-expo', '--yes')
+  assert.equal(hereDone.result.status, 0, hereDone.result.stderr)
+  assert.deepEqual(hereDone.calls, [`${hereDoneDir} install git=yes`])
+  assert.ok(hereDone.result.stdout.includes(nextSteps('pnpm dev')))
+
+  const hereFailedDir = workdir('install-here-failed')
+  const hereFailed = runLogged({ FAKE_PNPM_EXIT: '3' }, hereFailedDir, '.', '--no-expo', '--yes')
+  assert.equal(hereFailed.result.status, 1)
+  assert.deepEqual(hereFailed.calls, [`${hereFailedDir} install git=yes`])
+  assert.ok(hereFailed.result.stderr.includes(': pnpm install'))
+  assert.doesNotMatch(hereFailed.result.stderr, /\bcd\b/)
+
+  assert.equal(new Set(secrets).size, secrets.length)
+  assert.deepEqual(SOURCES.map(snapshot), sourcesBefore)
+  console.log('ok')
+} finally {
+  rmSync(root, { recursive: true, force: true })
+}

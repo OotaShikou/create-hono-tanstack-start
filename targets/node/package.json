@@ -1,0 +1,6 @@
+{
+  "scripts": {
+    "build:node": "pnpm --filter @app/server run build:node",
+    "start": "pnpm --filter @app/server run start"
+  }
+}

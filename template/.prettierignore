@@ -1,0 +1,12 @@
+node_modules/
+pnpm-lock.yaml
+dist/
+.tanstack/
+.turbo/
+.expo/
+cdk.out/
+.claude/
+apps/api/migrations/
+apps/web/src/components/ui/
+apps/web/src/routeTree.gen.ts
+.gemini/

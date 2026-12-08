@@ -1,0 +1,190 @@
+# my-app
+
+（このアプリが何をするものかを、ここに 1 行で書きます）
+
+## 手元で動かす
+
+[cloudflare] 用意するもの: Node.js 26.12 以上（`cf` コマンドが求めます）と、pnpm（`npm install -g pnpm`）。
+[server] 用意するもの: Node.js 26 以上と、pnpm（`npm install -g pnpm`）。
+
+```bash
+pnpm install
+pnpm dev
+```
+
+- 画面: http://localhost:3000 （ログインの画面が出ます。はじめてのときは、ボタンの下の「アカウントを作る」のリンクを押してから、メールアドレスとパスワードを入れて、「アカウントを作る」のボタンを押すと、入れます）
+- 止めるときは、`pnpm dev` を動かしているターミナルで Ctrl+C を押します
+- GitHub から取ってきたあとも、この 2 行で動きます。手元用の秘密の値を入れたファイルは git に入らず、取ってきた直後には無いので、無ければ `pnpm dev` が作ります（公開先の節の「手元で動かすとき」）
+- 同じ PC の別のアプリと番号が重なるときは、`apps/api/src/limits.ts` の `WEB_PORT`（画面）と `API_PORT`（サーバ）を変えます。画面とサーバの番号と、サーバの URL の既定は、この 2 つから決まります。使われている番号のときは、黙ってずれずに、分かる文を出して止まります
+- [server] 例外が 1 つあります。`.env` の `BETTER_AUTH_URL` に書いてある番号は、`limits.ts` を読まないので、`WEB_PORT` を変えても自動では変わりません。何がずれるかと、合わせ方は、下の「手元で動かすとき」にあります
+- [db-postgres] DB の手元での動き方は、下の「DB」の節の「手元の DB」にあります。手元の PostgreSQL が使う 54320 番も、同じ PC の別のアプリと重なると、`pnpm dev` が `EADDRINUSE` で止まります。変え方も、そこにあります
+- [cloudflare-sqlite] DB の手元での動き方は、下の「Cloudflare の DB（D1）」の節の「手元の DB」にあります
+- [node-sqlite] DB の手元での動き方は、下の「Node.js のサーバで公開する」の節の「Node.js のサーバでの DB」にあります
+- スマホアプリ（Expo）: 別のターミナルで `pnpm dev:mobile`。表示された QR を Expo Go で読みます。サーバの URL・scheme・Google と GitHub のログインの注意は `apps/mobile/README.md` にあります
+
+## よく使うコマンド
+
+| コマンド            | すること                                                             |
+| ------------------- | -------------------------------------------------------------------- |
+| `pnpm dev`          | サーバと画面（と手元の DB）を動かす                                  |
+| `pnpm dev:api`      | サーバだけ動かす                                                     |
+| `pnpm dev:web`      | 画面だけ動かす                                                       |
+| `pnpm dev:mobile`   | スマホアプリを動かす（Expo）                                         |
+| `pnpm check`        | 型・決まり（ESLint は警告でも落ちる）・書式をまとめて確かめる        |
+| `pnpm test`         | サーバのテストを流す（サーバを起こさず、テスト用の DB に当てる）     |
+| `pnpm check:routes` | 画面をビルドし、`routeTree.gen.ts` がずれていないか確かめる          |
+| `pnpm score`        | コードの点数（目安）を測る（5 項目・合格点 80。`--json` で機械向け） |
+| `pnpm lint:fix`     | 直せる決まりの違反を直す                                             |
+| `pnpm format`       | 書式を整える                                                         |
+| `pnpm db:generate`  | 表の定義から migration を作る                                        |
+| `pnpm db:studio`    | 手元の DB の中身を、ブラウザの Drizzle Studio で見る                 |
+
+## AI に任せるとき
+
+このフォルダを、AI の道具（Claude Code・Codex など）で開いて、作りたいものを、ふつうの言葉で伝えます。作りの決まりは `CLAUDE.md` にあり（`AGENTS.md` は、それを読むように言う 1 行です）、AI は、それを読んで進めます。
+
+AI が変えたあとは、`pnpm check`・`pnpm test`・`pnpm score` で確かめられます。コミットと push の前の確かめ（husky）も、型・lint・書式・テストの誤りを止めます（テストは、サーバ・`packages`・`tools` を触った push のときです）。
+
+## できること
+
+- メールアドレスとパスワードで、アカウントを作ってログインできます（Google と GitHub は、設定を入れたときだけボタンが出ます。下の「ログインを設定する」）
+- ログインした人が、自分のメモを足したり消したりできます（見本です。ここから作り足します。下の「作り足すとき」）
+- 画面は、二度押しで 2 回送らない・送信中の待ちの表示・欄のそばのエラー（全部の欄に、まとめて）・成功の知らせ・消す前の確かめ・書きかけを捨てる前の確かめ・読み込み中の骨組み・空の状態を、共通の部品でそろえてあります（下の「画面の共通の部品」）
+- 画面の文言は日本語と英語で、ブラウザの言語に合わせます
+- スマホアプリ（Expo）からも、同じログインとメモが使えます
+
+## ひな形について
+
+ここから下は、このアプリのもとになったひな形（create-hono-tanstack-start）の説明です。構成・決まり・作り足し方・公開の手順が書いてあります。アプリに合わせて、書き換えてかまいません。
+
+TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（better-auth）と DB（Drizzle）が入っていて、ログインした人が自分のメモを足したり消したりできます。サーバの返す形を変えると、画面側の補完と型チェックもそのまま追いつきます。
+
+## 入っているもの
+
+| 場所                              | 中身                                                                                                                                                                                |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api`                        | サーバ。Hono + Drizzle + better-auth。どの公開先でも同じコードで動く。`tests/` に vitest のテスト                                                                                   |
+| `apps/web`                        | 画面。TanStack Start + Tailwind CSS v4 + shadcn/ui（白黒の既定色。端末のライト / ダークに合わせる）。ログインの画面と、メモの画面                                                   |
+| `apps/mobile`                     | スマホアプリ（Expo）。画面と同じ `@app/rpc` と `@app/i18n` を使い、同じログインとメモの読み書きができる。詳しくは `apps/mobile/README.md`                                           |
+| `packages/rpc`                    | サーバを呼ぶ共通の入口。Hono RPC のクライアントと TanStack Query のフック                                                                                                           |
+| `packages/i18n`                   | 画面の文言（日本語と英語）。英語のキーが足りないと型チェックで落ちる                                                                                                                |
+| `tools/ts-diagnostic-filter`      | Hono RPC の深い型で出る見かけのエラー（TS2589）を、エディタの表示からだけ外す                                                                                                       |
+| `tools/ensure-env.mjs`            | 手元用の秘密を入れたファイルが無ければ、`pnpm dev` の前に作る（GitHub から取ってきた直後は、git に入らないので無い）                                                                |
+| `.vscode/`                        | 保存したときの整形と ESLint、フォルダを開くと走る型チェックの watch                                                                                                                 |
+| `CLAUDE.md` / `AGENTS.md`         | AI が読む、このリポジトリの決まり                                                                                                                                                   |
+| ESLint / Prettier / husky / turbo | コミットの前に型・書式・コメント・API と画面の境目・秘密の混入・migration の作り忘れを、push の前に CI と同じもの（画面のビルドとサーバのテストは触ったときだけ）を、手元で確かめる |
+| `.github/workflows/ci.yml`        | `main` に入ったときだけ回る（GitHub Actions の無料の枠を、開発中の push や pull request で使わないため）                                                                            |
+
+## ログインを設定する
+
+ログインは [better-auth](https://www.better-auth.com/) です。設定なしで、メールアドレスとパスワードでアカウントを作って入れます。Google と GitHub は、サーバに設定を入れたものだけが、ログインの画面にボタンとして出ます。
+
+**メールアドレスとパスワード**: ログインの画面で、ボタンの下の「アカウントを作る」のリンクを押すと、ボタンが「アカウントを作る」に替わります。メールアドレスとパスワードを入れて、そのボタンを押すと、アカウントができて入れます。次からは、メールアドレスとパスワードを入れて「ログイン」を押します。パスワードの長さは `apps/api/src/limits.ts` の `PASSWORD_MIN`（8 字）と `PASSWORD_MAX`（128 字）で、サーバと入力欄が同じ値を使います。
+
+- メールアドレスの持ち主の確認（確認メール）と、パスワードの再設定は、入っていません。メールを送るサービスが要るためです。足すときは、better-auth の `emailVerification` と、`emailAndPassword` の `sendResetPassword` を使います
+- メールアドレスを持っていれば、誰でも登録できます。同じメールアドレスでは、2 度アカウントを作れません
+- 総当たりへの守りは、ログインの試行の回数の制限と、パスワードの計算の重さだけです。回数の制限は better-auth のもので、利用者の IP ごとに、ログインとアカウント作成は 10 秒に 3 回までです。数えは DB の `rate_limit` の表（better-auth が使う表で、`apps/api/src/db/schema/auth.ts` にあります）に持つので、公開先が要求を何台もの機械に振り分けても、同じ数を見ます。画面を開くたびに呼ばれるセッションの確認（`/get-session`）は、数えません。表には、利用者の IP アドレスが入ります。古い行は、better-auth があとの数えのついでに消すので、掃除は要りません
+- 回数の制限がいつ効くかは、サーバが利用者の IP を見分けられるかで決まります。IP の入るヘッダーの名前（`CLIENT_IP_HEADER`）がサーバに渡っていれば、公開したサーバ（`BETTER_AUTH_URL` が `localhost` でないもの）では必ず効き、手元では効きません（`apps/api/src/auth.ts` の `rateLimit`）。渡っていなければ、better-auth の既定のとおり、`NODE_ENV` が `production` のときだけ効き、IP は `X-Forwarded-For` から読みます（値が 1 つのときだけ信頼するので、複数の中継を通ってきたときは、数えが利用者ごとにならず、全員で 1 つになります）。公開先ごとの今の姿は、公開先の節にあります
+- スマホアプリ（Expo）も、同じログインです（`apps/mobile/README.md`）
+
+**Google でログイン**:
+
+1. Google Cloud の「API とサービス」→「認証情報」で、OAuth クライアント ID（ウェブアプリケーション）を作ります。承認済みのリダイレクト URI は `<サーバの URL>/api/auth/callback/google` です（手元の URL は、公開先の節の「手元で動かすとき」にあります）
+2. 出たクライアント ID とクライアントシークレットを、`GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET` に入れます
+
+**GitHub でログイン**:
+
+1. GitHub の Settings → Developer settings → OAuth Apps で、OAuth App を作ります。Authorization callback URL は `<サーバの URL>/api/auth/callback/github` です（手元の URL は、公開先の節の「手元で動かすとき」にあります）
+2. 出た Client ID と Client secret を、`GITHUB_CLIENT_ID` と `GITHUB_CLIENT_SECRET` に入れます
+
+どちらも、値を入れてサーバを起こし直すと、ボタンが出ます。
+
+サーバが読む値:
+
+| 名前                                        | 意味                                                                             |
+| ------------------------------------------- | -------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`                        | ログインの情報を守る秘密の値。32 文字以上のでたらめな文字列。必須                |
+| `BETTER_AUTH_URL`                           | サーバを公開した URL。入れないと、手元の `localhost`（`API_PORT`）として動く     |
+| `WEB_ORIGIN`                                | 画面の URL。画面とサーバが別の場所にあるときに入れる                             |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google でログインするときの値                                                    |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub でログインするときの値                                                    |
+| `CLIENT_IP_HEADER`                          | 利用者の IP が入るヘッダーの名前。入っていると、公開したサーバで回数の制限が効く |
+
+秘密の値を作るコマンド: `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`
+
+## 作り足すとき
+
+見本のメモとあいさつを自分の機能に置き換えるときに触るファイルは、`CLAUDE.md` の「見本（メモ）を自分の機能に置き換えるとき、触る所」にあります。
+
+**API を足す**
+
+1. `apps/api/src/models/<name>.ts` に DB の読み書きを、`apps/api/src/resources/<name>.ts` に API に出す形を、`apps/api/src/routes/<name>.ts` に Hono のルートを書く（メモの `note.ts` / `notes.ts` が見本。ログインが要るルートは `requireUser` を通す）
+2. `apps/api/src/index.ts` の `.route()` に 1 行足す
+3. `packages/rpc/src/features/<name>/` に TanStack Query のフックを書き、`packages/rpc/src/index.ts` から export する
+4. 画面は `@app/rpc` からそのフックを呼ぶ。レスポンスの型はサーバから推論されるので、手で型を書かない（`@app/api` や `hono/client` を画面から直に import すると、ESLint が止める）
+5. `apps/api/tests/` に、Hono の `testClient` でテストを足す（メモの `notes.test.ts` が見本。ログインが要るルートに `requireUser` を付け忘れると、`routes.test.ts` が落ちる。見本を消しても、`routes.test.ts` は残す）
+6. スマホアプリ（Expo）も同じフックを呼べる（ログインの Cookie は、`apps/mobile/App.tsx` の `configureRpc` が付けます）
+
+**応答のヘッダーを、別のオリジンの画面から読む**: ファイル名の `Content-Disposition` などの応答のヘッダーは、`apps/api/src/index.ts` の `cors` の `exposeHeaders` にその名前を足さないと、ブラウザが読めません。
+
+**表を足す・変える**: `apps/api/src/db/schema/` を直して `pnpm db:generate` を流すと、`apps/api/migrations/` に migration ができます。migration を作らずにコミットすると、コミットの前の確かめが止めます。当て方は、下の「DB」の節から、たどれます。見本の表を自分の表に置き換えるとき、まだ公開していなければ、`apps/api/migrations/` を消して、`pnpm db:generate` で最初の migration を作り直してかまいません。手元の DB も、まっさらに戻します（戻し方は、手元の DB の説明にあります。場所は、上の「手元で動かす」の最後の行が指しています。古い migration が当たったままだと、新しい migration が落ちます）。公開したあとは、古い migration は消さず、新しく足します。
+
+**文言を足す**: 画面の文字はコードに書かず、`packages/i18n/src/locales/ja/<section>.ts` にキーを足して `t('section.key')` で引きます。`en` にも同じ形で足します（足りないと型チェックで落ちます）。節（`<section>.ts`）が 9 つ以上になると、`ja/index.ts` と `en/index.ts` の import の並びが、`pnpm score` の重複に数えられます（8 つまでは数えられません）。そのときは、いくつかの節を 1 つのファイルにまとめます。
+
+**言語の決め方**: サーバは、リクエストの `Accept-Language` で言語を決め（`ja` と `en` だけ。合うものが無ければ `ja`。`packages/i18n/src/index.ts` の `i18nOfRequest`）、`<html lang>` と `<head>` の説明に出します。ブラウザは、その `<html lang>` で始めます（無いときだけ `navigator.languages`）。今のページは、どれも `ssr: false` なので、サーバが決めた言語で出るのは、この 2 つだけです。サーバで本文を描くページ（`ssr: false` にしないページ）を足すときは、次の 2 つを守ります。
+
+- サーバで描く所の文は、モジュールの `t`（`@app/i18n` の `t`）ではなく、`useTranslation()` か、`head` の `match.context.i18n` の `t` で引きます。モジュールの `t` は、サーバでは常に日本語になり、英語のブラウザで描き直したときに食い違います
+- 共有の i18next（`@app/i18n` の `i18n`）の言語を、リクエストの途中で切り替えません。サーバは 1 つのプロセスで複数のリクエストを同時にさばくので、ほかのリクエストに別の言語が混ざります。リクエストごとの言語は、`apps/web/src/router.tsx` が `cloneInstance` で作って渡します
+
+サーバで描くページの文言（`packages/i18n`）を直したら、`pnpm dev` を起こし直します（サーバ側が古い文言のままで、hydration の警告が一度出ることがあります）。
+
+確かめるには、`pnpm dev` を動かして、`curl -H 'Accept-Language: en'` と `ja` の要求を、交互に同時に 40 本ほど投げ、どの応答も自分の言語だけでできていることを見ます。
+
+**ページを足す**: `apps/web/src/routes/` にファイルを足したら、`pnpm check:routes` を流します。画面をビルドして、ルートの一覧 `apps/web/src/routeTree.gen.ts`（生成物）を作り直すので、書き換わった差分も、一緒にコミットします（しないと、push の前の確かめが止めます）。ルートの `head` には、画面の題（`titleMeta`）も付けます（下の「画面の共通の部品」）。
+
+**部品を足す**: shadcn/ui の部品は `pnpm --filter @app/web exec shadcn add <name>` で `apps/web/src/components/ui/` に入ります。見た目は Tailwind のユーティリティで書きます。AI が流すシェルでの足し方と、足したあとに直すこと（`cn`）は、`CLAUDE.md` にあります。
+
+**画面を足す・直すとき（幅 320）**: 幅 320 で、`document.documentElement.scrollWidth - window.innerWidth` が 0 以下であることと、右端が `clientWidth` を超える要素（読み上げ専用の `sr-only` と、固定の置き場所を除く）が 0 であることを、全部の画面（エラーや確かめの枠を出した形も）で測ります（横スクロールが 0 でも、画面の外へはみ出している要素があることがあります）。長い文を入れるボタンは、固定の高さにせず（`h-auto min-h-11`）、文を折り返せる形（`whitespace-normal`）にします。`grid` の列は、`grid-cols-1` で決めます（決めないと、列が中身の幅に合わせて広がり、幅 320 で、カードが画面の外へ出ます）。ヘッダーに押す部品を足すときは、幅 640px 未満では絵だけにします（`max-sm:size-10 max-sm:px-0`。文字は `max-sm:sr-only`）。
+
+## 画面の共通の部品
+
+画面は、`apps/web/src` の共通の部品で、二度押し・待ち・エラー・知らせの作法をそろえています。画面を足すときも、この部品を使うと、同じ作法になります。AI 向けの決まりは、`CLAUDE.md` の同じ名前の節です。
+
+| 部品                                | いつ使うか                                                                                                                       | 場所                                                               |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `useOnce`                           | 書き込みの送信を包む（素早く 2 回押しても、Enter を連打しても、1 回だけ送る）                                                    | `lib/once.ts`                                                      |
+| `SubmitButton`                      | 送信ボタン（送信中は輪と「…しています」。フォーカスは外れない。サーバで描くページでは、画面が動き出すまで押せない）              | `components/submit-button.tsx`                                     |
+| `FormField`・`useFormError`         | 欄のそばにエラーを出す（必須の欄が空のとき・サーバが返した入力エラー。全部の欄に、まとめて出して、最初の欄にフォーカスが移る）   | `components/form-field.tsx`・`lib/form-error.ts`                   |
+| `PasswordInput`                     | パスワード欄（見せる・隠す）                                                                                                     | `components/password-input.tsx`                                    |
+| `notify`                            | 足した・消したなど、成功の知らせ                                                                                                 | `lib/notify.ts`（`<AppToaster />` は `routes/__root.tsx`）         |
+| `INLINE_ERROR`                      | 書き込みの失敗を、必ず画面に出す（画面の中に理由を出している書き込みのフックにだけ付ける。付けないフックの失敗は、知らせで出る） | `packages/rpc/src/query.tsx`・`apps/web/src/router.tsx`            |
+| `ConfirmBox`・`useDisclosure`       | 消す前の確かめ（開くと「やめる」にフォーカス。Escape で閉じ、閉じたら押したボタンに戻る）                                        | `components/confirm-box.tsx`・`lib/disclosure.ts`                  |
+| `useDiscardGuard`・`DiscardConfirm` | 書きかけを捨てる前の確かめ（やめる・Escape・ほかのページへ・戻る・再読み込み）                                                   | `lib/discard.ts`・`components/discard-confirm.tsx`                 |
+| `RowsPlaceholder`                   | 読み込み中の骨組み（中身が出たときに動かないよう、本物の 1 行と同じ高さにする）                                                  | `components/skeleton.tsx`                                          |
+| `AppBrand`                          | ヘッダーの、印とアプリ名（印は、アプリ名の頭文字。色と形は `lib/app-mark.ts` の 1 か所で、タブの印と同じ）                       | `lib/app-mark.ts`・`components/app-brand.tsx`                      |
+| `EmptyState`                        | 0 件のとき（アイコン・1 行の説明・次に押すボタン）                                                                               | `components/empty-state.tsx`                                       |
+| `ErrorText`・`LoadError`・`Loading` | 失敗の表示・取得の失敗（再試行つき）・待ち                                                                                       | `components/error-text.tsx`・`load-error.tsx`・`center-screen.tsx` |
+| `pressed`                           | Enter・Escape を見る（日本語の変換を確定する Enter では反応しない）                                                              | `lib/keys.ts`                                                      |
+| `titleMeta`・`useDocumentTitle`     | 画面ごとの題（画面の名前とアプリ名）                                                                                             | `lib/app-title.ts`・`lib/document-title.ts`                        |
+| `PAGE_WIDTH`                        | ヘッダーの中身と本文の幅をそろえる（768px の中央寄せ）                                                                           | `lib/layout.ts`                                                    |
+
+サーバで描くページ（`ssr: false` にしないページ）に欄を置くときは、動き出す前に入れた字が残る形にします。React に値を持たせず（`value` を渡さず）、`name` を付けて、送るときに `FormData` から読みます。値を持たせると、動き出した最初の再描画で、入れた字が空に戻ります。見本のログインとメモの画面は `ssr: false` なので、送信ボタンは最初から押せます。
+
+書き込みの失敗は、必ず画面に出ます。`packages/rpc/src/query.tsx` の `MutationCache` が、失敗を、`apps/web/src/router.tsx` が登録した知らせ（`notify.error`）に渡します（登録が無いときは、コンソールに出し、黙って捨てません）。画面の中（欄のそば・`ErrorText`・`ConfirmBox`）に、すでに理由を出している書き込みのフックだけ、`meta: INLINE_ERROR` を付けて、二重に出さないようにします（見本の `useAddNote`・`useDeleteNote`）。読み込みも書き込みも `networkMode: 'always'` にしているのは、TanStack Query の既定（`'online'`）だと、オフラインのあいだ、読み込みも書き込みも止めて待ち（理由が出ない）、つながり直したあとに、溜めた書き込みを黙って流してしまうためです。`'always'` なら、オフラインでは、すぐ失敗して、理由が出ます。
+
+スマホアプリ（`apps/mobile`）は、`App.tsx` が、同じ失敗の知らせを `Alert` で出します。
+
+`components/ui/sonner.tsx` と `components/ui/textarea.tsx` は shadcn の生成物です。幅の狭い画面（640px 未満）で押す部品を高さ 40px 以上にする規則、押せる部品の指のカーソル、リンクのフォーカスの輪、小さいボタンと知らせの字を 14px にする規則は、`styles/globals.css` にあります。日本語を語の途中で折らないよう、`<body>`（`routes/__root.tsx`）に `[word-break:auto-phrase]` を付けています。知らせの位置は、幅 640px 未満は上、広い画面は右下です（`components/app-toaster.tsx`）。
+
+## GitHub に上げる
+
+`pnpm install` のあとで最初のコミットを作り、このフォルダを GitHub のリポジトリにします。`pnpm install` でできる `pnpm-lock.yaml` も一緒にコミットします。GitHub の CI も、公開先のビルドも、この lockfile を見て依存を入れます。
+
+```bash
+git add -A && git commit -m "はじめのコミット"
+gh repo create my-app --private --source . --push
+```
+
+`gh` は GitHub の CLI です。先に入れて、`gh auth login` でログインしてあるのが前提です。
+
+GitHub で空のリポジトリを先に作って、`git clone` したフォルダ（`origin` が設定済み）にこのアプリを作ったときは、`gh repo create` の代わりに `git push -u origin main` で上げます（最初のブランチ名は `main` です）。

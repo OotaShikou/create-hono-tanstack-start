@@ -1,0 +1,7 @@
+{
+  "scripts": {
+    "deploy:aws": "pnpm --filter @app/server run deploy:aws",
+    "deploy:aws:local": "pnpm --filter @app/server run deploy:aws:local",
+    "destroy:aws:local": "pnpm --filter @app/server run destroy:aws:local"
+  }
+}

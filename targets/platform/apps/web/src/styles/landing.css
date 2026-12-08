@@ -1,0 +1,27 @@
+html[data-returning] body {
+  visibility: hidden;
+}
+
+html[data-returning]::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: auto;
+  border: 2px solid var(--muted-foreground);
+  border-top-color: transparent;
+  border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-returning]::after {
+    animation: returning-spin 1s linear infinite;
+  }
+}
+
+@keyframes returning-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

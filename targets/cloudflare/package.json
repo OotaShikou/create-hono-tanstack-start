@@ -1,0 +1,6 @@
+{
+  "scripts": {
+    "deploy:cf": "node deploy.cf.mjs",
+    "check:routes": "pnpm --filter @app/web build:local && git diff --exit-code -- apps/web/src/routeTree.gen.ts"
+  }
+}

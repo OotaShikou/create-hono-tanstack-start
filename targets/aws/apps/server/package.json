@@ -1,0 +1,17 @@
+{
+  "scripts": {
+    "build:aws": "pnpm --filter @app/web run build && node build.aws.mjs",
+    "deploy:aws": "node deploy.aws.mjs",
+    "deploy:aws:local": "node deploy.aws.mjs --local",
+    "cdk": "cdk",
+    "destroy:aws:local": "node deploy.aws.mjs --local --destroy"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-secrets-manager": "^3.1170.0",
+    "@hono/aws-lambda": "^1.0.2",
+    "aws-cdk": "2.1149.0",
+    "aws-cdk-lib": "2.278.0",
+    "constructs": "^10.8.1",
+    "drizzle-orm": "1.0.0-rc.6"
+  }
+}
