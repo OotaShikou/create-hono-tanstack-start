@@ -113,7 +113,9 @@ const COMMON_FILES = [
   'apps/api/src/log.ts',
   'apps/api/src/routes/hello.ts',
   'apps/api/tests/env.ts',
+  'apps/api/src/scope.ts',
   'apps/api/tests/log.test.ts',
+  'apps/api/tests/scope.test.ts',
   'apps/api/tests/accounts.ts',
   'apps/api/tests/auth.test.ts',
   'apps/api/tests/notes.test.ts',
@@ -955,6 +957,34 @@ const checkSampleList = (dir, expo) => {
   )
 }
 
+const checkDi = (dir) => {
+  const container = readText(dir, 'apps/api/src/container.ts')
+  assert.match(container, /declareScopeInputs<\{ env: Bindings \}>\(\)/, 'container.ts: 入力は env')
+  assert.match(container, /registerFactory\('notes', /, 'container.ts: notes を登録する')
+  assert.match(readText(dir, 'apps/api/tests/app.ts'), /export const testApp = /, 'tests/app.ts')
+  const { dependencies } = readJson(dir, 'apps/api/package.json')
+  assert.ok(dependencies['@inferdi/inferdi'], 'InferDI の依存')
+  assert.equal(dependencies['@inferdi/hono'], undefined, 'InferDI の Hono 用の部品は使わない')
+  assert.match(
+    readText(dir, 'apps/api/src/index.ts'),
+    /withScope\(open\)/,
+    'index.ts: スコープのつなぎ',
+  )
+  assert.match(
+    readText(dir, 'eslint.config.mjs'),
+    /group: \['\*\*\/models\/\*'\]/,
+    'ESLint: ルートから model を直に import しない',
+  )
+  for (const file of filesOf(join(dir, 'apps/api/src/routes')))
+    assert.doesNotMatch(
+      readText(file),
+      /from '\.\.\/models\//,
+      `${relative(dir, file)}: ルートは model を c.var.di で受け取る`,
+    )
+  for (const file of ['CLAUDE.md', 'README.md'])
+    assert.ok(readText(dir, file).includes("c.var.di.get('"), `${file}: 依存の受け取り方`)
+}
+
 const checkServerWithoutText = (dir) => {
   for (const file of ['routes/notes.ts', 'routes/schemas.ts', 'index.ts'])
     assert.doesNotMatch(
@@ -1111,6 +1141,7 @@ const checkProject = (
   checkLoginLabels(dir, expo)
   checkScreenRules(dir)
   checkSharedParts(dir)
+  checkDi(dir)
   assert.ok(existsSync(join(dir, 'apps/web/src/routes/_app/index.tsx')), 'ホーム画面のルート')
   checkRequestLanguage(dir)
   checkServerWithoutText(dir)
@@ -1375,6 +1406,7 @@ const checkPlatformProject = (dir, { name, platform }) => {
   checkScore(dir)
   checkScreenRules(dir, ['notes.tsx'])
   checkSharedParts(dir)
+  checkDi(dir)
   checkRequestLanguage(dir)
   checkServerWithoutText(dir)
 }

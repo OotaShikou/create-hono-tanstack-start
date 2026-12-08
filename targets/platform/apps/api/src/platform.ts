@@ -22,30 +22,32 @@ type SessionResult =
   | { kind: 'signedOut'; cookies: string[] }
   | { kind: 'unavailable' }
 
-export const platformFetch = (
-  env: Bindings,
-  path: string,
-  init: RequestInit = {},
-  timeoutMs = PLATFORM_TIMEOUT_MS,
-) => {
-  const withTimeout = { ...init, signal: AbortSignal.timeout(timeoutMs) }
-  return env.PLATFORM
-    ? env.PLATFORM.fetch(new Request(`${BINDING_ORIGIN}${path}`, withTimeout))
-    : fetch(`${HTTP_ORIGIN}${path}`, withTimeout)
+export const platformClient = (env: Bindings) => {
+  const request = (
+    path: string,
+    init: RequestInit = {},
+    timeoutMs = PLATFORM_TIMEOUT_MS,
+  ): Promise<Response> => {
+    const withTimeout = { ...init, signal: AbortSignal.timeout(timeoutMs) }
+    return env.PLATFORM
+      ? env.PLATFORM.fetch(new Request(`${BINDING_ORIGIN}${path}`, withTimeout))
+      : fetch(`${HTTP_ORIGIN}${path}`, withTimeout)
+  }
+
+  const findSession = async (cookie: string | undefined): Promise<SessionResult> => {
+    try {
+      const res = await request('/api/session', { headers: cookie ? { cookie } : {} })
+      const cookies = res.headers.getSetCookie()
+      if (res.status === 401) return { kind: 'signedOut', cookies }
+      if (res.status !== 200) throw new Error(`HTTP ${res.status}`)
+      return { kind: 'signedIn', cookies, session: sessionSchema.parse(await res.json()) }
+    } catch (error) {
+      logFailure('platform session failed', error)
+      return { kind: 'unavailable' }
+    }
+  }
+
+  return { fetch: request, findSession }
 }
 
-export const findSession = async (
-  env: Bindings,
-  cookie: string | undefined,
-): Promise<SessionResult> => {
-  try {
-    const res = await platformFetch(env, '/api/session', { headers: cookie ? { cookie } : {} })
-    const cookies = res.headers.getSetCookie()
-    if (res.status === 401) return { kind: 'signedOut', cookies }
-    if (res.status !== 200) throw new Error(`HTTP ${res.status}`)
-    return { kind: 'signedIn', cookies, session: sessionSchema.parse(await res.json()) }
-  } catch (error) {
-    logFailure('platform session failed', error)
-    return { kind: 'unavailable' }
-  }
-}
+export type PlatformClient = ReturnType<typeof platformClient>

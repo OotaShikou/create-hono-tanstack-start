@@ -64,6 +64,8 @@ const noComments = {
   },
 }
 
+const onlyModelsTouchDb = { group: ['drizzle-orm'], message: 'DB に触るのは models/ だけです' }
+
 const hooksOf = (files) => [
   { ...reactHooks.configs.flat.recommended, files },
   {
@@ -133,11 +135,24 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/api/src/routes/**/*.ts', 'apps/api/src/resources/**/*.ts'],
+    files: ['apps/api/src/resources/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [onlyModelsTouchDb] }] },
+  },
+  {
+    files: ['apps/api/src/routes/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
-        { patterns: [{ group: ['drizzle-orm'], message: 'DB に触るのは models/ だけです' }] },
+        {
+          patterns: [
+            onlyModelsTouchDb,
+            {
+              group: ['**/models/*'],
+              message:
+                'モデルは c.var.di.get(...) で受け取ります（足すのは apps/api/src/container.ts）',
+            },
+          ],
+        },
       ],
     },
   },

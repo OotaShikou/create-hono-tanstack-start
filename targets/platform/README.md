@@ -32,20 +32,20 @@ TanStack Start と Hono RPC で作るアプリの雛形です。DB（Drizzle）�
 
 ## 入っているもの
 
-| 場所                              | 中身                                                                                                                                                                                |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/api`                        | サーバ。Hono + Drizzle。ログインは、プラットフォームに聞く（`src/platform.ts`・`src/user.ts`）。Cloudflare の Worker。`tests/` に vitest のテスト                                   |
-| `apps/web`                        | 画面。TanStack Start + Tailwind CSS v4 + shadcn/ui（白黒の既定色。端末のライト / ダークに合わせる）。ログインの画面は持たず、紹介のページ（`/`）とメモの画面（`/notes`）だけ        |
-| `packages/rpc`                    | サーバを呼ぶ共通の入口。Hono RPC のクライアントと TanStack Query のフック                                                                                                           |
-| `packages/i18n`                   | 画面の文言（日本語と英語）。英語のキーが足りないと型チェックで落ちる                                                                                                                |
-| `tools/ts-diagnostic-filter`      | Hono RPC の深い型で出る見かけのエラー（TS2589）を、エディタの表示からだけ外す                                                                                                       |
-| `tools/ensure-env.mjs`            | 手元用の秘密を入れたファイルが無ければ、`pnpm dev` の前に作る（GitHub から取ってきた直後は、git に入らないので無い）                                                                |
-| `tools/workers-dev.mjs`           | 公開の手順が使う、`workers.dev` の URL から、同じアカウントの別の Worker の URL を決める部品（`tools/workers-dev.test.mjs` が確かめる）                                             |
-| `.vscode/`                        | 保存したときの整形と ESLint、フォルダを開くと走る型チェックの watch                                                                                                                 |
-| `CLAUDE.md` / `AGENTS.md`         | AI が読む、このリポジトリの決まり                                                                                                                                                   |
-| ESLint / Prettier / husky / turbo | コミットの前に型・書式・コメント・API と画面の境目・秘密の混入・migration の作り忘れを、push の前に CI と同じもの（画面のビルドとサーバのテストは触ったときだけ）を、手元で確かめる |
-| `.github/workflows/ci.yml`        | CI。`main` に入ったときだけ、下の `deploy.yml` が呼ぶ（GitHub Actions の無料の枠を、開発中の push や pull request で使わないため）                                                  |
-| `.github/workflows/deploy.yml`    | `main` に入ったら CI を流し、通ったときだけ `pnpm deploy:cf` を流す（下の「ログインを設定する」の「公開するとき」）                                                                 |
+| 場所                              | 中身                                                                                                                                                                                          |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api`                        | サーバ。Hono + Drizzle。ログインは、プラットフォームに聞く（`src/platform.ts`・`src/user.ts`）。部品の登録は `src/container.ts`（InferDI）。Cloudflare の Worker。`tests/` に vitest のテスト |
+| `apps/web`                        | 画面。TanStack Start + Tailwind CSS v4 + shadcn/ui（白黒の既定色。端末のライト / ダークに合わせる）。ログインの画面は持たず、紹介のページ（`/`）とメモの画面（`/notes`）だけ                  |
+| `packages/rpc`                    | サーバを呼ぶ共通の入口。Hono RPC のクライアントと TanStack Query のフック                                                                                                                     |
+| `packages/i18n`                   | 画面の文言（日本語と英語）。英語のキーが足りないと型チェックで落ちる                                                                                                                          |
+| `tools/ts-diagnostic-filter`      | Hono RPC の深い型で出る見かけのエラー（TS2589）を、エディタの表示からだけ外す                                                                                                                 |
+| `tools/ensure-env.mjs`            | 手元用の秘密を入れたファイルが無ければ、`pnpm dev` の前に作る（GitHub から取ってきた直後は、git に入らないので無い）                                                                          |
+| `tools/workers-dev.mjs`           | 公開の手順が使う、`workers.dev` の URL から、同じアカウントの別の Worker の URL を決める部品（`tools/workers-dev.test.mjs` が確かめる）                                                       |
+| `.vscode/`                        | 保存したときの整形と ESLint、フォルダを開くと走る型チェックの watch                                                                                                                           |
+| `CLAUDE.md` / `AGENTS.md`         | AI が読む、このリポジトリの決まり                                                                                                                                                             |
+| ESLint / Prettier / husky / turbo | コミットの前に型・書式・コメント・API と画面の境目・秘密の混入・migration の作り忘れを、push の前に CI と同じもの（画面のビルドとサーバのテストは触ったときだけ）を、手元で確かめる           |
+| `.github/workflows/ci.yml`        | CI。`main` に入ったときだけ、下の `deploy.yml` が呼ぶ（GitHub Actions の無料の枠を、開発中の push や pull request で使わないため）                                                            |
+| `.github/workflows/deploy.yml`    | `main` に入ったら CI を流し、通ったときだけ `pnpm deploy:cf` を流す（下の「ログインを設定する」の「公開するとき」）                                                                           |
 
 ## ログインを設定する
 
@@ -53,7 +53,7 @@ TanStack Start と Hono RPC で作るアプリの雛形です。DB（Drizzle）�
 
 ### つながり方
 
-- **サーバ**: ログインが要るルートは `requireUser`（`apps/api/src/user.ts`）を通ります。受けた `Cookie` ヘッダーをそのまま付けて、プラットフォームの `GET /api/session` に聞きます（`apps/api/src/platform.ts`）。公開した環境は Worker どうしの binding（`PLATFORM`。相手の名前は `apps/api/cloudflare.config.ts` の `PLATFORM_WORKER`）、手元は HTTP（`PLATFORM_API_PORT` の番号の `localhost`）で呼びます
+- **サーバ**: ログインが要るルートは `requireUser`（`apps/api/src/user.ts`）を通ります。受けた `Cookie` ヘッダーをそのまま付けて、プラットフォームの `GET /api/session` に聞きます（`apps/api/src/platform.ts` の `platformClient`。`apps/api/src/container.ts` に `platform` として登録してあり、`requireUser` は `c.var.di.get('platform')` で受け取ります）。公開した環境は Worker どうしの binding（`PLATFORM`。相手の名前は `apps/api/cloudflare.config.ts` の `PLATFORM_WORKER`）、手元は HTTP（`PLATFORM_API_PORT` の番号の `localhost`）で呼びます
   - 200 は通します。`{ user: { id, name, email }, plan, mail }` が、ルートの `c.get('user')`・`c.get('plan')`・`c.get('mail')` になります（`mail` は、メールの送り元が設定されているか `{ ready }`。無い・壊れているときは `{ ready: false }`。下の「知らせのメールを、プラットフォームから送らせるとき」）。プラットフォームが `Set-Cookie`（期限の延長）を返したら、そのまま、ブラウザへの応答に付けます
   - 401 は、そのまま 401 を返します。プラットフォームにつながらない・500・壊れた答えは、401 と区別して 503 を返し、ログに残します（画面が、プラットフォームの不調のときに、ログインへ送り返さないため）
   - 書き込みに `Origin` が付いているときは、`WEB_ORIGIN`（手元は `localhost`）だけを通します
@@ -65,7 +65,7 @@ TanStack Start と Hono RPC で作るアプリの雛形です。DB（Drizzle）�
 - **規約へのリンク**: 紹介のページの下に、プラットフォームの `/legal/terms`（利用規約）・`/legal/privacy`（プライバシーポリシー）・`/legal/tokushoho`（運営者。特定商取引法に基づく表記）へのリンクを出します（`components/legal-links.tsx`。行き先は `apps/web/src/lib/platform.ts` の `legalUrl`）。規約の中身は、プラットフォームが持ち、このアプリには置きません。ログインなしの相手に見せるページや、利用者がお金を払う前の画面を足したら、その下にも置きます（印刷する画面では隠します）
 - **プランの上限**: `apps/api/src/limits.ts` の `NOTE_LIMITS`（無料 3 件・ライト 10 件・スタンダード 20 件）の 1 か所で決まり、`GET /api/me` の `noteLimit` が画面に届きます。上限に達すると、足すルートが 409 を返し、フック（`packages/rpc/src/features/notes/addNote.ts`）が、プランごとの案内にして、欄のそばに出します。案内は、申し込みを受け付けているとき（`packages/i18n` の `plan.noteLimit.open.<プラン>`）は、プランを変える方法つきで、受け付けていないとき（`plan.noteLimit.closed.<プラン>`）は、プランを変える案内を出さず、無料の人には「有料のプランは、準備中です」と書きます（行き止まりへ送らないため。`open` が読めないときも、受け付けていない扱いです）。`PLANS` は、プラットフォームの `plan` と同じ名前（`free`・`light`・`standard`）にします。**`PLANS` に `light` が無いと、ライトの契約のある人が 503 になります**（ライトは、プラットフォームでライトの契約が作られたときから来ます）。知らない名前が返っても、止めずに、無料として扱います（`apps/api/src/platform.ts` が、`plan` を `.catch('free')` で読みます。プラットフォームの応答は、項目ごとに、知らない値を安全な既定で読みます）。数えてから足す作りなので、同時に何件も送られると、上限をわずかに超えることがあります（見本です。厳しく守るなら、足す 1 文の中で数えます）
 - **利用者の id**: プラットフォームの `user.id`（文字列）です。表は、外部キーなしで持ちます（`notes.created_by`）。ログインの表は、このアプリにはありません
-- **アカウントを消した人のデータ**: 1 日 1 回（`apps/api/cloudflare.config.ts` の `DELETED_USERS_CRON`。UTC の 18 時 = 日本時間の 3 時）、`apps/api/src/deletedUsers.ts` の `removeDeletedUsers` が、プラットフォームの `GET /api/deleted-users?since=<ミリ秒>` を `Authorization: Bearer <PLATFORM_SECRET>` で呼び、返った人のメモを消します。1 回に最大 500 件返るので、500 件返ったら、最後の `deletedAt` から続きを読みます。消すのは、1 人ずつではなく、90 人（`apps/api/src/limits.ts` の `DELETED_USERS_CHUNK`）ずつ、まとめてです（D1 は、1 つの文に渡せる値が 100 個までです）。読んだ最後の時刻は、表 `platform_sync` に残し、次の日は、そこから 10 分戻して読みます（同じ時刻の記録が、500 件の境で読み落とされないため。同じ id が何度返っても、消す結果は同じです）。呼べなかった日は、何も消さず、位置も進めず、ログに残して、次の日にまた試します。自分の機能の表を足したら、その人のデータを消す呼び出しも、`removeDeletedUsers` に足します
+- **アカウントを消した人のデータ**: 1 日 1 回（`apps/api/cloudflare.config.ts` の `DELETED_USERS_CRON`。UTC の 18 時 = 日本時間の 3 時）、`apps/api/src/deletedUsers.ts` の `removeDeletedUsers`（`apps/api/src/worker.ts` の `scheduled` が、リクエストではないので、`openScope` で自分でスコープを開いて渡し、終わったら閉じます）が、プラットフォームの `GET /api/deleted-users?since=<ミリ秒>` を `Authorization: Bearer <PLATFORM_SECRET>` で呼び、返った人のメモを消します。1 回に最大 500 件返るので、500 件返ったら、最後の `deletedAt` から続きを読みます。消すのは、1 人ずつではなく、90 人（`apps/api/src/limits.ts` の `DELETED_USERS_CHUNK`）ずつ、まとめてです（D1 は、1 つの文に渡せる値が 100 個までです）。読んだ最後の時刻は、表 `platform_sync` に残し、次の日は、そこから 10 分戻して読みます（同じ時刻の記録が、500 件の境で読み落とされないため。同じ id が何度返っても、消す結果は同じです）。呼べなかった日は、何も消さず、位置も進めず、ログに残して、次の日にまた試します。自分の機能の表を足したら、その人のデータを消す呼び出しも、`removeDeletedUsers` に足します
 
 ### 手元で動かす
 
