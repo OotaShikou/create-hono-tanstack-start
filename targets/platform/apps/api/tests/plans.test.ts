@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest'
 import app from '../src/index'
 import { PLANS_CACHE_MS, PLANS_RETRY_MS } from '../src/limits'
 import { plansOf } from '../src/plans'
+import { platformClient } from '../src/platform'
 import { env } from './env'
 import { platformState } from './platform'
 
@@ -24,20 +25,20 @@ test('値段・出しているプラン・申し込みの受け付け（open）�
     prices: { light: '1480', standard: 4980, extra: 1 },
     tax: 'excluded',
   }
-  expect(await plansOf(env, start)).toEqual({
+  expect(await plansOf(platformClient(env), start)).toEqual({
     open: false,
     plans: ['free', 'light'],
     prices: { standard: 4980 },
     tax: 'excluded',
   })
   const asked = platformState.plansCalls
-  await plansOf(env, start + PLANS_CACHE_MS - 1)
+  await plansOf(platformClient(env), start + PLANS_CACHE_MS - 1)
   expect(platformState.plansCalls).toBe(asked)
 
   platformState.down = true
   const later = start + PLANS_CACHE_MS
-  expect(await plansOf(env, later)).toBeNull()
-  await plansOf(env, later + PLANS_RETRY_MS - 1)
+  expect(await plansOf(platformClient(env), later)).toBeNull()
+  await plansOf(platformClient(env), later + PLANS_RETRY_MS - 1)
   expect(platformState.plansCalls).toBe(asked + 1)
   const unavailable = await app.request('/api/plans', {}, env)
   expect([unavailable.status, await unavailable.json()]).toEqual([

@@ -13,6 +13,7 @@ npm create hono-tanstack-start@latest
 ## 入るもの
 
 - **画面と API が、型でつながる**: `apps/web`（TanStack Start + Tailwind CSS v4 + shadcn/ui + TanStack Query）と `apps/api`（Hono + Drizzle）を、`packages/rpc`（Hono RPC の型つきフック）でつなぎます
+- **依存は、1 か所に登録する**: `apps/api/src/container.ts` に部品（メモの model・ログインなど）を登録し、ルートは `c.var.di.get('notes')` のように受け取ります（[InferDI](https://inferdi.com)。型は登録から付き、クラスもデコレータも使いません）。テストでは、1 つの部品だけを偽物にできます（`testApp({ notes: 偽物 })`）
 - **ログインと、動く見本**: better-auth（メールアドレスとパスワード。Google と GitHub は、設定を入れたときだけ）。ログインした人が、自分のメモを足したり消したりできる小さな形です
 - **公開先は、1 つ選ぶ**: Cloudflare（Workers）・AWS（CloudFront + Lambda + RDS）・Node.js のサーバ（Docker）。選んだ公開先に要るファイル・依存・コマンドだけが入り、AWS と Node.js のサーバには、Cloudflare のものが 1 つも出ません。Cloudflare への公開は、`pnpm deploy:cf` の 1 コマンドです
 - **DB を選べる**: PostgreSQL か SQLite（Cloudflare では D1）。手元の PostgreSQL は、何も入れずに動きます（PGlite）
@@ -75,6 +76,14 @@ DB の中身を見るのは、どの公開先でも `pnpm db:studio`（Drizzle S
 手元の番号（画面 3000・サーバ 8787）は、作ったアプリの `apps/api/src/limits.ts` の `WEB_PORT` と `API_PORT` の 1 か所で決まります。同じ PC の別のアプリと重なるときは、ここだけを変えます（`--platform` で作ったアプリは、手元のプラットフォームの番号も、同じファイルの `PLATFORM_WEB_PORT`（画面。3200）と `PLATFORM_API_PORT`（サーバ。8987）にあります）。手元の秘密のファイル（`apps/api/.dev.vars` か `.env`）は git に入らないので、GitHub から取ってきた直後には無いのですが、無ければ `pnpm dev` が作ります。
 
 入るものの一覧: pnpm + turbo のモノレポ、`apps/api`（Hono + Drizzle + better-auth。vitest + Hono の `testClient` のテストの見本つき）、`apps/web`（TanStack Start + Tailwind CSS v4 + shadcn/ui + TanStack Query）、`apps/mobile`（Expo。画面と同じログインとメモ）、`packages/rpc`（Hono RPC の型つきフック）、`packages/i18n`（日本語と英語の文言）、ESLint / Prettier / husky（コミットと push の前の確かめ）、VS Code の設定、GitHub Actions（開発中の push と pull request では回らず、`main` に入ったときに回る。CI と、Cloudflare では、CI が通ったときだけ `pnpm deploy:cf` まで流す `deploy.yml`）、`pnpm score`（コードの点数（目安）。簡潔さ・重複・要所の決まり・型と lint・テストの 5 項目を、道具と数字で測る。`tools/score.mjs`）、`CLAUDE.md` / `AGENTS.md`。AWS と Node.js のサーバでは、画面と API を 1 つにまとめた Node.js のサーバ（`apps/server`）も入ります。手元用の秘密の値と、公開用の秘密の値は、作るときに別々の乱数で入れます。使い方は、作られたフォルダの `README.md` にあります。
+
+## 0.4.0 で変わったこと
+
+- 依存の受け取り方を、[InferDI](https://inferdi.com) にしました。`apps/api/src/container.ts` の 1 か所に登録して、ルートは `c.var.di.get('notes')` で受け取ります。model は、DB を受け取って関数の束を返す形（`noteModel(db)`）で、ルートから直に import すると ESLint が止めます。リクエストごとにスコープを開いて閉じるつなぎは、`apps/api/src/scope.ts` の短いミドルウェアで、InferDI の Hono 用の部品は使いません（Hono の版に縛られないためです）。API の形（`AppType`）と応答は、変わりません
+- テストで、1 つの部品だけを偽物にする道具（`apps/api/tests/app.ts` の `testApp`）と、その見本（`log.test.ts`）、スコープがリクエストごとに 1 回開いて 1 回閉じることを見る `scope.test.ts` を足しました
+- `--platform`: プラットフォームを呼ぶ部品も登録し、定期実行（消された利用者の掃除）は、入口でスコープを開いて閉じます
+- 作られるアプリの `CLAUDE.md` に、サーバで描くページの欄の注意を足しました（初めの値を入れた `<textarea defaultValue>` は、動き出すときに、入れた字が上書きされます）
+- すでに作ったアプリには、自動では入りません。入れるときは、新しく作ったアプリの `apps/api` と見比べてください
 
 ## 0.3.2 で変わったこと
 

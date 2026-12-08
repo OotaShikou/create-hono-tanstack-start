@@ -63,7 +63,7 @@ TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（b
 
 | 場所                              | 中身                                                                                                                                                                                |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/api`                        | サーバ。Hono + Drizzle + better-auth。どの公開先でも同じコードで動く。`tests/` に vitest のテスト                                                                                   |
+| `apps/api`                        | サーバ。Hono + Drizzle + better-auth。どの公開先でも同じコードで動く。部品の登録は `src/container.ts`（InferDI）。`tests/` に vitest のテスト                                       |
 | `apps/web`                        | 画面。TanStack Start + Tailwind CSS v4 + shadcn/ui（白黒の既定色。端末のライト / ダークに合わせる）。ログインの画面と、メモの画面                                                   |
 | `apps/mobile`                     | スマホアプリ（Expo）。画面と同じ `@app/rpc` と `@app/i18n` を使い、同じログインとメモの読み書きができる。詳しくは `apps/mobile/README.md`                                           |
 | `packages/rpc`                    | サーバを呼ぶ共通の入口。Hono RPC のクライアントと TanStack Query のフック                                                                                                           |
@@ -118,12 +118,21 @@ TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（b
 
 **API を足す**
 
-1. `apps/api/src/models/<name>.ts` に DB の読み書きを、`apps/api/src/resources/<name>.ts` に API に出す形を、`apps/api/src/routes/<name>.ts` に Hono のルートを書く（メモの `note.ts` / `notes.ts` が見本。ログインが要るルートは `requireUser` を通す）
-2. `apps/api/src/index.ts` の `.route()` に 1 行足す
-3. `packages/rpc/src/features/<name>/` に TanStack Query のフックを書き、`packages/rpc/src/index.ts` から export する
-4. 画面は `@app/rpc` からそのフックを呼ぶ。レスポンスの型はサーバから推論されるので、手で型を書かない（`@app/api` や `hono/client` を画面から直に import すると、ESLint が止める）
-5. `apps/api/tests/` に、Hono の `testClient` でテストを足す（メモの `notes.test.ts` が見本。ログインが要るルートに `requireUser` を付け忘れると、`routes.test.ts` が落ちる。見本を消しても、`routes.test.ts` は残す）
-6. スマホアプリ（Expo）も同じフックを呼べる（ログインの Cookie は、`apps/mobile/App.tsx` の `configureRpc` が付けます）
+1. `apps/api/src/models/<name>.ts` に DB の読み書きを（`<name>Model(db)` が、関数の束を返す形）、`apps/api/src/resources/<name>.ts` に API に出す形を、`apps/api/src/routes/<name>.ts` に Hono のルートを書く（メモの `note.ts` / `notes.ts` が見本。ログインが要るルートは `requireUser` を通す。model は `c.var.di.get('<name>')` で受け取る）
+2. `apps/api/src/container.ts` に、その model を 1 行登録する（下の「依存を足す」）
+3. `apps/api/src/index.ts` の `.route()` に 1 行足す
+4. `packages/rpc/src/features/<name>/` に TanStack Query のフックを書き、`packages/rpc/src/index.ts` から export する
+5. 画面は `@app/rpc` からそのフックを呼ぶ。レスポンスの型はサーバから推論されるので、手で型を書かない（`@app/api` や `hono/client` を画面から直に import すると、ESLint が止める）
+6. `apps/api/tests/` に、Hono の `testClient` でテストを足す（メモの `notes.test.ts` が見本。ログインが要るルートに `requireUser` を付け忘れると、`routes.test.ts` が落ちる。見本を消しても、`routes.test.ts` と `scope.test.ts` は残す）
+7. スマホアプリ（Expo）も同じフックを呼べる（ログインの Cookie は、`apps/mobile/App.tsx` の `configureRpc` が付けます）
+
+**依存を足す**（model・外の API を呼ぶ部品など）
+
+1. `apps/api/src/container.ts` に 1 行足す。例: `.registerFactory('mailer', (c) => mailer(c.get('env')), ['env'], 'scoped')`（`['env']` は、この部品が使うものの名前です。`env` は `Bindings`、`db` は `env.db`）
+2. ルートで `c.var.di.get('mailer')` と書く（名前は補完に出て、型は登録から付きます。手で書きません）
+3. テストで偽物にするなら、`testApp({ mailer: 偽物 })`（`apps/api/tests/app.ts`。見本は `log.test.ts`）
+
+なぜ、この形か: ① テストで、1 つの部品だけを偽物にできます（ほかは本物のまま）。② 部品が何を使うかが、`container.ts` の 1 か所で見えます。③ リクエストごとに作り直す（`'scoped'`）ので、DB や設定がリクエストごとに渡る公開先でも、同じ書き方で動きます。仕組みは [InferDI](https://inferdi.com) です（クラスもデコレータも使いません）。リクエストごとにスコープを開いて閉じるつなぎは、`apps/api/src/scope.ts` の短いミドルウェアで、InferDI の Hono 用の部品は使いません（Hono の版に縛られないためです）。
 
 **応答のヘッダーを、別のオリジンの画面から読む**: ファイル名の `Content-Disposition` などの応答のヘッダーは、`apps/api/src/index.ts` の `cors` の `exposeHeaders` にその名前を足さないと、ブラウザが読めません。
 

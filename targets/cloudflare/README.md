@@ -37,7 +37,7 @@
 決まった時刻に Worker を動かすには、設定と、Worker の `scheduled` の 2 つを足します。
 
 1. `apps/api/cloudflare.config.ts` の `import` に `triggers` を足し（`import { bindings, defineConfig, triggers } from 'cf/config'`）、`worker` に `triggers: [triggers.scheduled({ schedule: '*/5 * * * *' })]` を書きます（5 分おきの例。cron の書き方は [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/) にあります）
-2. `apps/api/src/worker.ts` の `export default` に `scheduled` を足します。Hono のアプリは通らないので、DB は `fetch` と同じ作り方で、`env` から作ります（書き方は、下の「定期実行（cron）の中で DB を使う」にあります）
+2. `apps/api/src/worker.ts` の `export default` に `scheduled` を足します。Hono のアプリは通らないので、DB は `fetch` と同じ作り方で、`env` から作ります（書き方は、下の「定期実行（cron）の中で DB を使う」にあります）。model などの部品（ルートが `c.var.di` で受け取るもの）を使うときは、`openScope({ ...env, db })`（`apps/api/src/container.ts`）で、自分でスコープを開き、終わったら `await scope.dispose()` で閉じます
 
 手元で 1 回動かすには、`pnpm dev` を動かしたまま、サーバ（`API_PORT`。既定は 8787）の Local Explorer に POST します。`worker` は Worker の名前（`apps/api/cloudflare.config.ts` の `name`）、`cron` は必須、`scheduled_time`（エポックのミリ秒）は省略できます。`scheduled` の中の `console.log` は、`pnpm dev` の画面に出ます。
 
