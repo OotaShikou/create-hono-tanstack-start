@@ -51,7 +51,6 @@ export const SCORE_ITEMS = [
     text: '要所（API と画面のつなぎ方・データの読み書き・認証）に、どう書くかの決まりがはっきりあり、守られている（例: API は Hono RPC のフックにまとめ、画面はそれだけを使う）',
   },
   { key: 'staticChecks', text: '型の検査と lint が通る（実際に流して確かめる）' },
-  { key: 'tests', text: 'テストがあり、通る（実際に流して確かめる）' },
 ]
 
 export const scoreOf = (points: number[]) =>

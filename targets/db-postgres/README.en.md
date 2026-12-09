@@ -24,7 +24,3 @@ The database is PostgreSQL, accessed with [Drizzle](https://orm.drizzle.team/). 
 
 - When you renamed it (an example that renames `body` to `content` in `notes`): `--hints '[{"type":"rename","kind":"column","from":["public","notes","body"],"to":["public","notes","content"]}]'`. The migration is `ALTER TABLE "notes" RENAME COLUMN "body" TO "content"`, and the column's contents are kept
 - When you dropped and added: `--hints '[{"type":"create","kind":"column","entity":["public","notes","content"]}]'`. The migration uses `ADD COLUMN` and `DROP COLUMN`, and the old column's contents are lost
-
-### Tests
-
-`pnpm test` applies `apps/api/migrations` to an in-memory PGlite (`apps/api/tests/env.ts` starts it) and then runs the tests in `apps/api/tests/`. It connects to the PGlite socket with the same `connect` as the app, so it does not start the server (the OS picks a free port for the socket). It uses neither `DATABASE_URL` nor the local database (`apps/api/.data`), and it does not need Docker.

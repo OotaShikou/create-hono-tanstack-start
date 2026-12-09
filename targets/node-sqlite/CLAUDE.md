@@ -1,2 +1,1 @@
 - **手元の SQLite は、リポジトリの一番上の `data/app.db`（git には入らない）。** `pnpm dev`・`pnpm db:studio`・`pnpm start` が同じファイルを使う。ファイルの場所は `apps/api/src/dev.ts`・`apps/api/drizzle.config.ts`・`apps/server/src/node.ts` の 3 か所にあるので、変えるときは揃える。`DATABASE_URL` は `pnpm start` と Docker のイメージだけが読む（手元の開発で、公開先の DB を壊さないため）。
-- **サーバのテストの DB は、`apps/api/tests/env.ts` が起こす、メモリ上の SQLite（`:memory:`）。** `pnpm test` は `data/app.db` にも `DATABASE_URL` にも触らず、`apps/api/migrations` を当ててからテストを流す。

@@ -16,10 +16,6 @@ Cloudflare では D1 を使います。
 
 表を変えたあと、手元は、次の `pnpm dev` か `pnpm db:migrate:local` で当たります。公開した D1 には、`pnpm deploy:cf` が当てます（サーバだけなら `pnpm --filter @app/api run deploy`）。
 
-### テスト
-
-`pnpm test` は、メモリ上の D1（`apps/api/tests/env.ts` が `miniflare` で起こします）に migration を当ててから、`apps/api/tests/` のテストを流します。手元の D1（`apps/api/.cloudflare/state`）には触りません。`miniflare` の版は、`@cloudflare/vite-plugin` が使うものに揃えてあります。
-
 ### Cloudflare で使う
 
 `apps/api/cloudflare.config.ts` の D1 には、ID を書いていません。`pnpm deploy:cf`（サーバの分は `apps/api/deploy.mjs`）が、同じ名前の D1 を探し、無ければ作って、migration を当ててから、サーバを公開します。公開のときに、`cf` が同じ名前の D1 を結びつけます。やることは、ログインして `pnpm deploy:cf` を流すだけです。

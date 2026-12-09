@@ -7,7 +7,6 @@
 | `apps/api/src/worker.ts`       | サーバの、Cloudflare だけの入口。サーバのほかのコードは、どの公開先でも同じ                                                                                                                                        |
 | `deploy.cf.mjs`                | Cloudflare に公開する一続きの手順（`pnpm deploy:cf`）。DB の用意と migration、サーバ、画面の順に公開する。サーバの分は `apps/api/deploy.mjs`                                                                       |
 | `tools/run.mjs`                | 公開の手順（`deploy.cf.mjs`・`apps/api/deploy.mjs`）が使う、コマンドを流し、失敗したら止める部品                                                                                                                   |
-| `apps/api/vitest.config.ts`    | 空の設定。`vite.config.ts` の Cloudflare のプラグインを、vitest に読ませないため                                                                                                                                   |
 | `.husky/pre-push`              | push の前に、サーバ（`apps/api`）・`packages`・`tools`・`pnpm-lock.yaml` を触ったとき（比べる先のブランチが無い、最初の push などは、いつも）に、サーバの公開の空実行（Cloudflare のアカウントには触らない）も流す |
 | `.github/workflows/ci.yml`     | CI（`main` に入ったとき、下の `deploy.yml` が呼ぶ）。サーバの公開の空実行（Cloudflare のアカウントには触らない）も確かめる                                                                                         |
 | `.github/workflows/deploy.yml` | `main` に入ったら CI を流し、通ったときだけ `pnpm deploy:cf` を流す（下の「GitHub Actions で、main に入るたびに公開する」）                                                                                        |
@@ -21,8 +20,7 @@
 - Google や GitHub でログインするときの callback URL は、手元なら `http://localhost:8787/api/auth/callback/google` と `http://localhost:8787/api/auth/callback/github` です（8787 は `API_PORT` の番号です）
 - 画面の `preview`（`pnpm --filter @app/web preview`。本番の形のビルドを手元で見る）の番号は、`apps/api/src/limits.ts` の `CLOUDFLARE_PREVIEW_PORT`（`WEB_PORT` に 5790 を足した番号。既定は 8790）です。`WEB_PORT` を変えれば、一緒に変わります。使われている番号のときは、黙ってずれずに止まります（`strictPort`）
 - `WEB_ORIGIN`（画面の URL）は、画面とサーバが別の Worker なので入れます。公開のときに、`pnpm deploy:cf` が `apps/api/.env.deploy` に書き足します
-- `apps/api/cloudflare.config.ts` から、サーバの本体（`apps/api/src`）も読むファイル（`src/limits.ts` など）を import しません。`@cloudflare/vite-plugin` は、設定ファイルが読むファイルを、開発サーバから隠す（`server.fs.deny`）ので、`pnpm dev` のサーバが `Failed to load url /src/limits.ts ... Does the file exist?` で起きません（`./src/limits` と拡張子なしで書くと、migration を当てる段で `Cannot find module` になります）。設定ファイルに要る数（回数の制限の数など）は、設定ファイルに直に書き、`limits.ts` の定数と同じかを、テストで見ます（下の「ログインなしで開ける道に、回数の制限を付ける」）
-- テストから設定を呼ぶとき（`import config from '../cloudflare.config'` して `config({ ... })`）は、引数に `mode` と `isPreview` の両方が要ります（`config({ mode: 'production', isPreview: false })`）。`isPreview` を渡さないと、`pnpm typecheck` が `Property 'isPreview' is missing` で落ちます（`vitest` は型を見ないので、テストは通ります）
+- `apps/api/cloudflare.config.ts` から、サーバの本体（`apps/api/src`）も読むファイル（`src/limits.ts` など）を import しません。`@cloudflare/vite-plugin` は、設定ファイルが読むファイルを、開発サーバから隠す（`server.fs.deny`）ので、`pnpm dev` のサーバが `Failed to load url /src/limits.ts ... Does the file exist?` で起きません（`./src/limits` と拡張子なしで書くと、migration を当てる段で `Cannot find module` になります）。設定ファイルに要る数（回数の制限の数など）は、設定ファイルに直に書き、`limits.ts` の定数と同じ数にそろえます（下の「ログインなしで開ける道に、回数の制限を付ける」）
 
 ### コマンド
 
@@ -50,13 +48,12 @@ curl -X POST 'http://localhost:8787/cdn-cgi/local/explorer/api/local/scheduled?w
 
 ### ログインなしで開ける道に、回数の制限を付ける
 
-ログインなしで開ける道（`apps/api/tests/routes.test.ts` の `PUBLIC_ROUTES` に足す道）は、連打されると、DB の読み取りなどを使います。Cloudflare の回数の制限（Rate Limiting の binding）で、同じ IP から開ける回数を決めるには、次の順に足します。
+ログインなしで開ける道（`requireUser` を通さない道）は、連打されると、DB の読み取りなどを使います。Cloudflare の回数の制限（Rate Limiting の binding）で、同じ IP から開ける回数を決めるには、次の順に足します。
 
 1. `apps/api/cloudflare.config.ts` の `worker.env` に、`PUBLIC_LIMITER: bindings.rateLimit({ namespace: '2001', simple: { limit: 30, period: 60 } })` を足します。`period` は 10 か 60（秒）のどちらかだけです。`namespace` は、正の整数を文字列で書き、同じ Cloudflare のアカウントのほかの Worker と重ならない値にします（同じ値の binding は、Worker が違っても、同じ IP の数えを共有します）
-2. `apps/api/src/limits.ts` に、同じ数を `PUBLIC_RATE_LIMIT`（30）と `PUBLIC_RATE_PERIOD_SECONDS`（60）の定数で置きます。設定ファイルは `limits.ts` を読めないので（上の「手元で動かすとき」）、数は 2 か所に書き、同じかを手順 5 のテストで見ます
-3. `apps/api/src/bindings.ts` の `Bindings` に、`PUBLIC_LIMITER?: { limit: (options: { key: string }) => Promise<{ success: boolean }> }` の型を足します。Cloudflare だけの型を `apps/api/src` に持ち込まないよう、型は手で書きます。`?` は、binding の無い環境（手元のテストなど）のためです。Worker の入口（`apps/api/src/worker.ts`）は、`env` を丸ごとサーバに渡し、IP の入るヘッダーの名前も `CLIENT_IP_HEADER`（`cf-connecting-ip`）で渡しているので、入口で足すものはありません
+2. `apps/api/src/limits.ts` に、同じ数を `PUBLIC_RATE_LIMIT`（30）と `PUBLIC_RATE_PERIOD_SECONDS`（60）の定数で置きます。設定ファイルは `limits.ts` を読めないので（上の「手元で動かすとき」）、数は 2 か所に書き、同じ数にそろえます
+3. `apps/api/src/bindings.ts` の `Bindings` に、`PUBLIC_LIMITER?: { limit: (options: { key: string }) => Promise<{ success: boolean }> }` の型を足します。Cloudflare だけの型を `apps/api/src` に持ち込まないよう、型は手で書きます。`?` は、binding の無い環境のためです。Worker の入口（`apps/api/src/worker.ts`）は、`env` を丸ごとサーバに渡し、IP の入るヘッダーの名前も `CLIENT_IP_HEADER`（`cf-connecting-ip`）で渡しているので、入口で足すものはありません
 4. 呼び出しの入口で、`c.env.CLIENT_IP_HEADER` の名前のヘッダーから IP を読み、`c.env.PUBLIC_LIMITER.limit({ key: <IP> })` の `success` を見ます。IP が分からないとき・binding が無いときは、止めません。超えたら、`Retry-After`（`PUBLIC_RATE_PERIOD_SECONDS`）を付けて 429 を返します。**429 は、ルートが 1 つか 2 つなら、ルートのハンドラから返すのが素直です。** ミドルウェアが返した 429 は、Hono RPC の応答の型に入らないので、フックで `res.status === 429` と比べると、型が落ちます（ハンドラから返すと、型に 429 が入ります。429 のときに `rpcError` が出す文は、`rpc.tooMany`（「呼び出しが多すぎます」）です）。**ログインなしの道が複数あって、全部に同じ制限を付けるときは、門番（ミドルウェア）で返してかまいません。** そのときフックは、`const status: number = res.status` で数として受けてから、`status === 429` と比べます（型に入っていない値を、そのまま比べると、型が落ちるためです）
-5. テストでは、binding の代わりに、数えるだけの偽物を `env` に渡して、制限の数を超えた回が 429 と `Retry-After` になること、別の IP は通ることを見ます。設定の数は、`config({ mode: 'production', isPreview: false }).worker.env.PUBLIC_LIMITER.simple` が `{ limit: PUBLIC_RATE_LIMIT, period: PUBLIC_RATE_PERIOD_SECONDS }` と等しいかで見ます（`isPreview` が要る理由は、上の「手元で動かすとき」）
 
 手元の `pnpm dev` でも効きます（上の数なら、30 回を超えた 31 回目から、429 と `Retry-After: 60` になります）。Cloudflare の文書によると、数えるのは Cloudflare の場所（データセンター）ごとで、全世界の合計ではなく、近似です（上限を少し超えて通ることがあります）。止められた呼び出しは、数に足されません。公開した Cloudflare では、確かめていません。
 

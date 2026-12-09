@@ -31,5 +31,5 @@ EOF
 - **流れは、1 回の `hono batch` で流す。** 上から順に、1 回の起動で流し、Cookie を引き継ぐ（登録のあとの行は、ログインした形で通る）。`save` は答えの値を持ち越し（`{{id}}` で使う）、`--compact` は、`expect` が合わなかった行と合計（`summary`）だけを出す。`failed` が 0 になるまで直す。`hono request` は、流すたびに Vite を起こすので、続けて何本も流さない。
 - **`/api/auth/*` への POST には、`origin` のヘッダーが要る。** `-H 'origin: http://localhost:3000'` を付ける（付けないと `403 Missing or null Origin`）。`http://localhost:` で始まれば、番号はどれでもよい。
 - **登録のメールアドレスは、毎回変える。** データは手元の DB に残り、同じメールアドレスは 2 度目に断られる（上は、時刻を入れている）。まっさらに戻すには、DB を止めて `apps/api/.data` を消し、起こし直して、`drizzle-kit migrate` を流し直す。
-- **`hono diff` は、このひな形では動かない。** `vite is not installed in this project` と止まるが、vite は入っている（入れ直さない）。`hono diff` が作る一時の作業フォルダから、リポジトリの一番上の `node_modules` が見えないため。変えたあとの確かめは、`pnpm test` と、上の `hono batch` でする。
+- **`hono diff` は、このひな形では動かない。** `vite is not installed in this project` と止まるが、vite は入っている（入れ直さない）。`hono diff` が作る一時の作業フォルダから、リポジトリの一番上の `node_modules` が見えないため。変えたあとの確かめは、上の `hono batch` でする。
 - 確かめたのは、`@hono/cli` 1.0.0（PGlite）。

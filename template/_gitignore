@@ -6,6 +6,7 @@ dist/
 .turbo/
 .expo/
 *.tsbuildinfo
+test-results/
 
 data/
 cdk.out/

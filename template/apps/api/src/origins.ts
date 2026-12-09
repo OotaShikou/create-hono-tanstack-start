@@ -4,7 +4,7 @@ import { API_PORT } from './limits'
 const LOCALHOST = /^http:\/\/localhost:\d+$/
 
 const DEV_ORIGINS = ['http://localhost:*']
-export const MOBILE_ORIGIN = 'my-app://'
+const MOBILE_ORIGIN = 'my-app://'
 const MOBILE_DEV_ORIGINS = ['exp://**']
 
 const DEFAULT_AUTH_URL = `http://localhost:${API_PORT}`

@@ -34,9 +34,20 @@
 
 OAuth App は、画面と同じものを使います（`README.md` の「Google でログイン」と「GitHub でログイン」）。アプリはシステムのブラウザでログインの画面に行き、サーバがアプリの scheme（Expo Go では `exp://`）に戻します。サーバの URL がスマホから届かないと、戻れません。
 
+## 動きの確かめ（Maestro）
+
+アプリの画面を実際に操作して通す確かめです。`.maestro/notes.yaml` に、アカウントを作る・メモを足す・メモを消すまでの流れが入っています。部品は `id:` で探します（`testID` の値。ルートの `CLAUDE.md` の「動きの確かめ（E2E）」）。
+
+- 入れるもの: Maestro。PC に入れる道具で、このリポジトリの依存には入りません。入れ方は https://docs.maestro.dev/getting-started/installing-maestro にあります。Expo Go を入れて起動した iOS シミュレータ（Android エミュレータでも、`appId` を変えれば同じ形です）も要ります
+- 流し方: サーバ（`pnpm dev`）と `pnpm dev:mobile`（Metro。番号は 8081）を動かしたまま、別のターミナルで `pnpm e2e:mobile`
+- 見本は、Expo Go を開きます（`appId: host.exp.Exponent`、`openLink: exp://localhost:8081`）。ビルドした開発用のアプリで確かめるときは、`appId` をそのアプリの ID にして、`openLink` の代わりに `launchApp` を使います
+- iOS の「パスワードを保存しますか?」の確認は、アプリの上に出て、アプリの部品が見えなくなります。流れの中で文言で探しているのは、この確認を閉じる 1 か所（`今はしない|Not Now`）だけです。ほかの言語のシミュレータでは、その文言を直します
+- アカウントを消す機能は無いので、流すたびに、手元の DB にアカウントが 1 つ増えます（メモは、流れの中で消します）
+
 ## 確かめていないこと
 
 - Google と GitHub の実際の往復（スマホのブラウザで各社のログインを済ませて、アプリに戻るまで）。サーバが認可の URL を返すところまでは、確かめています
 - Android
 - 実機
 - Expo Go ではなく、ビルドしたアプリ（開発ビルド・本番）
+- Maestro の流れを、Android エミュレータ・実機・ビルドしたアプリで流すこと

@@ -34,9 +34,20 @@ A local server (`localhost`) also trusts Expo Go's `exp://`. A deployed server t
 
 The app uses the same OAuth Apps as the web app (the "Sign in with Google" and "Sign in with GitHub" parts of `README.md`). The app goes to the sign-in page in the system browser, and the server sends you back to the app's scheme (`exp://` in Expo Go). If the phone cannot reach the server's URL, it cannot return.
 
+## Checking behavior (Maestro)
+
+Checks that operate the app's screens for real. `.maestro/notes.yaml` holds a flow that creates an account, adds a note, and deletes it. Parts are found by `id:` (the `testID` value; see "Checking behavior (E2E)" in the root `CLAUDE.md`).
+
+- What you need: Maestro. It is a tool installed on the PC, not a dependency of this repository; how to install it is at https://docs.maestro.dev/getting-started/installing-maestro. You also need a running iOS simulator with Expo Go installed (an Android emulator has the same shape once you change `appId`)
+- How to run: with the server (`pnpm dev`) and `pnpm dev:mobile` (Metro, port 8081) still running, run `pnpm e2e:mobile` in another terminal
+- The sample opens Expo Go (`appId: host.exp.Exponent`, `openLink: exp://localhost:8081`). To check a built development app, set `appId` to that app's ID and use `launchApp` instead of `openLink`
+- iOS's "Save Password?" prompt appears over the app and hides its parts. The only place the flow finds something by text is the step that dismisses this prompt (the `Not Now` button). In a simulator set to another language, change that text
+- There is no feature to delete accounts, so each run adds one account to the local DB (the note is deleted within the flow)
+
 ## Not verified
 
 - The actual round trip with Google and GitHub (signing in with each provider in the phone's browser, then returning to the app). Only the step where the server returns the authorization URL has been verified
 - Android
 - Physical devices
 - Built apps rather than Expo Go (development builds and production)
+- Running the Maestro flow on an Android emulator, a physical device, or a built app

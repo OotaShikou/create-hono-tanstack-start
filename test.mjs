@@ -37,17 +37,17 @@ const OWN_LOGIN_PATHS = [
   'apps/api/src/auth.ts',
   'apps/api/src/db/schema/auth.ts',
   'apps/api/src/routes/signInOptions.ts',
-  'apps/api/tests/auth.test.ts',
   'apps/web/src/components/login-form.tsx',
   'apps/web/src/components/password-input.tsx',
   'apps/web/src/lib/auth-client.ts',
   'apps/web/src/routes/login.tsx',
   'packages/rpc/src/features/signIn',
   'packages/rpc/src/features/signInOptions',
+  'e2e',
 ]
 const PLATFORM_MOVED_HOME = 'apps/web/src/routes/_app/index.tsx'
 const OWN_LOGIN_ONLY =
-  /better-auth|BETTER_AUTH|GOOGLE_CLIENT|GITHUB_CLIENT|\/api\/auth\/|scrypt|login-form|password-input|PasswordInput|clearRpcCache/i
+  /better-auth|BETTER_AUTH|GOOGLE_CLIENT|GITHUB_CLIENT|\/api\/auth\/|scrypt|login-form|password-input|PasswordInput|clearRpcCache|e2e[:/-]/i
 const PLATFORM_SOURCES = [
   'template',
   'targets/db-sqlite',
@@ -56,9 +56,11 @@ const PLATFORM_SOURCES = [
 ]
 const PLATFORM_DROPPED_LINES = {
   'packages/rpc/src/query.tsx': 'export const clearRpcCache = () => queryClient.clear()',
+  'pnpm-workspace.yaml': "  - 'e2e/*'",
+  'eslint.config.mjs': "    'PasswordInput',",
 }
 const OWN_LOGIN_WORDS =
-  /better-auth|BETTER_AUTH|GOOGLE_CLIENT|GITHUB_CLIENT|\/api\/auth\/|scrypt|login-form|password-input|PasswordInput|clearRpcCache|authClient|AUTH_DB_PROVIDER|\brate_limit\b/i
+  /better-auth|BETTER_AUTH|GOOGLE_CLIENT|GITHUB_CLIENT|\/api\/auth\/|scrypt|login-form|password-input|PasswordInput|clearRpcCache|authClient|AUTH_DB_PROVIDER|\brate_limit\b|e2e[:/-]/i
 const PLATFORM_NAMES = ['acme', 'a', 'b'.repeat(40)]
 const DB_WORDS_EXEMPT = ['README.md', 'CLAUDE.md']
 const FORMATTED_FILES = /\.(md|jsonc?|m?js|ya?ml|tsx?)$/
@@ -116,14 +118,7 @@ const COMMON_FILES = [
   '.prettierignore',
   'apps/api/src/log.ts',
   'apps/api/src/routes/hello.ts',
-  'apps/api/tests/env.ts',
   'apps/api/src/scope.ts',
-  'apps/api/tests/log.test.ts',
-  'apps/api/tests/scope.test.ts',
-  'apps/api/tests/accounts.ts',
-  'apps/api/tests/auth.test.ts',
-  'apps/api/tests/notes.test.ts',
-  'apps/api/tests/routes.test.ts',
   'apps/web/src/routeTree.gen.ts',
   'packages/i18n/src/locales/en/home.ts',
 ]
@@ -135,7 +130,6 @@ const DEPLOY_FILES = {
     'tools/run.mjs',
     'apps/api/cloudflare.config.ts',
     'apps/api/src/worker.ts',
-    'apps/api/vitest.config.ts',
     'apps/web/cloudflare.config.ts',
   ],
   aws: ['apps/server', 'apps/api/src/dev.ts'],
@@ -160,7 +154,6 @@ const ROOT_SCRIPTS = [
   'build',
   'typecheck',
   'check',
-  'test',
   'check:routes',
   'score',
   'lint',
@@ -169,12 +162,8 @@ const ROOT_SCRIPTS = [
   'format:check',
   'prepare',
 ]
-const API_SCRIPTS = ['dev', 'typecheck', 'db:generate', 'db:studio', 'test']
+const API_SCRIPTS = ['dev', 'typecheck', 'db:generate', 'db:studio']
 const WEB_SCRIPTS = ['dev', 'build', 'typecheck']
-const TEST_DB_USES = {
-  postgres: 'PGLiteSocketServer',
-  sqlite: { cloudflare: 'Miniflare', node: 'drizzle-orm/libsql' },
-}
 const COMBOS = [
   ['cloudflare', 'postgres', false],
   ['cloudflare', 'postgres', true],
@@ -575,7 +564,6 @@ const checkDeployWorkflow = (dir, platform) => {
 const checkLocalChecks = (dir, deploy, platform) => {
   const ci = readText(dir, '.github/workflows/ci.yml')
   assert.doesNotMatch(ci, /pull_request/)
-  assert.match(ci, /^ {8}run: pnpm test$/m)
   if (deploy === 'cloudflare') {
     assert.match(ci, /^on:\n {2}workflow_call:\n/m)
     assert.doesNotMatch(ci, /push:/)
@@ -586,38 +574,91 @@ const checkLocalChecks = (dir, deploy, platform) => {
   }
   const prePush = readText(dir, '.husky/pre-push')
   assert.match(prePush, /^pnpm check$/m)
-  assert.match(prePush, /^ {2}pnpm test$/m)
-  assert.match(prePush, /touched '\^\(apps\/api\/\|packages\/\|tools\/\|pnpm-lock\\\.yaml\)'/)
   assert.equal(
     prePush.includes('cf deploy --dry-run'),
     deploy === 'cloudflare',
     `${deploy} の空実行`,
   )
+  if (deploy === 'cloudflare')
+    assert.match(
+      prePush,
+      /^if touched '\^\(apps\/api\/\|packages\/\|tools\/\|pnpm-lock\\\.yaml\)'; then .*cf deploy --dry-run; fi$/m,
+    )
 }
 
-const checkTests = (dir, deploy, db, rootTest = 'pnpm --filter @app/api test') => {
-  const used = db === 'postgres' ? TEST_DB_USES.postgres : TEST_DB_USES.sqlite[deploy]
-  assert.ok(readText(dir, 'apps/api/tests/env.ts').includes(used), `tests/env.ts が ${used} を使う`)
-  assert.equal(readJson(dir, 'package.json').scripts.test, rootTest)
-  assert.ok(
-    !readText(dir, 'apps/api/tests/notes.test.ts').includes('PUBLIC_ROUTES'),
-    'notes.test.ts',
+const checkNoTests = (dir, files) => {
+  const names = files.map((file) => relative(dir, file).split(sep).join('/'))
+  assert.deepEqual(
+    names.filter(
+      (name) => !name.startsWith('e2e/') && /(^|\/)tests\/|\.(test|spec)\.[^/]+$/.test(name),
+    ),
+    [],
+    'テストのファイルが無い',
   )
-  assert.ok(
-    readText(dir, 'apps/api/tests/routes.test.ts').includes('PUBLIC_ROUTES'),
-    'routes.test.ts',
+  assert.doesNotMatch(
+    textOf(files),
+    /vitest|pnpm test|@app\/api test|key: 'tests'/,
+    'テストの語が無い',
   )
-  const api = readJson(dir, 'apps/api/package.json')
-  assert.equal(api.scripts.test, 'vitest run')
-  assert.ok(api.devDependencies.vitest, 'vitest')
-  assert.equal('miniflare' in api.devDependencies, deploy === 'cloudflare' && db === 'sqlite')
+  for (const file of files.filter(isPackageJson))
+    assert.ok(!('test' in (readJson(file).scripts ?? {})), `${relative(dir, file)} に test が無い`)
   assert.ok(
-    readJson(dir, 'apps/api/tsconfig.json').include.includes('tests'),
+    !readJson(dir, 'apps/api/tsconfig.json').include.includes('tests'),
     'tsconfig の include',
   )
+}
+
+const SEARCH_BY_TEXT = /getByText|getByRole|getByLabel|getByPlaceholder|getByTitle|getByAltText/
+
+const checkE2e = (dir, { expo }) => {
+  const scripts = readJson(dir, 'package.json').scripts
+  assert.equal(scripts['e2e:web'], 'pnpm --filter @app/e2e-web e2e')
+  assert.equal(scripts['e2e:mobile'], expo ? 'node tools/e2e-mobile.mjs' : undefined)
+  const web = readJson(dir, 'e2e/web/package.json')
+  assert.equal(web.name, '@app/e2e-web')
+  assert.equal(web.scripts.e2e, 'playwright test')
+  assert.match(web.devDependencies['@playwright/test'], /^\d+\.\d+\.\d+$/, 'Playwright の版は固定')
+  assert.equal(web.devDependencies['@app/api'], 'workspace:*')
+  assert.match(readText(dir, 'pnpm-workspace.yaml'), /^ {2}- 'e2e\/\*'$/m)
+  for (const file of ['tsconfig.json', 'playwright.config.ts', 'notes.spec.ts', 'guard.spec.ts'])
+    assert.ok(existsSync(join(dir, 'e2e/web', file)), `e2e/web/${file}`)
+  const config = readText(dir, 'e2e/web/playwright.config.ts')
+  assert.match(config, /from '@app\/api\/limits'/)
+  assert.match(config, /gracefulShutdown: \{ signal: 'SIGTERM'/)
+  for (const spec of ['notes.spec.ts', 'guard.spec.ts'])
+    assert.doesNotMatch(readText(dir, 'e2e/web', spec), SEARCH_BY_TEXT, `${spec}: ID で探す`)
+  for (const file of [...filesOf(join(dir, '.husky')), ...filesOf(join(dir, '.github'))])
+    assert.doesNotMatch(readText(file), /e2e/i, `${relative(dir, file)}: E2E を流さない`)
   const eslint = readText(dir, 'eslint.config.mjs')
-  for (const word of ['no-restricted-imports', 'hono/client', 'drizzle-orm'])
-    assert.ok(eslint.includes(word), `eslint.config.mjs に ${word}`)
+  assert.ok(eslint.includes("'local/test-ids': ['error', 'data-testid']"), 'local/test-ids（画面）')
+  assert.equal(
+    eslint.includes("'local/test-ids': ['error', 'testID']"),
+    expo,
+    'local/test-ids（スマホ）',
+  )
+  assert.equal(existsSync(join(dir, 'tools/e2e-mobile.mjs')), expo)
+  assert.equal(existsSync(join(dir, 'apps/mobile/.maestro/notes.yaml')), expo)
+  if (expo)
+    assert.doesNotMatch(
+      readText(dir, 'apps/mobile/.maestro/notes.yaml').replace(
+        /^ {4}text: (今はしない\|)?Not Now\n/m,
+        '',
+      ),
+      /tapOn: \S|\btext:/,
+      'Maestro は id: で部品を探す（文言で探すのは、OS のパスワード保存の画面だけ）',
+    )
+}
+
+const checkNoE2e = (dir, files) => {
+  assert.ok(!existsSync(join(dir, 'e2e')))
+  assert.equal(readJson(dir, 'package.json').scripts['e2e:web'], undefined)
+  assert.doesNotMatch(readText(dir, 'pnpm-workspace.yaml'), /e2e/)
+  assert.doesNotMatch(textOf(files), /@playwright\/test/)
+  assert.ok(
+    readText(dir, 'eslint.config.mjs').includes("'local/test-ids': ['error', 'data-testid']"),
+  )
+  for (const file of ['README.md', 'CLAUDE.md'])
+    assert.ok(readText(dir, file).includes('画面を通す確かめの見本は入っ'), `${file}: E2E の節`)
 }
 
 const checkGates = (dir) => {
@@ -627,6 +668,9 @@ const checkGates = (dir) => {
   assert.match(preCommit, /^if ! pnpm typecheck; then\n {2}echo "型のエラーがあります/m)
   assert.match(preCommit, /pnpm --filter @app\/api db:generate/)
   assert.match(preCommit, /No schema changes/)
+  const eslint = readText(dir, 'eslint.config.mjs')
+  for (const word of ['no-restricted-imports', 'hono/client', 'drizzle-orm'])
+    assert.ok(eslint.includes(word), `eslint.config.mjs に ${word}`)
 }
 
 const checkDeployFiles = (dir, deploy) => {
@@ -978,7 +1022,6 @@ const checkDevPorts = (dir, { deploy, expo, name, platform }) => {
   if (platform) return
   const auth = readText(dir, 'apps/api/src/auth.ts')
   assert.ok(auth.includes(`cookiePrefix: '${name}'`), 'auth.ts の cookiePrefix')
-  assert.ok(readText(dir, 'apps/api/tests/auth.test.ts').includes(`COOKIE_PREFIX = '${name}.'`))
   if (expo)
     assert.ok(
       readText(dir, 'apps/mobile/lib/auth-client.ts').includes(`cookiePrefix: '${name}'`),
@@ -1008,13 +1051,12 @@ const checkDi = (dir) => {
   const container = readText(dir, 'apps/api/src/container.ts')
   assert.match(container, /declareScopeInputs<\{ env: Bindings \}>\(\)/, 'container.ts: 入力は env')
   assert.match(container, /registerFactory\('notes', /, 'container.ts: notes を登録する')
-  assert.match(readText(dir, 'apps/api/tests/app.ts'), /export const testApp = /, 'tests/app.ts')
   const { dependencies } = readJson(dir, 'apps/api/package.json')
   assert.ok(dependencies['@inferdi/inferdi'], 'InferDI の依存')
   assert.equal(dependencies['@inferdi/hono'], undefined, 'InferDI の Hono 用の部品は使わない')
   assert.match(
     readText(dir, 'apps/api/src/index.ts'),
-    /withScope\(open\)/,
+    /app\.use\('\/api\/\*', withScope\)/,
     'index.ts: スコープのつなぎ',
   )
   assert.match(
@@ -1200,10 +1242,8 @@ const checkProject = (
     assert.equal(appJson.scheme, name)
     assert.ok(readText(dir, 'apps/api/src/origins.ts').includes(`'${name}://'`), 'サーバの scheme')
     assert.ok(readJson(dir, 'apps/api/package.json').dependencies['@better-auth/expo'])
-    assert.ok(existsSync(join(dir, 'apps/api/tests/mobile.test.ts')))
   } else {
     assert.ok(!existsSync(join(dir, 'apps/mobile')))
-    assert.ok(!existsSync(join(dir, 'apps/api/tests/mobile.test.ts')))
     assert.ok(!('@better-auth/expo' in readJson(dir, 'apps/api/package.json').dependencies))
     assert.doesNotMatch(text, /\bexpo\b|expo_|mobile|スマホ/i)
     assert.match(readText(dir, 'packages/rpc/src/index.ts'), /^export /m)
@@ -1224,7 +1264,8 @@ const checkProject = (
   checkHookReferences(dir, files)
   checkShell(dir)
   checkLocalChecks(dir, deploy)
-  checkTests(dir, deploy, db)
+  checkNoTests(dir, files)
+  checkE2e(dir, { expo })
   checkGates(dir)
   checkPortsInOnePlace(dir, files)
   checkDevPorts(dir, { deploy, expo, name })
@@ -1250,10 +1291,6 @@ const PLATFORM_FILES = [
   'apps/api/src/routes/me.ts',
   'apps/api/src/routes/plans.ts',
   'apps/api/src/user.ts',
-  'apps/api/tests/deletedUsers.test.ts',
-  'apps/api/tests/me.test.ts',
-  'apps/api/tests/plans.test.ts',
-  'apps/api/tests/platform.ts',
   'apps/web/src/components/landing-page.tsx',
   'apps/web/src/components/landing-pricing.tsx',
   'apps/web/src/components/legal-links.tsx',
@@ -1266,9 +1303,7 @@ const PLATFORM_FILES = [
   'packages/rpc/src/features/me/useMe.ts',
   'packages/rpc/src/features/plans/usePlans.ts',
   'tools/workers-dev.mjs',
-  'tools/workers-dev.test.mjs',
 ]
-const PLATFORM_TEST_SCRIPT = "pnpm --filter @app/api test && node --test 'tools/*.test.mjs'"
 const PLATFORM_PORT_EXEMPT = /\.md$|snapshot\.json$|routeTree\.gen\.ts$/
 
 const checkPlatformNames = (dir, platform) => {
@@ -1284,10 +1319,6 @@ const checkPlatformNames = (dir, platform) => {
   assert.match(limits, new RegExp(`^export const PLATFORM_API_PORT = ${PLATFORM_PORTS.api}$`, 'm'))
   assert.match(limits, new RegExp(`^export const WEB_PORT = ${PORTS.web}$`, 'm'))
   assert.match(limits, new RegExp(`^export const API_PORT = ${PORTS.api}$`, 'm'))
-  assert.ok(
-    readText(dir, 'apps/api/tests/platform.ts').includes(`'${platform}.session_token'`),
-    'テスト用のプラットフォームの Cookie の名前',
-  )
   for (const lang of ['ja', 'en'])
     assert.ok(
       readText(dir, `packages/i18n/src/locales/${lang}/auth.ts`).includes(
@@ -1466,8 +1497,7 @@ const checkPlatformProject = (dir, { name, platform }) => {
   }
   assert.equal(readJson(dir, 'package.json').name, name)
   assert.ok(!existsSync(join(dir, '.mcp.json')) && !existsSync(join(dir, '.claude')))
-  for (const file of COMMON_FILES.filter((path) => !/auth|accounts/.test(path)))
-    assert.ok(existsSync(join(dir, file)), file)
+  for (const file of COMMON_FILES) assert.ok(existsSync(join(dir, file)), file)
 
   checkDeployFiles(dir, 'cloudflare')
   checkDeployScripts(dir, 'cloudflare', 'sqlite')
@@ -1491,7 +1521,8 @@ const checkPlatformProject = (dir, { name, platform }) => {
   checkHookReferences(dir, files)
   checkShell(dir)
   checkLocalChecks(dir, 'cloudflare', platform)
-  checkTests(dir, 'cloudflare', 'sqlite', PLATFORM_TEST_SCRIPT)
+  checkNoTests(dir, files)
+  checkNoE2e(dir, files)
   checkGates(dir)
   checkPortsInOnePlace(dir, files)
   checkDevPorts(dir, { deploy: 'cloudflare', expo: false, name, platform })
@@ -1658,12 +1689,12 @@ const checkPackedFiles = () => {
     'template/.prettierignore',
     'template/.husky/pre-commit',
     'template/.husky/pre-push',
-    'template/apps/api/tests/notes.test.ts',
-    'template/apps/api/tests/routes.test.ts',
-    'template/apps/api/tests/mobile.test.ts',
     'template/apps/mobile/lib/auth-client.ts',
     'template/tools/ensure-env.mjs',
     'template/tools/score.mjs',
+    'template/tools/e2e-mobile.mjs',
+    'template/e2e/web/playwright.config.ts',
+    'template/apps/mobile/.maestro/notes.yaml',
     'template/.vscode/tasks.json',
     'targets/cloudflare/deploy.cf.mjs',
     'targets/cloudflare/.github/workflows/ci.yml',

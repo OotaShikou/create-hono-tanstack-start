@@ -4,8 +4,5 @@
     "deploy": "node deploy.mjs",
     "db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-000000000000 --local --dir migrations --pattern 'migrations/*/migration.sql' < /dev/null",
     "db:studio": "pnpm db:migrate:local && drizzle-kit studio"
-  },
-  "devDependencies": {
-    "miniflare": "5.20261129.0-beta"
   }
 }

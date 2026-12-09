@@ -1,0 +1,49 @@
+appId: host.exp.Exponent
+---
+- stopApp
+- evalScript: ${output.email = 'e2e-' + Date.now() + '@example.com'}
+- evalScript: ${output.body = 'e2e ' + Date.now()}
+- openLink: exp://localhost:8081
+- extendedWaitUntil:
+    visible:
+      id: login|app-shell
+    timeout: 180000
+- runFlow:
+    when:
+      visible:
+        id: header-sign-out
+    commands:
+      - tapOn:
+          id: header-sign-out
+      - extendedWaitUntil:
+          visible:
+            id: login
+- tapOn:
+    id: login-email
+- inputText: ${output.email}
+- tapOn:
+    id: login-password
+- inputText: e2e-password-1
+- tapOn:
+    id: login-sign-up
+- tapOn:
+    text: 今はしない|Not Now
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: notes
+    timeout: 30000
+- tapOn:
+    id: notes-input
+- inputText: ${output.body}
+- tapOn:
+    id: notes-add
+- extendedWaitUntil:
+    visible:
+      id: notes-row
+- assertVisible: ${output.body}
+- tapOn:
+    id: notes-delete
+- extendedWaitUntil:
+    visible:
+      id: notes-empty

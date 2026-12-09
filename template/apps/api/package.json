@@ -20,8 +20,7 @@
     }
   },
   "scripts": {
-    "db:generate": "drizzle-kit generate",
-    "test": "vitest run"
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.29",
@@ -36,7 +35,6 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "drizzle-kit": "1.0.0-rc.6",
-    "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vitest": "^5.1.2"
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }
