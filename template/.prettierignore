@@ -5,6 +5,7 @@ dist/
 .turbo/
 .expo/
 cdk.out/
+test-results/
 .claude/
 apps/api/migrations/
 apps/web/src/components/ui/

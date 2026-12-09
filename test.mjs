@@ -43,10 +43,11 @@ const OWN_LOGIN_PATHS = [
   'apps/web/src/routes/login.tsx',
   'packages/rpc/src/features/signIn',
   'packages/rpc/src/features/signInOptions',
+  'e2e',
 ]
 const PLATFORM_MOVED_HOME = 'apps/web/src/routes/_app/index.tsx'
 const OWN_LOGIN_ONLY =
-  /better-auth|BETTER_AUTH|GOOGLE_CLIENT|GITHUB_CLIENT|\/api\/auth\/|scrypt|login-form|password-input|PasswordInput|clearRpcCache/i
+  /better-auth|BETTER_AUTH|GOOGLE_CLIENT|GITHUB_CLIENT|\/api\/auth\/|scrypt|login-form|password-input|PasswordInput|clearRpcCache|e2e[:/-]/i
 const PLATFORM_SOURCES = [
   'template',
   'targets/db-sqlite',
@@ -55,9 +56,11 @@ const PLATFORM_SOURCES = [
 ]
 const PLATFORM_DROPPED_LINES = {
   'packages/rpc/src/query.tsx': 'export const clearRpcCache = () => queryClient.clear()',
+  'pnpm-workspace.yaml': "  - 'e2e/*'",
+  'eslint.config.mjs': "    'PasswordInput',",
 }
 const OWN_LOGIN_WORDS =
-  /better-auth|BETTER_AUTH|GOOGLE_CLIENT|GITHUB_CLIENT|\/api\/auth\/|scrypt|login-form|password-input|PasswordInput|clearRpcCache|authClient|AUTH_DB_PROVIDER|\brate_limit\b/i
+  /better-auth|BETTER_AUTH|GOOGLE_CLIENT|GITHUB_CLIENT|\/api\/auth\/|scrypt|login-form|password-input|PasswordInput|clearRpcCache|authClient|AUTH_DB_PROVIDER|\brate_limit\b|e2e[:/-]/i
 const PLATFORM_NAMES = ['acme', 'a', 'b'.repeat(40)]
 const DB_WORDS_EXEMPT = ['README.md', 'CLAUDE.md']
 const FORMATTED_FILES = /\.(md|jsonc?|m?js|ya?ml|tsx?)$/
@@ -586,7 +589,9 @@ const checkLocalChecks = (dir, deploy, platform) => {
 const checkNoTests = (dir, files) => {
   const names = files.map((file) => relative(dir, file).split(sep).join('/'))
   assert.deepEqual(
-    names.filter((name) => /(^|\/)tests\/|\.(test|spec)\.[^/]+$/.test(name)),
+    names.filter(
+      (name) => !name.startsWith('e2e/') && /(^|\/)tests\/|\.(test|spec)\.[^/]+$/.test(name),
+    ),
     [],
     'テストのファイルが無い',
   )
@@ -601,6 +606,59 @@ const checkNoTests = (dir, files) => {
     !readJson(dir, 'apps/api/tsconfig.json').include.includes('tests'),
     'tsconfig の include',
   )
+}
+
+const SEARCH_BY_TEXT = /getByText|getByRole|getByLabel|getByPlaceholder|getByTitle|getByAltText/
+
+const checkE2e = (dir, { expo }) => {
+  const scripts = readJson(dir, 'package.json').scripts
+  assert.equal(scripts['e2e:web'], 'pnpm --filter @app/e2e-web e2e')
+  assert.equal(scripts['e2e:mobile'], expo ? 'node tools/e2e-mobile.mjs' : undefined)
+  const web = readJson(dir, 'e2e/web/package.json')
+  assert.equal(web.name, '@app/e2e-web')
+  assert.equal(web.scripts.e2e, 'playwright test')
+  assert.match(web.devDependencies['@playwright/test'], /^\d+\.\d+\.\d+$/, 'Playwright の版は固定')
+  assert.equal(web.devDependencies['@app/api'], 'workspace:*')
+  assert.match(readText(dir, 'pnpm-workspace.yaml'), /^ {2}- 'e2e\/\*'$/m)
+  for (const file of ['tsconfig.json', 'playwright.config.ts', 'notes.spec.ts', 'guard.spec.ts'])
+    assert.ok(existsSync(join(dir, 'e2e/web', file)), `e2e/web/${file}`)
+  const config = readText(dir, 'e2e/web/playwright.config.ts')
+  assert.match(config, /from '@app\/api\/limits'/)
+  assert.match(config, /gracefulShutdown: \{ signal: 'SIGTERM'/)
+  for (const spec of ['notes.spec.ts', 'guard.spec.ts'])
+    assert.doesNotMatch(readText(dir, 'e2e/web', spec), SEARCH_BY_TEXT, `${spec}: ID で探す`)
+  for (const file of [...filesOf(join(dir, '.husky')), ...filesOf(join(dir, '.github'))])
+    assert.doesNotMatch(readText(file), /e2e/i, `${relative(dir, file)}: E2E を流さない`)
+  const eslint = readText(dir, 'eslint.config.mjs')
+  assert.ok(eslint.includes("'local/test-ids': ['error', 'data-testid']"), 'local/test-ids（画面）')
+  assert.equal(
+    eslint.includes("'local/test-ids': ['error', 'testID']"),
+    expo,
+    'local/test-ids（スマホ）',
+  )
+  assert.equal(existsSync(join(dir, 'tools/e2e-mobile.mjs')), expo)
+  assert.equal(existsSync(join(dir, 'apps/mobile/.maestro/notes.yaml')), expo)
+  if (expo)
+    assert.doesNotMatch(
+      readText(dir, 'apps/mobile/.maestro/notes.yaml').replace(
+        /^ {4}text: (今はしない\|)?Not Now\n/m,
+        '',
+      ),
+      /tapOn: \S|\btext:/,
+      'Maestro は id: で部品を探す（文言で探すのは、OS のパスワード保存の画面だけ）',
+    )
+}
+
+const checkNoE2e = (dir, files) => {
+  assert.ok(!existsSync(join(dir, 'e2e')))
+  assert.equal(readJson(dir, 'package.json').scripts['e2e:web'], undefined)
+  assert.doesNotMatch(readText(dir, 'pnpm-workspace.yaml'), /e2e/)
+  assert.doesNotMatch(textOf(files), /@playwright\/test/)
+  assert.ok(
+    readText(dir, 'eslint.config.mjs').includes("'local/test-ids': ['error', 'data-testid']"),
+  )
+  for (const file of ['README.md', 'CLAUDE.md'])
+    assert.ok(readText(dir, file).includes('画面を通す確かめの見本は入っ'), `${file}: E2E の節`)
 }
 
 const checkGates = (dir) => {
@@ -998,7 +1056,7 @@ const checkDi = (dir) => {
   assert.equal(dependencies['@inferdi/hono'], undefined, 'InferDI の Hono 用の部品は使わない')
   assert.match(
     readText(dir, 'apps/api/src/index.ts'),
-    /withScope\(open\)/,
+    /app\.use\('\/api\/\*', withScope\)/,
     'index.ts: スコープのつなぎ',
   )
   assert.match(
@@ -1207,6 +1265,7 @@ const checkProject = (
   checkShell(dir)
   checkLocalChecks(dir, deploy)
   checkNoTests(dir, files)
+  checkE2e(dir, { expo })
   checkGates(dir)
   checkPortsInOnePlace(dir, files)
   checkDevPorts(dir, { deploy, expo, name })
@@ -1463,6 +1522,7 @@ const checkPlatformProject = (dir, { name, platform }) => {
   checkShell(dir)
   checkLocalChecks(dir, 'cloudflare', platform)
   checkNoTests(dir, files)
+  checkNoE2e(dir, files)
   checkGates(dir)
   checkPortsInOnePlace(dir, files)
   checkDevPorts(dir, { deploy: 'cloudflare', expo: false, name, platform })
@@ -1632,6 +1692,9 @@ const checkPackedFiles = () => {
     'template/apps/mobile/lib/auth-client.ts',
     'template/tools/ensure-env.mjs',
     'template/tools/score.mjs',
+    'template/tools/e2e-mobile.mjs',
+    'template/e2e/web/playwright.config.ts',
+    'template/apps/mobile/.maestro/notes.yaml',
     'template/.vscode/tasks.json',
     'targets/cloudflare/deploy.cf.mjs',
     'targets/cloudflare/.github/workflows/ci.yml',

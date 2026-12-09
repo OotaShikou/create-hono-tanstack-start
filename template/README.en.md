@@ -33,6 +33,8 @@ pnpm dev
 | `pnpm check`        | Checks types, lint rules (ESLint fails even on warnings), and formatting together             |
 | `pnpm check:routes` | Builds the web app and checks that `routeTree.gen.ts` is up to date                           |
 | `pnpm score`        | Measures a rough code score (4 items, passing score 80; `--json` for machine-readable output) |
+| `pnpm e2e:web`      | Runs the E2E for the web app (Playwright; when you add or change behavior)                    |
+| `pnpm e2e:mobile`   | Runs the E2E for the mobile app (needs Maestro and so on)                                     |
 | `pnpm lint:fix`     | Fixes the lint rule violations that can be fixed automatically                                |
 | `pnpm format`       | Formats the code                                                                              |
 | `pnpm db:generate`  | Generates a migration from the table definitions                                              |
@@ -42,7 +44,7 @@ pnpm dev
 
 Open this folder in an AI tool (Claude Code, Codex, and so on) and describe what you want to build in plain language. The rules for how the app is built are in `CLAUDE.md` (`AGENTS.md` is a single line that tells the AI to read it), and the AI reads them and gets to work.
 
-After the AI makes changes, you can verify them with `pnpm check` and `pnpm score`. The checks that run before a commit and before a push (husky) also stop commits and pushes that contain type, lint, or formatting errors. Unit tests are not included; check how the app behaves by running it for real (end to end).
+After the AI makes changes, you can verify them with `pnpm check` and `pnpm score`. The checks that run before a commit and before a push (husky) also stop commits and pushes that contain type, lint, or formatting errors. Unit tests are not included; check how the app behaves by running it for real (end to end; see "Checking behavior (E2E)" below).
 
 ## What it does
 
@@ -65,6 +67,7 @@ A template for apps built with TanStack Start and Hono RPC. It comes with sign-i
 | `apps/api`                        | The server. Hono + Drizzle + better-auth. The same code runs on every deploy target. Dependencies are registered in `src/container.ts` (InferDI).                                                                                                                                            |
 | `apps/web`                        | The web app. TanStack Start + Tailwind CSS v4 + shadcn/ui (default black-and-white colors; follows the device's light / dark setting). The sign-in screen and the notes screen                                                                                                               |
 | `apps/mobile`                     | The mobile app (Expo). It uses the same `@app/rpc` and `@app/i18n` as the web app, and can read and write notes with the same sign-in. Details are in `apps/mobile/README.md`                                                                                                                |
+| `e2e/web`                         | E2E for the web app (Playwright). Run it with `pnpm e2e:web`. See "Checking behavior (E2E)" below                                                                                                                                                                                            |
 | `packages/rpc`                    | The shared entry point for calling the server: the Hono RPC client and TanStack Query hooks                                                                                                                                                                                                  |
 | `packages/i18n`                   | The web app's text (Japanese and English). A missing English key fails the type check                                                                                                                                                                                                        |
 | `tools/ts-diagnostic-filter`      | Hides the spurious error (TS2589) that Hono RPC's deep types cause, in the editor's display only                                                                                                                                                                                             |
@@ -123,7 +126,8 @@ The files to touch when you replace the sample notes and greeting with your own 
 3. Add one line to the `.route()` calls in `apps/api/src/index.ts`
 4. Write the TanStack Query hooks in `packages/rpc/src/features/<name>/` and export them from `packages/rpc/src/index.ts`
 5. The web app calls those hooks from `@app/rpc`. The response types are inferred from the server, so do not write them by hand (importing `@app/api` or `hono/client` directly from the web app fails ESLint)
-6. The mobile app (Expo) can call the same hooks (the sign-in cookie is attached by `configureRpc` in `apps/mobile/App.tsx`)
+6. Add an E2E that goes through the new behavior to `e2e/web/` (the sample is `notes.spec.ts`; for a route that requires sign-in, also add a check to `guard.spec.ts` that it returns 401 without signing in; see "Checking behavior (E2E)" below)
+7. The mobile app (Expo) can call the same hooks (the sign-in cookie is attached by `configureRpc` in `apps/mobile/App.tsx`)
 
 **Add a dependency** (a model, something that calls an external API, and so on)
 
@@ -152,6 +156,23 @@ To check, run `pnpm dev`, send about 40 requests at the same time, alternating `
 **Add a UI component**: shadcn/ui components are added to `apps/web/src/components/ui/` with `pnpm --filter @app/web exec shadcn add <name>`. Write styling with Tailwind utilities. How to add one in a shell run by an AI, and what to fix after adding it (`cn`), are described in `CLAUDE.md`.
 
 **When adding or changing a screen (320 px wide)**: At a width of 320 px, on every screen (including the states that show an error or a confirmation box), measure that `document.documentElement.scrollWidth - window.innerWidth` is 0 or less and that the number of elements whose right edge exceeds `clientWidth` is 0 (excluding the screen-reader-only `sr-only` elements and fixed-position elements). Even when horizontal scroll is 0, some elements may still overflow beyond the screen. A button that holds long text should not have a fixed height (`h-auto min-h-11`) and should be able to wrap its text (`whitespace-normal`). Set `grid` columns with `grid-cols-1` (otherwise the columns grow to fit their contents, and at 320 px a card spills off the screen). When you add a pressable component to the header, show only the icon below 640 px width (`max-sm:size-10 max-sm:px-0`; hide the text with `max-sm:sr-only`).
+
+## Checking behavior (E2E)
+
+Unit tests are not included. Check how the app behaves by running it for real (end to end).
+
+**The web app (Playwright)**: `pnpm e2e:web` uses the server (`pnpm --filter @app/api dev`) and the web app (`pnpm --filter @app/web dev`) if they are already running, starts them if not, and goes through the flows in `e2e/web/` with Chromium. There are two samples. `notes.spec.ts` creates an account → signs in again → adds a note → deletes it. `guard.spec.ts` checks that a person who is not signed in cannot open a protected page or the API (when you add a route that requires sign-in, add a check here that it returns 401 without signing in).
+
+- The accounts used for a check are created with random email addresses. The template has no way to delete an account, so they stay in the local database (the notes are deleted during the check)
+- The ports are `WEB_PORT` and `API_PORT` in `apps/api/src/limits.ts`. If another app is running on the same port, the check connects to that app, so change the ports or stop that app before you run it
+- If the browser binary (Chromium) is missing, install it with `node_modules/.bin/playwright install chromium`. Install it again when you upgrade `@playwright/test` in `e2e/web/package.json`
+- E2Es take time, so they do not run in the check before a push (husky) or in CI. Run them by hand when you add or change behavior
+
+**The mobile app (Expo)**: It goes through the flows with Maestro (`pnpm e2e:mobile`). What to prepare and how to run it are in "Checking behavior (Maestro)" in `apps/mobile/README.md`.
+
+**IDs of components**: An E2E finds components by ID, never by text (text breaks when the language or the wording changes). Put `data-testid` on pressable and input components (`<screen>-<component>`; on the sign-in screen, `login-email`). If you forget one, `pnpm lint` (the ESLint rule `local/test-ids`) stops it. The components it checks are listed in `TEST_ID_PARTS` in `eslint.config.mjs` (add a name when you add a component such as a shadcn one). It does not check `components/ui/`, `routeTree.gen.ts`, elements that pass their attributes with `{...props}`, or elements with `asChild`.
+
+The components of the mobile app (`apps/mobile`) get a `testID` with the same value as the matching component of the web app (`login-email` is the same on both).
 
 ## Shared UI components
 

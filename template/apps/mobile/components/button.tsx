@@ -17,6 +17,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
       style={[styles.button, outline && styles.outline, disabled && styles.disabled]}

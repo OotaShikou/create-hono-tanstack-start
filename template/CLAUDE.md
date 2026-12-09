@@ -9,6 +9,8 @@ pnpm モノレポ。手順は README.md。
 - `packages/i18n` … 画面の文言（ja / en）
 - `tools/ts-diagnostic-filter` … エディタで TS2589 だけを隠す tsserver プラグイン（tsc の結果は変えない）
 - `tools/ensure-env.mjs` … 手元用の秘密を入れたファイルが無ければ作る（`pnpm dev` の前に `dev:env` が呼ぶ）
+- `e2e/web` … 画面の E2E（Playwright。`pnpm e2e:web`）
+- `apps/mobile/.maestro` … スマホの E2E（Maestro。`pnpm e2e:mobile`）
 
 ## 決まり
 
@@ -19,8 +21,7 @@ pnpm モノレポ。手順は README.md。
 - **新しい API の足し方**: `models/<name>.ts` → `src/container.ts` に 1 行 → （出す形が要るなら）`resources/<name>.ts` → `routes/<name>.ts` → `src/index.ts` の `.route()` に 1 行 → `packages/rpc/src/features/<name>/` にフック → `packages/rpc/src/index.ts` から export。
 - **依存（model・外の API を呼ぶ部品など）は、`apps/api/src/container.ts` の 1 か所に登録し、ルートでは `c.var.di.get('…')` で受け取る**（[InferDI](https://inferdi.com)。型は登録から付くので、手で書かない。クラスもデコレータも使わない）。足し方は 2 行: ① `container.ts` に、`.registerFactory('mailer', (c) => mailer(c.get('env')), ['env'], 'scoped')` のように 1 行足す（`['env']` は、この部品が使うものの名前。`env` は `Bindings`、`db` は `env.db`。名前を書き間違えると、型で落ちる） ② ルートで `c.var.di.get('mailer')`（ルートの型は、ログインが要るなら `UserEnv`（`user.ts`）、要らないなら `DiEnv`（`container.ts`））。部品は、リクエストごとに作り直す（`'scoped'`）ので、DB や設定がリクエストごとに渡る公開先でも、同じ書き方で動く。リクエストごとにスコープを開いて閉じるつなぎは、`apps/api/src/scope.ts` の短いミドルウェア（InferDI の Hono 用の部品は使わないので、Hono の版に縛られない。閉じるのに失敗しても、応答は壊さず、記録する）。モジュールの一番上で、`env` や `db` を持つ部品を作らない。定期実行など、リクエストではない入口は、`openScope(env)` で自分でスコープを開き、終わったら `await scope.dispose()` で閉じる。
 - **model の `where` に `undefined` を渡さない（Drizzle の RQB v2）。** `where: { createdBy: x }` の `x` が `undefined` だと、型は通るのに、実行時に `Unexpected 'undefined' in filter value` で落ちる（`where: undefined` も）。条件を飛ばすなら、`drizzle-orm` の `EmptyFilter` を値にする（`where: { id: id ?? EmptyFilter }`）か、条件の形ごと分ける。`EmptyFilter` の条件では絞られず、全部が返るので、利用者ごとの絞り込み（`createdBy`）には使わない。
-- **ログインが要るルートは `requireUser`（`apps/api/src/user.ts`）を通す。** 利用者ごとのデータは、model に利用者の id を渡して絞る。ほかの人のものは、あることを知らせずに 404 を返す。通し忘れると、ログインなしで使えてしまうので、新しいルートは、ログインなしで呼んで 401 になることを、実際に動かして確かめる。
-- **単体テストは入れていない。** 動きは、アプリを実際に動かして（E2E で）確かめる。
+- **ログインが要るルートは `requireUser`（`apps/api/src/user.ts`）を通す。** 利用者ごとのデータは、model に利用者の id を渡して絞る。ほかの人のものは、あることを知らせずに 404 を返す。通し忘れると、ログインなしで使えてしまうので、新しいルートは、ログインなしで呼ぶと 401 になることを、`e2e/web/guard.spec.ts` に足す。
 - **サーバのコードは、どの公開先でも動く形に保つ。** `apps/api/src` では、公開先だけの型や API を、公開先ごとの入口のファイル以外に書かない。設定の値は `c.env`（`apps/api/src/bindings.ts`）から読む。
 - **Hono は 5 を使っている（`hono ^5`）。** 公開先の名前がついた部品（`hono/aws-lambda`・`hono/cloudflare-workers` など）は、5 で `hono` の外に出たので、使わず、`@hono/*` のパッケージ（`@hono/aws-lambda`・`@hono/node-server` など）を使う。エラーを受けるのは、`apps/api/src/index.ts` の `app.onError` の 1 か所（5 では、`Error` ではない値を throw しても、ここに渡る）。踏みやすい点: `c.req.json()` は `unknown` を返す（型を指定するか、`zValidator` と `c.req.valid()` を使う）。`c.json(undefined)` のように、JSON にできない値を渡すと、例外になる。
 - **失敗の記録に、DB に渡した値を載せない。** Hono の既定のエラー処理は、エラーを丸ごと `console.error` に出し、Drizzle のエラーには、DB に渡した値（利用者が書いた文など）が入る。`c.error` を見るミドルウェアでは、この既定の出力を止められない。そのため、入口の `app.onError`（`apps/api/src/index.ts`）が、応答を 500 の定型（`{ error: 'internal error' }`）にし、記録は `logFailure`（`apps/api/src/log.ts`。ラベルと、エラーの種類と、原因のメッセージだけを出す。エラーが無いときは、ラベルだけ）に任せる。リクエストや定期実行の中で出た失敗は、`console.error(error)` で丸ごと出さず、`logFailure` を通す。
@@ -35,7 +36,8 @@ pnpm モノレポ。手順は README.md。
 - **手元用の秘密を入れたファイルは、無ければ `pnpm dev` が作る。** git に入らないので、GitHub から取ってきた直後には無い。作るのは `tools/ensure-env.mjs`（`apps/api/package.json` の `dev:env`。中身は、乱数の秘密の値。`.env` のときは、画面の URL の `BETTER_AUTH_URL` も）。
 - **画面の文言はコードに書かない。** `packages/i18n/src/locales/<ja|en>/<section>.ts` にキーを足して `t('section.key')` で引く（部品は `useTranslation()`、サーバで動かないモジュールは `@app/i18n` の `t`）。ja を足したら en も同じ形で足す（`en/index.ts` の `satisfies Shape<typeof ja>` で、形の食い違いは型で落ちる）。サーバで描くページの文言を直したら、`pnpm dev` を起こし直す（サーバ側が古い文言のままで、hydration の警告が一度出ることがある）。
 - **言語は、サーバではリクエストの `Accept-Language`、ブラウザではサーバが出した `<html lang>` で決める。** サーバで描く所（`ssr: false` にしないページと、ルートの `head`）の文は、モジュールの `t`（`@app/i18n` の `t`）ではなく、`useTranslation()` か、`head` の `match.context.i18n` の `t` で引く（モジュールの `t` は、サーバでは常に ja になり、英語のブラウザで描き直すと食い違う）。共有の i18next（`@app/i18n` の `i18n`）の言語を、リクエストの途中で切り替えない（サーバは 1 つのプロセスで複数のリクエストを同時にさばくので、ほかのリクエストに別の言語が混ざる）。リクエストごとの言語は `i18nOfRequest`（`cloneInstance`）で作り、`apps/web/src/router.tsx` が `I18nextProvider` と router の context（`i18n`）で渡す。ブラウザは `apps/web/src/lib/i18n.ts` が `<html lang>` で始める。`Vary: Accept-Language` は `routes/__root.tsx` の `headers`。確かめるには、`pnpm dev` を動かして、`curl -H 'Accept-Language: en'` と `ja` の要求を交互に同時に 40 本ほど投げ、どの応答も自分の言語だけでできていることを見る。
-- **画面の部品にはテスト ID を付ける。** 画面のいちばん外の要素と、押す・入力する部品に `data-testid`（`<画面>-<部品>`。小文字の英数字とハイフン。欄の `id` は、その欄の `data-testid` と同じ値で、`FormField` が決める。エラーは `<id>-error`、ヒントは `<id>-hint`）。
+- **画面の部品にはテスト ID（E2E 用の ID）を付ける。** 画面のいちばん外の要素と、押す・入力する部品に `data-testid`（`<画面>-<部品>`。小文字の英数字とハイフン。欄の `id` は、その欄の `data-testid` と同じ値で、`FormField` が決める。エラーは `<id>-error`、ヒントは `<id>-hint`）。押す・入力する部品に付け忘れると、ESLint の `local/test-ids` が止める（見る部品は `eslint.config.mjs` の `TEST_ID_PARTS`。shadcn などで部品を足したら、名前を足す。見ないのは、`components/ui/`・`routeTree.gen.ts`・`{...props}` で属性を渡している要素・`asChild` の要素）。
+- **スマホ（`apps/mobile`）の部品にも、画面と同じ部品には、同じ値の `testID` を付ける**（例: ログインのメールアドレスの欄は、画面もスマホも `login-email`）。付け忘れは、画面と同じく `local/test-ids` が止める。押せる部品には、読み上げ用の `accessibilityLabel` も付ける（画面の文と同じ `t()` のキーから）。
 - **ログインの画面（`components/login-form.tsx`）のテスト ID**: `login`・`login-email`・`login-password`・`login-password-toggle`（パスワードを見せる）・`login-password-hint`・`login-email-error`・`login-password-error`・`login-error`・`login-submit`・`login-sign-up`・`login-switch`・`login-google`・`login-github`・`login-options-error`。`login-submit` はログインのボタンで、`/login?mode=signup` では `login-sign-up`（アカウントを作る）に替わる。
 - **サーバを呼ぶ画面は `ssr: false`。** `packages/rpc` の QueryClient は 1 つを使い回すので、サーバで描くと利用者の間でデータが混ざる。
 - **画面は Tailwind のユーティリティだけ。** `globals.css` は shadcn の標準形に、幅の狭い画面（640px 未満）で押す部品を高さ 40px 以上にする規則・押せる部品の指のカーソル・リンクのフォーカスの輪・小さいボタン（`size="sm"`）と知らせの字を 14px にする規則・`animate-enter`・`tap-target` を足した形（大きさと動きの定義はここだけ）。`apps/web/src/components/ui/` と `routeTree.gen.ts` は生成物なので手で直さない。
@@ -73,16 +75,24 @@ pnpm モノレポ。手順は README.md。
 
 ## 見本（メモ）を自分の機能に置き換えるとき、触る所
 
-見本のメモとあいさつ（Hello World）は、次のファイルに散らばっている。ログインと `apps/api/src/scope.ts` は、見本ではないので残す。
+見本のメモとあいさつ（Hello World）は、次のファイルに散らばっている。ログインと `apps/api/src/scope.ts`・`e2e/web/guard.spec.ts` は、見本ではないので残す。
 
 - 表: `apps/api/src/db/schema/notes.ts`、`apps/api/src/db/relations.ts` の `notes`（直したら `pnpm db:generate`。まだ公開していなければ、`apps/api/migrations/` を消して `pnpm db:generate` で作り直してよい。手元の DB も、まっさらに戻す（DB の節に戻し方がある。古い migration が当たったままだと、新しい migration が落ちる）。公開したあとは、古い migration は消さず、新しく足す）
 - サーバ: `apps/api/src/models/note.ts`・`apps/api/src/resources/note.ts`・`apps/api/src/routes/notes.ts`、`apps/api/src/container.ts` の `notes`、`apps/api/src/index.ts` の `.route('/api/notes', …)`、`apps/api/src/limits.ts` の `NOTE_BODY_MAX`・`NOTE_ERRORS`
 - フック: `packages/rpc/src/features/notes/`、`packages/rpc/src/index.ts` の export
-- 画面: `apps/web/src/components/notes.tsx`、`apps/web/src/routes/_app/index.tsx`（`<Notes />` を置く所と、`head` の題）
-- スマホ: `apps/mobile/components/notes.tsx`、`apps/mobile/App.tsx` の `<Notes />`
+- 画面: `apps/web/src/components/notes.tsx`、`apps/web/src/routes/_app/index.tsx`（`<Notes />` を置く所と、`head` の題）、`e2e/web/notes.spec.ts`
+- スマホ: `apps/mobile/components/notes.tsx`、`apps/mobile/App.tsx` の `<Notes />`、`apps/mobile/.maestro/notes.yaml`
 - 文言: `packages/i18n/src/locales/ja/notes.ts`・`packages/i18n/src/locales/en/notes.ts`（と、それぞれの `index.ts` の `notes`）、`packages/i18n/src/locales/ja/rpc.ts`・`packages/i18n/src/locales/en/rpc.ts` の `noteNotFound` と `actions` のメモの分
 - あいさつ（Hello World。ホーム画面の見本の名残）: `apps/api/src/routes/hello.ts`、`apps/api/src/index.ts` の `.route('/api/hello', …)`、`packages/rpc/src/features/hello/useHello.ts`、`apps/web/src/routes/_app/index.tsx` の `Greeting`、`packages/i18n/src/locales/ja/home.ts`・`packages/i18n/src/locales/en/home.ts` の `caption`、`rpc.ts` の `fetchHello`
 - 文書: `README.md` の「入っているもの」「できること」「作り足すとき」、この `CLAUDE.md` のメモの言及
+
+## 動きの確かめ（E2E）
+
+- **単体テストは書かない。動きを足した・変えたら、その動きを通す E2E を、足す・直す。** 画面は `e2e/web/`（Playwright。`pnpm e2e:web`）。見本は、`notes.spec.ts`（アカウントを作る → ログインし直す → メモを足す → 消す）と、`guard.spec.ts`（ログインしていない人は、守られたページも API も開けない。ログインが要るルートを足したら、ここに、ログインなしで 401 になることを足す）。
+- **スマホ（`apps/mobile`）は、`apps/mobile/.maestro/`（Maestro。`pnpm e2e:mobile`）。** 見本は `notes.yaml`（アカウントを作る → メモを足す → 消す）。Maestro と iOS シミュレータと Expo Go を用意し、`pnpm dev` と `pnpm dev:mobile` を起こしてから流す。部品は `id:`（`testID`）で探し、待ちは `extendedWaitUntil`。文言で探すのは、iOS の「パスワードを保存しますか?」の確認を閉じる 1 か所だけ（OS の画面には `testID` を付けられない）。開き方は `notes.yaml` の先頭（Expo Go で開発サーバの URL を `openLink` で開く）。
+- **E2E は、ID で部品を探し、文言で探さない**（言語や言い回しで壊れるため）。画面は `getByTestId`。待ちは、決まった秒数でなく、画面の状態で（`expect(…).toBeVisible()`）。
+- **確かめのデータは、でたらめな名前で作る。** アカウントを消す機能は無いので、E2E で作ったアカウントは、手元の DB に残る（メモは、E2E の中で消す）。
+- **`pnpm e2e:web` は、サーバ（`pnpm --filter @app/api dev`）と画面（`pnpm --filter @app/web dev`）が、もう起きていれば、それを使い、無ければ起こす**（番号は `apps/api/src/limits.ts`。ほかのアプリが同じ番号を使っていると、そちらに繋がる）。ブラウザの本体が無いときは `node_modules/.bin/playwright install chromium`。**E2E は、時間がかかるので、push の前の確かめと CI では流さない。**
 
 ## 確かめる
 
@@ -90,6 +100,8 @@ pnpm モノレポ。手順は README.md。
 pnpm check           # 型・ESLint（警告でも落ちる）・Prettier をまとめて
 pnpm check:routes    # 画面をビルドし、routeTree.gen.ts がずれていないか
 pnpm score           # コードの点数（目安）。簡潔さ・重複・要所の決まり・型と lint の 4 項目（合格点 80）。--json で機械向け
+pnpm e2e:web         # 画面の E2E。動きを足した・変えたときに流す（時間がかかる）
+pnpm e2e:mobile      # スマホの E2E（Maestro などが要る）
 ```
 
 `pnpm score` は、コードの点数を、AI を使わず、道具と数字で測る（何度流しても同じ点が出る）。AI がコードの点を付けるときは、`pnpm score --json` を流して、その結果をそのまま使う。項目の文・合格点・式（`apps/api/src/limits.ts` の `SCORE_ITEMS`・`SCORE_TARGET`・`scoreOf`）と `tools/score.mjs` は、採点の共通の基準なので、変えない。

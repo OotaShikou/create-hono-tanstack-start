@@ -154,3 +154,11 @@ AI にはできない、持ち主の手が要ることです。はじめの公�
 - Safari・Firefox・スクリーンリーダー・実際の日本語入力（日本語を語の途中で折らない `word-break: auto-phrase` は、Chromium で効きます。ほかのブラウザでは、見出しの `|` の区切り（`components/phrases.tsx`）で折ります）
 - 公開した環境での、紹介のページ（サーバで描く HTML・CSP の nonce つきの script・`GET /api/me` の呼び出し・`GET /api/plans` の読み込み）。`GET /api/plan`・`GET /api/profile`・`POST /api/mail` を呼ぶコード（このひな形には入っていません。上の、追加の約束の節は、決まりを文で書いたものです）
 - 本物のプラットフォームの `GET /api/session` の `mail`（ログインが要るので、確かめていません）
+
+## 動きの確かめ（E2E）
+
+単体テストは、入れていません。動きは、アプリを実際に動かして確かめます。
+
+このアプリには、画面を通す確かめの見本は入っていません。ログインをプラットフォームに聞くので、アカウントを作るところから通す流れは、そのままでは成り立たないためです。足すときは、Playwright を使い、プラットフォームの代わりの小さなサーバ（`GET /api/session` と `GET /api/plans` に答えるだけ）を別の番号で起こして、`PLATFORM_API_PORT`（`apps/api/src/limits.ts`）をそこへ向けます。
+
+確かめは、文言ではなく、ID で部品を探します（言語や言い回しを変えても、壊れないため）。押す・入力する部品には、`data-testid` を付けます。付け忘れは `pnpm lint`（ESLint の `local/test-ids`）が止めます（見る部品は `eslint.config.mjs` の `TEST_ID_PARTS`）。

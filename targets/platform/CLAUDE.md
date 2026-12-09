@@ -59,3 +59,9 @@ pnpm --filter @app/api exec hono request /api/notes --compact
 - **ログインした流れは、Cookie を付けて `hono batch` で流す。** プラットフォームを起こし、ログインした Cookie を `-H 'cookie: 名前=値'` で渡す。書き込みの道には、`-H 'origin: http://localhost:3000'` も付ける（`http://localhost:` で始まれば、番号はどれでもよい）。`hono batch` の書き方は `hono batch --help`（`expect`・`save`・`--compact`）。この流れは、本物のプラットフォームとの組み合わせでは、確かめていない。
 - **`hono diff` は、このひな形では動かない。** `vite is not installed in this project` と止まるが、vite は入っている（入れ直さない）。`hono diff` が作る一時の作業フォルダから、リポジトリの一番上の `node_modules` が見えないため。変えたあとの確かめは、上の `hono request` と `hono batch` でする。
 - 確かめたのは、`@hono/cli` 1.0.0。
+
+## 動きの確かめ（E2E）
+
+- **単体テストは書かない。動きは、アプリを実際に動かして確かめる。**
+- **このアプリには、画面を通す確かめの見本は入っていない。** ログインをプラットフォームに聞くので、アカウントを作るところから通す流れは、そのままでは成り立たないため。足すときは、Playwright を使い、プラットフォームの代わりの小さなサーバ（`GET /api/session` と `GET /api/plans` に答えるだけ）を別の番号で起こして、`PLATFORM_API_PORT`（`apps/api/src/limits.ts`）をそこへ向ける。
+- **確かめは、ID で部品を探し、文言で探さない**（言語や言い回しで壊れるため）。部品の ID（`data-testid`）は、lint が見る（上の「画面の部品にはテスト ID（E2E 用の ID）を付ける」）。

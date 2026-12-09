@@ -64,6 +64,48 @@ const noComments = {
   },
 }
 
+const TEST_ID_PARTS = {
+  'data-testid': [
+    'a',
+    'button',
+    'input',
+    'select',
+    'textarea',
+    'Button',
+    'Input',
+    'Link',
+    'PasswordInput',
+    'SubmitButton',
+    'Textarea',
+  ],
+  testID: ['Button', 'Input', 'Pressable', 'Switch', 'TextInput', 'TouchableOpacity'],
+}
+
+const testIds = {
+  meta: {
+    type: 'problem',
+    messages: {
+      missing: '押す・入力する部品（{{name}}）には、E2E 用の ID（{{attribute}}）を付ける',
+    },
+    schema: [{ enum: Object.keys(TEST_ID_PARTS) }],
+  },
+  create(context) {
+    const [attribute] = context.options
+    const parts = TEST_ID_PARTS[attribute]
+    return {
+      JSXOpeningElement(node) {
+        if (node.name.type !== 'JSXIdentifier' || !parts.includes(node.name.name)) return
+        const given = node.attributes.some(
+          (item) =>
+            item.type === 'JSXSpreadAttribute' || [attribute, 'asChild'].includes(item.name.name),
+        )
+        if (!given)
+          context.report({ node, messageId: 'missing', data: { name: node.name.name, attribute } })
+      },
+    }
+  },
+}
+
 const onlyModelsTouchDb = { group: ['drizzle-orm'], message: 'DB に触るのは models/ だけです' }
 
 const hooksOf = (files) => [
@@ -106,7 +148,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    plugins: { local: { rules: { 'no-comments': noComments } } },
+    plugins: { local: { rules: { 'no-comments': noComments, 'test-ids': testIds } } },
     rules: {
       'local/no-comments': 'error',
       '@typescript-eslint/no-unused-vars': [
@@ -117,6 +159,7 @@ export default tseslint.config(
   },
   ...hooksOf(hookFiles),
   { files: webFiles, rules: { 'no-restricted-imports': throughRpc } },
+  { files: webFiles, rules: { 'local/test-ids': ['error', 'data-testid'] } },
   {
     files: rpcFiles,
     rules: {
@@ -158,6 +201,7 @@ export default tseslint.config(
   },
   ...expo.map((config) => ({ ...config, files: mobileFiles, settings: mobileSettings(config) })),
   { files: mobileFiles, rules: { 'no-restricted-imports': throughRpc } },
+  { files: mobileFiles, rules: { 'local/test-ids': ['error', 'testID'] } },
   ...hooksOf(mobileFiles),
   {
     files: ['**/*.config.{js,mjs,cjs}', 'tools/**/*.{js,mjs}'],

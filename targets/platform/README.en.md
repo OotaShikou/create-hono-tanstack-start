@@ -154,3 +154,11 @@ When you put a preview of the app's screens on the landing page (such as a decor
 - Safari, Firefox, screen readers, and real Japanese input (`word-break: auto-phrase`, which avoids breaking Japanese in the middle of a word, works in Chromium; in other browsers, headings break at the `|` separators in `components/phrases.tsx`)
 - The landing page in a deployed environment (the HTML rendered on the server, the script with a CSP nonce, the call to `GET /api/me`, and loading `GET /api/plans`). Code that calls `GET /api/plan`, `GET /api/profile`, and `POST /api/mail` (this template does not include it; the extra-contract sections above describe the rules in words)
 - `mail` in the real platform's `GET /api/session` (it needs sign-in, so it has not been checked)
+
+## Checking behavior (E2E)
+
+Unit tests are not included. Check how the app behaves by running it for real.
+
+This app has no sample that goes through the screens. It asks the platform to sign in, so a flow that starts by creating an account does not work as it is. When you add one, use Playwright, start a small stand-in for the platform (it only answers `GET /api/session` and `GET /api/plans`) on another port, and point `PLATFORM_API_PORT` (in `apps/api/src/limits.ts`) at it.
+
+A check finds components by ID, never by text (text breaks when the language or the wording changes). Put `data-testid` on pressable and input components. If you forget one, `pnpm lint` (the ESLint rule `local/test-ids`) stops it (the components it checks are listed in `TEST_ID_PARTS` in `eslint.config.mjs`).

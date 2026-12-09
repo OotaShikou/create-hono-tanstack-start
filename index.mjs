@@ -58,7 +58,7 @@ const LIMITS = join('apps', 'api', 'src', 'limits.ts')
 const MOBILE_ONLY = /\bexpo\b|mobile/i
 const CLOUDFLARE_ONLY = /cloudflare|workerd|wrangler|\bcf\b/i
 const OWN_LOGIN_ONLY =
-  /better-auth|BETTER_AUTH|GOOGLE_CLIENT|GITHUB_CLIENT|\/api\/auth\/|scrypt|login-form|password-input|PasswordInput|clearRpcCache/i
+  /better-auth|BETTER_AUTH|GOOGLE_CLIENT|GITHUB_CLIENT|\/api\/auth\/|scrypt|login-form|password-input|PasswordInput|clearRpcCache|e2e[:/-]/i
 const OWN_LOGIN_PATHS = [
   'apps/api/src/auth.ts',
   'apps/api/src/db/schema/auth.ts',
@@ -67,6 +67,7 @@ const OWN_LOGIN_PATHS = [
   'apps/web/src/routes/login.tsx',
   'packages/rpc/src/features/signIn',
   'packages/rpc/src/features/signInOptions',
+  'e2e',
 ]
 const PLATFORM_HOME = {
   from: 'apps/web/src/routes/_app/index.tsx',

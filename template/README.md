@@ -33,6 +33,8 @@ pnpm dev
 | `pnpm check`        | 型・決まり（ESLint は警告でも落ちる）・書式をまとめて確かめる        |
 | `pnpm check:routes` | 画面をビルドし、`routeTree.gen.ts` がずれていないか確かめる          |
 | `pnpm score`        | コードの点数（目安）を測る（4 項目・合格点 80。`--json` で機械向け） |
+| `pnpm e2e:web`      | 画面の E2E を流す（Playwright。動きを足した・変えたときに）          |
+| `pnpm e2e:mobile`   | スマホの E2E を流す（Maestro などが要る）                            |
 | `pnpm lint:fix`     | 直せる決まりの違反を直す                                             |
 | `pnpm format`       | 書式を整える                                                         |
 | `pnpm db:generate`  | 表の定義から migration を作る                                        |
@@ -42,7 +44,7 @@ pnpm dev
 
 このフォルダを、AI の道具（Claude Code・Codex など）で開いて、作りたいものを、ふつうの言葉で伝えます。作りの決まりは `CLAUDE.md` にあり（`AGENTS.md` は、それを読むように言う 1 行です）、AI は、それを読んで進めます。
 
-AI が変えたあとは、`pnpm check`・`pnpm score` で確かめられます。コミットと push の前の確かめ（husky）も、型・lint・書式の誤りを止めます。単体テストは、入れていません。動きは、アプリを実際に動かして（E2E で）確かめます。
+AI が変えたあとは、`pnpm check`・`pnpm score` で確かめられます。コミットと push の前の確かめ（husky）も、型・lint・書式の誤りを止めます。単体テストは、入れていません。動きは、アプリを実際に動かして（E2E で）確かめます（下の「動きの確かめ（E2E）」）。
 
 ## できること
 
@@ -65,6 +67,7 @@ TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（b
 | `apps/api`                        | サーバ。Hono + Drizzle + better-auth。どの公開先でも同じコードで動く。部品の登録は `src/container.ts`（InferDI）。                                                                                            |
 | `apps/web`                        | 画面。TanStack Start + Tailwind CSS v4 + shadcn/ui（白黒の既定色。端末のライト / ダークに合わせる）。ログインの画面と、メモの画面                                                                             |
 | `apps/mobile`                     | スマホアプリ（Expo）。画面と同じ `@app/rpc` と `@app/i18n` を使い、同じログインとメモの読み書きができる。詳しくは `apps/mobile/README.md`                                                                     |
+| `e2e/web`                         | 画面の E2E（Playwright）。`pnpm e2e:web` で流す。詳しくは下の「動きの確かめ（E2E）」                                                                                                                          |
 | `packages/rpc`                    | サーバを呼ぶ共通の入口。Hono RPC のクライアントと TanStack Query のフック                                                                                                                                     |
 | `packages/i18n`                   | 画面の文言（日本語と英語）。英語のキーが足りないと型チェックで落ちる                                                                                                                                          |
 | `tools/ts-diagnostic-filter`      | Hono RPC の深い型で出る見かけのエラー（TS2589）を、エディタの表示からだけ外す                                                                                                                                 |
@@ -123,7 +126,8 @@ TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（b
 3. `apps/api/src/index.ts` の `.route()` に 1 行足す
 4. `packages/rpc/src/features/<name>/` に TanStack Query のフックを書き、`packages/rpc/src/index.ts` から export する
 5. 画面は `@app/rpc` からそのフックを呼ぶ。レスポンスの型はサーバから推論されるので、手で型を書かない（`@app/api` や `hono/client` を画面から直に import すると、ESLint が止める）
-6. スマホアプリ（Expo）も同じフックを呼べる（ログインの Cookie は、`apps/mobile/App.tsx` の `configureRpc` が付けます）
+6. 動きを通す E2E を、`e2e/web/` に足す（見本は `notes.spec.ts`。ログインが要るルートは、`guard.spec.ts` に、ログインなしで 401 になることも足す。下の「動きの確かめ（E2E）」）
+7. スマホアプリ（Expo）も同じフックを呼べる（ログインの Cookie は、`apps/mobile/App.tsx` の `configureRpc` が付けます）
 
 **依存を足す**（model・外の API を呼ぶ部品など）
 
@@ -152,6 +156,23 @@ TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（b
 **部品を足す**: shadcn/ui の部品は `pnpm --filter @app/web exec shadcn add <name>` で `apps/web/src/components/ui/` に入ります。見た目は Tailwind のユーティリティで書きます。AI が流すシェルでの足し方と、足したあとに直すこと（`cn`）は、`CLAUDE.md` にあります。
 
 **画面を足す・直すとき（幅 320）**: 幅 320 で、`document.documentElement.scrollWidth - window.innerWidth` が 0 以下であることと、右端が `clientWidth` を超える要素（読み上げ専用の `sr-only` と、固定の置き場所を除く）が 0 であることを、全部の画面（エラーや確かめの枠を出した形も）で測ります（横スクロールが 0 でも、画面の外へはみ出している要素があることがあります）。長い文を入れるボタンは、固定の高さにせず（`h-auto min-h-11`）、文を折り返せる形（`whitespace-normal`）にします。`grid` の列は、`grid-cols-1` で決めます（決めないと、列が中身の幅に合わせて広がり、幅 320 で、カードが画面の外へ出ます）。ヘッダーに押す部品を足すときは、幅 640px 未満では絵だけにします（`max-sm:size-10 max-sm:px-0`。文字は `max-sm:sr-only`）。
+
+## 動きの確かめ（E2E）
+
+単体テストは、入れていません。動きは、アプリを実際に動かして（E2E で）確かめます。
+
+**画面（Playwright）**: `pnpm e2e:web` を流すと、サーバ（`pnpm --filter @app/api dev`）と画面（`pnpm --filter @app/web dev`）を、もう起きていればそれを使い、無ければ起こして、Chromium で `e2e/web/` の流れを通します。見本は 2 つです。`notes.spec.ts` は、アカウントを作る → ログインし直す → メモを足す → 消す。`guard.spec.ts` は、ログインしていない人が、守られたページも API も開けないこと（ログインが要るルートを足したら、ここに、ログインなしで 401 になることを足します）。
+
+- 確かめに使うアカウントは、でたらめなメールアドレスで作ります。アカウントを消す機能は無いので、手元の DB に残ります（メモは、確かめの中で消します）
+- 番号は `apps/api/src/limits.ts` の `WEB_PORT` と `API_PORT` です。ほかのアプリが同じ番号で動いていると、そのアプリに繋がるので、番号を変えるか、そのアプリを止めてから流します
+- ブラウザの本体（Chromium）が無いときは、`node_modules/.bin/playwright install chromium` で入れます。`e2e/web/package.json` の `@playwright/test` の版を上げたら、入れ直します
+- E2E は、時間がかかるので、push の前の確かめ（husky）と CI では流しません。動きを足したり変えたりしたときに、手元で流します
+
+**スマホ（Expo）**: Maestro で通します（`pnpm e2e:mobile`）。用意するものと流し方は、`apps/mobile/README.md` の「動きの確かめ（Maestro）」にあります。
+
+**部品の ID**: E2E は、文言ではなく、ID で部品を探します（言語や言い回しを変えても、壊れないため）。押す・入力する部品には、`data-testid` を付けます（`<画面>-<部品>`。ログインの画面なら `login-email`）。付け忘れは、`pnpm lint`（ESLint の `local/test-ids`）が止めます。見る部品は、`eslint.config.mjs` の `TEST_ID_PARTS` です（shadcn などの部品を足したら、名前を足します）。`components/ui/`・`routeTree.gen.ts`・`{...props}` で属性を渡している要素・`asChild` の要素は、見ません。
+
+スマホ（`apps/mobile`）の部品にも、画面と同じ部品には、同じ値の `testID` を付けます（`login-email` は、画面もスマホも同じです）。
 
 ## 画面の共通の部品
 

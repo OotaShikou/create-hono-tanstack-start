@@ -90,5 +90,10 @@
   "${workerName(api)} の公開先は、まだ分かりません（はじめての公開のときは、こうなります）。サーバを先に公開してから、公開先の URL を決めます\\n": "The deployed URL of ${workerName(api)} is not known yet (this is expected on the first deploy). The server is deployed first, then the deployed URLs are decided\\n",
   "公開しました: ${values.WEB_ORIGIN}\\n": "Deployed: ${values.WEB_ORIGIN}\\n",
   "${file} が無かったので、空の PLATFORM_SECRET で作りました（プラットフォームの側と同じ値を書きます。git には入りません）\\n": "${file} was missing, so it was created with an empty PLATFORM_SECRET (set it to the same value as on the platform side; not committed to git)\\n",
-  "DATABASE_URL が要ります。pnpm dev は手元の DB を一緒に起こして渡します。単独で起こすときは、PostgreSQL の接続文字列を環境変数に入れてください（手順は README.md）": "DATABASE_URL is required. pnpm dev starts the local database and passes it. When you start this on its own, set the PostgreSQL connection string as an environment variable (see README.md)"
+  "DATABASE_URL が要ります。pnpm dev は手元の DB を一緒に起こして渡します。単独で起こすときは、PostgreSQL の接続文字列を環境変数に入れてください（手順は README.md）": "DATABASE_URL is required. pnpm dev starts the local database and passes it. When you start this on its own, set the PostgreSQL connection string as an environment variable (see README.md)",
+  "押す・入力する部品（{{name}}）には、E2E 用の ID（{{attribute}}）を付ける": "Give parts you press or type into ({{name}}) an ID for E2E ({{attribute}})",
+  "アカウントを作り、ログインし直して、メモを足して消す": "Create an account, sign in again, then add and delete a note",
+  "ログインしていない人は、守られたページも API も開けない": "A signed-out visitor cannot open protected pages or the API",
+  "Maestro が入っていません。入れ方: https://docs.maestro.dev/getting-started/installing-maestro": "Maestro is not installed. How to install it: https://docs.maestro.dev/getting-started/installing-maestro",
+  "今はしない|Not Now": "Not Now"
 }

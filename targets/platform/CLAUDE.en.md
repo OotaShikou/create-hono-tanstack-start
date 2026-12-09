@@ -59,3 +59,9 @@ pnpm --filter @app/api exec hono request /api/notes --compact
 - **Send a signed-in flow with a cookie, in `hono batch`.** Start the platform and pass the signed-in cookie with `-H 'cookie: name=value'`. For routes that write, also add `-H 'origin: http://localhost:3000'` (any number works as long as it starts with `http://localhost:`). How to write the lines of `hono batch` (`expect`, `save`, `--compact`) is in `hono batch --help`. This flow has not been checked with the real platform.
 - **`hono diff` does not work in this scaffold.** It stops with `vite is not installed in this project`, but vite is installed (do not install it again): the temporary working folder that `hono diff` creates cannot see the `node_modules` at the top of the repository. After a change, check with `hono request` and `hono batch` above.
 - Checked with `@hono/cli` 1.0.0.
+
+## Checking behavior (E2E)
+
+- **Do not write unit tests. Check how the app behaves by running it for real.**
+- **This app has no sample that goes through the screens.** It asks the platform to sign in, so a flow that starts by creating an account does not work as it is. When you add one, use Playwright, start a small stand-in for the platform (it only answers `GET /api/session` and `GET /api/plans`) on another port, and point `PLATFORM_API_PORT` (in `apps/api/src/limits.ts`) at it.
+- **A check finds components by ID, never by text** (text breaks when the language or the wording changes). The IDs of components (`data-testid`) are checked by lint (see "Give UI components test IDs (IDs for E2E)" above).
