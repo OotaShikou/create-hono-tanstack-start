@@ -16,7 +16,6 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check",
-    "test": "pnpm --filter @app/api test",
     "score": "node tools/score.mjs",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",

@@ -16,10 +16,6 @@ Cloudflare uses D1.
 
 After you change tables, migrations are applied locally by the next `pnpm dev` or by `pnpm db:migrate:local`. `pnpm deploy:cf` applies them to the deployed D1 (`pnpm --filter @app/api run deploy` if you deploy only the server).
 
-### Tests
-
-`pnpm test` applies migrations to an in-memory D1 (`apps/api/tests/env.ts` starts it with `miniflare`) and then runs the tests in `apps/api/tests/`. It does not touch the local D1 (`apps/api/.cloudflare/state`). The `miniflare` version is aligned with the one that `@cloudflare/vite-plugin` uses.
-
 ### Use on Cloudflare
 
 The D1 in `apps/api/cloudflare.config.ts` has no ID written in it. `pnpm deploy:cf` (the server part is `apps/api/deploy.mjs`) looks for a D1 database with the same name, creates one if there is none, applies migrations, and then deploys the server. When you deploy, `cf` binds the D1 database with the same name. All you do is sign in and run `pnpm deploy:cf`.

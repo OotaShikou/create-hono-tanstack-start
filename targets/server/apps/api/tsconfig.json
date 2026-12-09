@@ -9,5 +9,5 @@
       }
     ]
   },
-  "include": ["src", "tests", "drizzle.config.ts"]
+  "include": ["src", "drizzle.config.ts"]
 }

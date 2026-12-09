@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -24,7 +24,6 @@ const BULLET = /^\s*([-*+]|\d+\.)\s/
 const GUARD_RULE = /^(no-restricted-imports|@typescript-eslint\/no-restricted-imports|local\/.*)$/
 const SCREEN_FILE = /^apps\/web\/src\/.*\.tsx$/
 const ROUTE_FILE = /^apps\/api\/src\/routes\/.*\.ts$/
-const TEST_FILE = /(^|\/)tests(\/|$)|\.(test|spec)\.[^/]+$|(^|\/)test\.mjs$/
 
 const { values } = parseArgs({ options: { json: { type: 'boolean' }, root: { type: 'string' } } })
 const root = resolve(values.root ?? join(import.meta.dirname, '..'))
@@ -129,16 +128,7 @@ const staticChecks = () => {
   }
 }
 
-const tests = ({ files }) => {
-  const git = run('git', ['ls-files', '--cached', '--others', '--exclude-standard'])
-  const tracked = git.status === 0 ? git.stdout.split('\n') : [...files, ...readdirSync(root)]
-  if (!tracked.some((file) => TEST_FILE.test(file))) return { score: 0, note: 'テストが無い' }
-  if (!scriptsOf().test) return { score: 50, note: 'pnpm test で流せるテストが無い' }
-  const ok = succeeds('test')
-  return { score: ok ? 100 : 20, note: `pnpm test は${ok ? '通った' : '通らなかった'}` }
-}
-
-const MEASURES = { concise, noDuplication, keyRules, staticChecks, tests }
+const MEASURES = { concise, noDuplication, keyRules, staticChecks }
 
 const lintAll = () => {
   const rules = Object.entries(CONCISE_RULES).flatMap(([id, [, option]]) => [

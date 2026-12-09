@@ -1,5 +1,0 @@
-{
-  "scripts": {
-    "test": "pnpm --filter @app/api test && node --test 'tools/*.test.mjs'"
-  }
-}

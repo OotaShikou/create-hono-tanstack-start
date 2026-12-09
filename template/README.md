@@ -31,9 +31,8 @@ pnpm dev
 | `pnpm dev:web`      | 画面だけ動かす                                                       |
 | `pnpm dev:mobile`   | スマホアプリを動かす（Expo）                                         |
 | `pnpm check`        | 型・決まり（ESLint は警告でも落ちる）・書式をまとめて確かめる        |
-| `pnpm test`         | サーバのテストを流す（サーバを起こさず、テスト用の DB に当てる）     |
 | `pnpm check:routes` | 画面をビルドし、`routeTree.gen.ts` がずれていないか確かめる          |
-| `pnpm score`        | コードの点数（目安）を測る（5 項目・合格点 80。`--json` で機械向け） |
+| `pnpm score`        | コードの点数（目安）を測る（4 項目・合格点 80。`--json` で機械向け） |
 | `pnpm lint:fix`     | 直せる決まりの違反を直す                                             |
 | `pnpm format`       | 書式を整える                                                         |
 | `pnpm db:generate`  | 表の定義から migration を作る                                        |
@@ -43,7 +42,7 @@ pnpm dev
 
 このフォルダを、AI の道具（Claude Code・Codex など）で開いて、作りたいものを、ふつうの言葉で伝えます。作りの決まりは `CLAUDE.md` にあり（`AGENTS.md` は、それを読むように言う 1 行です）、AI は、それを読んで進めます。
 
-AI が変えたあとは、`pnpm check`・`pnpm test`・`pnpm score` で確かめられます。コミットと push の前の確かめ（husky）も、型・lint・書式・テストの誤りを止めます（テストは、サーバ・`packages`・`tools`・`pnpm-lock.yaml` を触った push のときです。比べる先のブランチ（`origin/HEAD` か `origin/main`）が無い、最初の push などは、いつも流します）。
+AI が変えたあとは、`pnpm check`・`pnpm score` で確かめられます。コミットと push の前の確かめ（husky）も、型・lint・書式の誤りを止めます。単体テストは、入れていません。動きは、アプリを実際に動かして（E2E で）確かめます。
 
 ## できること
 
@@ -61,20 +60,20 @@ TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（b
 
 ## 入っているもの
 
-| 場所                              | 中身                                                                                                                                                                                |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/api`                        | サーバ。Hono + Drizzle + better-auth。どの公開先でも同じコードで動く。部品の登録は `src/container.ts`（InferDI）。`tests/` に vitest のテスト                                       |
-| `apps/web`                        | 画面。TanStack Start + Tailwind CSS v4 + shadcn/ui（白黒の既定色。端末のライト / ダークに合わせる）。ログインの画面と、メモの画面                                                   |
-| `apps/mobile`                     | スマホアプリ（Expo）。画面と同じ `@app/rpc` と `@app/i18n` を使い、同じログインとメモの読み書きができる。詳しくは `apps/mobile/README.md`                                           |
-| `packages/rpc`                    | サーバを呼ぶ共通の入口。Hono RPC のクライアントと TanStack Query のフック                                                                                                           |
-| `packages/i18n`                   | 画面の文言（日本語と英語）。英語のキーが足りないと型チェックで落ちる                                                                                                                |
-| `tools/ts-diagnostic-filter`      | Hono RPC の深い型で出る見かけのエラー（TS2589）を、エディタの表示からだけ外す                                                                                                       |
-| `tools/ensure-env.mjs`            | 手元用の秘密を入れたファイルが無ければ、`pnpm dev` の前に作る（GitHub から取ってきた直後は、git に入らないので無い）                                                                |
-| `.vscode/`                        | 保存したときの整形と ESLint、フォルダを開くと走る型チェックの watch                                                                                                                 |
-| `CLAUDE.md` / `AGENTS.md`         | AI が読む、このリポジトリの決まり                                                                                                                                                   |
-| `@hono/cli`                       | AI が、サーバを起こさずに、API の道の一覧を見たり、リクエストを送ったりする道具（`hono` コマンド。Cloudflare のアプリだけ。使い方は `CLAUDE.md` の「サーバを起こさずに確かめる」）  |
-| ESLint / Prettier / husky / turbo | コミットの前に型・書式・コメント・API と画面の境目・秘密の混入・migration の作り忘れを、push の前に CI と同じもの（画面のビルドとサーバのテストは触ったときだけ）を、手元で確かめる |
-| `.github/workflows/ci.yml`        | `main` に入ったときだけ回る（GitHub Actions の無料の枠を、開発中の push や pull request で使わないため）                                                                            |
+| 場所                              | 中身                                                                                                                                                                                                          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api`                        | サーバ。Hono + Drizzle + better-auth。どの公開先でも同じコードで動く。部品の登録は `src/container.ts`（InferDI）。                                                                                            |
+| `apps/web`                        | 画面。TanStack Start + Tailwind CSS v4 + shadcn/ui（白黒の既定色。端末のライト / ダークに合わせる）。ログインの画面と、メモの画面                                                                             |
+| `apps/mobile`                     | スマホアプリ（Expo）。画面と同じ `@app/rpc` と `@app/i18n` を使い、同じログインとメモの読み書きができる。詳しくは `apps/mobile/README.md`                                                                     |
+| `packages/rpc`                    | サーバを呼ぶ共通の入口。Hono RPC のクライアントと TanStack Query のフック                                                                                                                                     |
+| `packages/i18n`                   | 画面の文言（日本語と英語）。英語のキーが足りないと型チェックで落ちる                                                                                                                                          |
+| `tools/ts-diagnostic-filter`      | Hono RPC の深い型で出る見かけのエラー（TS2589）を、エディタの表示からだけ外す                                                                                                                                 |
+| `tools/ensure-env.mjs`            | 手元用の秘密を入れたファイルが無ければ、`pnpm dev` の前に作る（GitHub から取ってきた直後は、git に入らないので無い）                                                                                          |
+| `.vscode/`                        | 保存したときの整形と ESLint、フォルダを開くと走る型チェックの watch                                                                                                                                           |
+| `CLAUDE.md` / `AGENTS.md`         | AI が読む、このリポジトリの決まり                                                                                                                                                                             |
+| `@hono/cli`                       | AI が、サーバを起こさずに、API の道の一覧を見たり、リクエストを送ったりする道具（`hono` コマンド。Cloudflare のアプリだけ。使い方は `CLAUDE.md` の「サーバを起こさずに確かめる」）                            |
+| ESLint / Prettier / husky / turbo | コミットの前に型・書式・コメント・API と画面の境目・秘密の混入・migration の作り忘れを、push の前に CI と同じもの（画面のビルドは、画面か `packages` か `pnpm-lock.yaml` を触ったときだけ）を、手元で確かめる |
+| `.github/workflows/ci.yml`        | `main` に入ったときだけ回る（GitHub Actions の無料の枠を、開発中の push や pull request で使わないため）                                                                                                      |
 
 ## ログインを設定する
 
@@ -124,16 +123,14 @@ TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（b
 3. `apps/api/src/index.ts` の `.route()` に 1 行足す
 4. `packages/rpc/src/features/<name>/` に TanStack Query のフックを書き、`packages/rpc/src/index.ts` から export する
 5. 画面は `@app/rpc` からそのフックを呼ぶ。レスポンスの型はサーバから推論されるので、手で型を書かない（`@app/api` や `hono/client` を画面から直に import すると、ESLint が止める）
-6. `apps/api/tests/` に、Hono の `testClient` でテストを足す（メモの `notes.test.ts` が見本。ログインが要るルートに `requireUser` を付け忘れると、`routes.test.ts` が落ちる。見本を消しても、`routes.test.ts` と `scope.test.ts` は残す）
-7. スマホアプリ（Expo）も同じフックを呼べる（ログインの Cookie は、`apps/mobile/App.tsx` の `configureRpc` が付けます）
+6. スマホアプリ（Expo）も同じフックを呼べる（ログインの Cookie は、`apps/mobile/App.tsx` の `configureRpc` が付けます）
 
 **依存を足す**（model・外の API を呼ぶ部品など）
 
 1. `apps/api/src/container.ts` に 1 行足す。例: `.registerFactory('mailer', (c) => mailer(c.get('env')), ['env'], 'scoped')`（`['env']` は、この部品が使うものの名前です。`env` は `Bindings`、`db` は `env.db`）
 2. ルートで `c.var.di.get('mailer')` と書く（名前は補完に出て、型は登録から付きます。手で書きません）
-3. テストで偽物にするなら、`testApp({ mailer: 偽物 })`（`apps/api/tests/app.ts`。見本は `log.test.ts`）
 
-なぜ、この形か: ① テストで、1 つの部品だけを偽物にできます（ほかは本物のまま）。② 部品が何を使うかが、`container.ts` の 1 か所で見えます。③ リクエストごとに作り直す（`'scoped'`）ので、DB や設定がリクエストごとに渡る公開先でも、同じ書き方で動きます。仕組みは [InferDI](https://inferdi.com) です（クラスもデコレータも使いません）。リクエストごとにスコープを開いて閉じるつなぎは、`apps/api/src/scope.ts` の短いミドルウェアで、InferDI の Hono 用の部品は使いません（Hono の版に縛られないためです）。
+なぜ、この形か: ① 部品が何を使うかが、`container.ts` の 1 か所で見えます。② リクエストごとに作り直す（`'scoped'`）ので、DB や設定がリクエストごとに渡る公開先でも、同じ書き方で動きます。仕組みは [InferDI](https://inferdi.com) です（クラスもデコレータも使いません）。リクエストごとにスコープを開いて閉じるつなぎは、`apps/api/src/scope.ts` の短いミドルウェアで、InferDI の Hono 用の部品は使いません（Hono の版に縛られないためです）。
 
 **応答のヘッダーを、別のオリジンの画面から読む**: ファイル名の `Content-Disposition` などの応答のヘッダーは、`apps/api/src/index.ts` の `cors` の `exposeHeaders` にその名前を足さないと、ブラウザが読めません。
 

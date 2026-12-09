@@ -31,9 +31,8 @@ pnpm dev
 | `pnpm dev:web`      | Runs only the web app                                                                         |
 | `pnpm dev:mobile`   | Runs the mobile app (Expo)                                                                    |
 | `pnpm check`        | Checks types, lint rules (ESLint fails even on warnings), and formatting together             |
-| `pnpm test`         | Runs the server tests (without starting the server, against a test database)                  |
 | `pnpm check:routes` | Builds the web app and checks that `routeTree.gen.ts` is up to date                           |
-| `pnpm score`        | Measures a rough code score (5 items, passing score 80; `--json` for machine-readable output) |
+| `pnpm score`        | Measures a rough code score (4 items, passing score 80; `--json` for machine-readable output) |
 | `pnpm lint:fix`     | Fixes the lint rule violations that can be fixed automatically                                |
 | `pnpm format`       | Formats the code                                                                              |
 | `pnpm db:generate`  | Generates a migration from the table definitions                                              |
@@ -43,7 +42,7 @@ pnpm dev
 
 Open this folder in an AI tool (Claude Code, Codex, and so on) and describe what you want to build in plain language. The rules for how the app is built are in `CLAUDE.md` (`AGENTS.md` is a single line that tells the AI to read it), and the AI reads them and gets to work.
 
-After the AI makes changes, you can verify them with `pnpm check`, `pnpm test`, and `pnpm score`. The checks that run before a commit and before a push (husky) also stop commits and pushes that contain type, lint, formatting, or test errors (the tests run when a push touches the server, `packages`, `tools`, or `pnpm-lock.yaml`; when there is no branch to compare with (`origin/HEAD` or `origin/main`), such as on the first push, they always run).
+After the AI makes changes, you can verify them with `pnpm check` and `pnpm score`. The checks that run before a commit and before a push (husky) also stop commits and pushes that contain type, lint, or formatting errors. Unit tests are not included; check how the app behaves by running it for real (end to end).
 
 ## What it does
 
@@ -61,20 +60,20 @@ A template for apps built with TanStack Start and Hono RPC. It comes with sign-i
 
 ## What's included
 
-| Location                          | Contents                                                                                                                                                                                                                                                                 |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `apps/api`                        | The server. Hono + Drizzle + better-auth. The same code runs on every deploy target. Dependencies are registered in `src/container.ts` (InferDI). vitest tests are in `tests/`                                                                                           |
-| `apps/web`                        | The web app. TanStack Start + Tailwind CSS v4 + shadcn/ui (default black-and-white colors; follows the device's light / dark setting). The sign-in screen and the notes screen                                                                                           |
-| `apps/mobile`                     | The mobile app (Expo). It uses the same `@app/rpc` and `@app/i18n` as the web app, and can read and write notes with the same sign-in. Details are in `apps/mobile/README.md`                                                                                            |
-| `packages/rpc`                    | The shared entry point for calling the server: the Hono RPC client and TanStack Query hooks                                                                                                                                                                              |
-| `packages/i18n`                   | The web app's text (Japanese and English). A missing English key fails the type check                                                                                                                                                                                    |
-| `tools/ts-diagnostic-filter`      | Hides the spurious error (TS2589) that Hono RPC's deep types cause, in the editor's display only                                                                                                                                                                         |
-| `tools/ensure-env.mjs`            | Creates the file that holds the local secrets before `pnpm dev` if it does not exist (it is not tracked by git, so it is missing right after a clone from GitHub)                                                                                                        |
-| `.vscode/`                        | Format and ESLint on save, and a type-check watch that starts when the folder is opened                                                                                                                                                                                  |
-| `CLAUDE.md` / `AGENTS.md`         | The rules for this repository, read by the AI                                                                                                                                                                                                                            |
-| `@hono/cli`                       | A tool for the AI to list the routes of the API and send requests to it without starting the server (the `hono` command; Cloudflare apps only; how to use it is in "Check without starting the server" in `CLAUDE.md`)                                                   |
-| ESLint / Prettier / husky / turbo | Local checks. Before a commit: types, formatting, comments, the boundary between the server and the web app, secrets slipping in, and forgotten migrations. Before a push: the same checks as CI (the web app build and the server tests run only when you touched them) |
-| `.github/workflows/ci.yml`        | Runs only when changes reach `main` (so that pushes and pull requests during development do not use up the free GitHub Actions quota)                                                                                                                                    |
+| Location                          | Contents                                                                                                                                                                                                                                                                                     |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api`                        | The server. Hono + Drizzle + better-auth. The same code runs on every deploy target. Dependencies are registered in `src/container.ts` (InferDI).                                                                                                                                            |
+| `apps/web`                        | The web app. TanStack Start + Tailwind CSS v4 + shadcn/ui (default black-and-white colors; follows the device's light / dark setting). The sign-in screen and the notes screen                                                                                                               |
+| `apps/mobile`                     | The mobile app (Expo). It uses the same `@app/rpc` and `@app/i18n` as the web app, and can read and write notes with the same sign-in. Details are in `apps/mobile/README.md`                                                                                                                |
+| `packages/rpc`                    | The shared entry point for calling the server: the Hono RPC client and TanStack Query hooks                                                                                                                                                                                                  |
+| `packages/i18n`                   | The web app's text (Japanese and English). A missing English key fails the type check                                                                                                                                                                                                        |
+| `tools/ts-diagnostic-filter`      | Hides the spurious error (TS2589) that Hono RPC's deep types cause, in the editor's display only                                                                                                                                                                                             |
+| `tools/ensure-env.mjs`            | Creates the file that holds the local secrets before `pnpm dev` if it does not exist (it is not tracked by git, so it is missing right after a clone from GitHub)                                                                                                                            |
+| `.vscode/`                        | Format and ESLint on save, and a type-check watch that starts when the folder is opened                                                                                                                                                                                                      |
+| `CLAUDE.md` / `AGENTS.md`         | The rules for this repository, read by the AI                                                                                                                                                                                                                                                |
+| `@hono/cli`                       | A tool for the AI to list the routes of the API and send requests to it without starting the server (the `hono` command; Cloudflare apps only; how to use it is in "Check without starting the server" in `CLAUDE.md`)                                                                       |
+| ESLint / Prettier / husky / turbo | Local checks. Before a commit: types, formatting, comments, the boundary between the server and the web app, secrets slipping in, and forgotten migrations. Before a push: the same checks as CI (the web app build runs only when you touched the web app, `packages`, or `pnpm-lock.yaml`) |
+| `.github/workflows/ci.yml`        | Runs only when changes reach `main` (so that pushes and pull requests during development do not use up the free GitHub Actions quota)                                                                                                                                                        |
 
 ## Set up sign-in
 
@@ -124,16 +123,14 @@ The files to touch when you replace the sample notes and greeting with your own 
 3. Add one line to the `.route()` calls in `apps/api/src/index.ts`
 4. Write the TanStack Query hooks in `packages/rpc/src/features/<name>/` and export them from `packages/rpc/src/index.ts`
 5. The web app calls those hooks from `@app/rpc`. The response types are inferred from the server, so do not write them by hand (importing `@app/api` or `hono/client` directly from the web app fails ESLint)
-6. Add tests in `apps/api/tests/` with Hono's `testClient` (the notes' `notes.test.ts` is the sample; if you forget `requireUser` on a route that requires sign-in, `routes.test.ts` fails; even if you delete the sample, keep `routes.test.ts` and `scope.test.ts`)
-7. The mobile app (Expo) can call the same hooks (the sign-in cookie is attached by `configureRpc` in `apps/mobile/App.tsx`)
+6. The mobile app (Expo) can call the same hooks (the sign-in cookie is attached by `configureRpc` in `apps/mobile/App.tsx`)
 
 **Add a dependency** (a model, something that calls an external API, and so on)
 
 1. Add one line to `apps/api/src/container.ts`. Example: `.registerFactory('mailer', (c) => mailer(c.get('env')), ['env'], 'scoped')` (`['env']` lists the names of what this dependency uses. `env` is `Bindings`, and `db` is `env.db`)
 2. In the route, write `c.var.di.get('mailer')` (the name shows up in autocompletion and the type comes from the registration, so you do not write it by hand)
-3. To fake it in a test, use `testApp({ mailer: fake })` (`apps/api/tests/app.ts`; the sample is `log.test.ts`)
 
-Why it is built this way: (1) In a test, you can fake just one dependency (the rest stay real). (2) What each dependency uses is visible in one place, `container.ts`. (3) Dependencies are rebuilt for every request (`'scoped'`), so the same code works on deploy targets where the database and settings are passed in per request. The mechanism is [InferDI](https://inferdi.com) (no classes or decorators). The glue that opens and closes a scope for each request is the short middleware in `apps/api/src/scope.ts`; InferDI's Hono integration is not used (so it is not tied to a particular Hono version).
+Why it is built this way: (1) What each dependency uses is visible in one place, `container.ts`. (2) Dependencies are rebuilt for every request (`'scoped'`), so the same code works on deploy targets where the database and settings are passed in per request. The mechanism is [InferDI](https://inferdi.com) (no classes or decorators). The glue that opens and closes a scope for each request is the short middleware in `apps/api/src/scope.ts`; InferDI's Hono integration is not used (so it is not tied to a particular Hono version).
 
 **Read response headers from a web app on a different origin**: The browser cannot read response headers such as `Content-Disposition` (the file name) unless you add the header name to `exposeHeaders` in the `cors` call in `apps/api/src/index.ts`.
 

@@ -5,4 +5,3 @@
 - Setting `DATABASE_URL` to `file:<path>` changes the file location that `pnpm start` and the Docker image use. Setting it to `libsql://…` connects to a remote libSQL database (such as [Turso](https://turso.tech/); the credential goes in `DATABASE_AUTH_TOKEN`). `pnpm dev` and `pnpm db:studio` do not read `DATABASE_URL` and always use `data/app.db` (so that local development cannot break the deployed database)
 - Inside the image, the database file is `/data/app.db`. Mount a volume so that it is not lost: `docker run -p 3000:3000 -v my-app-data:/data -e BETTER_AUTH_SECRET=<secret> -e BETTER_AUTH_URL=<deployed URL> my-app`
 - A file database suits a single server. When you scale to several servers, use a remote libSQL database
-- `pnpm test` applies migrations to an in-memory SQLite (`:memory:`; `apps/api/tests/env.ts` starts it) and then runs the tests in `apps/api/tests/`. It touches neither `data/app.db` nor `DATABASE_URL`

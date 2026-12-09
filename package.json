@@ -1,6 +1,6 @@
 {
   "name": "create-hono-tanstack-start",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "A scaffold for apps built with TanStack Start and Hono RPC, with Drizzle and better-auth. Choose the deploy target (Cloudflare, AWS or a Node.js server) and the database (PostgreSQL or SQLite). Includes CLAUDE.md and AGENTS.md, in English or Japanese",
   "keywords": [
     "create",

@@ -63,7 +63,6 @@ const OWN_LOGIN_PATHS = [
   'apps/api/src/auth.ts',
   'apps/api/src/db/schema/auth.ts',
   'apps/api/src/routes/signInOptions.ts',
-  'apps/api/tests/auth.test.ts',
   'apps/web/src/lib/auth-client.ts',
   'apps/web/src/routes/login.tsx',
   'packages/rpc/src/features/signIn',

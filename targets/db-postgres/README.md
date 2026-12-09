@@ -24,7 +24,3 @@ DB は PostgreSQL で、[Drizzle](https://orm.drizzle.team/) で読み書きし�
 
 - 名前を変えたとき（`notes` の `body` を `content` にする例）: `--hints '[{"type":"rename","kind":"column","from":["public","notes","body"],"to":["public","notes","content"]}]'`。migration は `ALTER TABLE "notes" RENAME COLUMN "body" TO "content"` で、列の中身は残ります
 - 消して足したとき: `--hints '[{"type":"create","kind":"column","entity":["public","notes","content"]}]'`。migration は `ADD COLUMN` と `DROP COLUMN` で、古い列の中身は消えます
-
-### テスト
-
-`pnpm test` は、メモリ上の PGlite（`apps/api/tests/env.ts` が起こします）に、`apps/api/migrations` を当ててから、`apps/api/tests/` のテストを流します。アプリと同じ `connect` で PGlite のソケットにつなぐので、サーバは起こしません（ポートは、OS が空いているものを選びます）。`DATABASE_URL` も手元の DB（`apps/api/.data`）も使わず、Docker も要りません。

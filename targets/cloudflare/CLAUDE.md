@@ -6,7 +6,6 @@
 - **手元の秘密は `apps/api/.dev.vars`、Cloudflare へは `apps/api/.env.deploy`。** `pnpm deploy:cf` が `--secrets-file` で渡す。README の「Cloudflare に公開する」。`.dev.vars` は、無ければ `pnpm dev` が作る（`apps/api/package.json` の `dev:env`）。`.env.deploy` は作らない（公開の値なので、元の PC のものを写す）。
 - **Cloudflare の操作は `cf` コマンドでする。** 設定は各アプリの `cloudflare.config.ts`。公開は `pnpm deploy:cf`（DB の用意と migration も一緒に流れる）。アカウントに触るコマンド（`cf auth login`、`pnpm deploy:cf`、空実行でない `cf deploy` など）は、人に頼まれたときだけ流す。
 - **`main` に入ったときの公開は、`.github/workflows/deploy.yml` が流す。** CI（`ci.yml`。`deploy.yml` に呼ばれる形で、自分では回らない）が通ったときだけ `pnpm deploy:cf` を流し、`CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` が登録されていないあいだは、公開のジョブを飛ばす（`ready`）。ワークフローに `pull_request` や、`main` 以外への push を足さない（GitHub Actions の無料の枠を、開発中に使わないため）。
-- **`apps/api/vitest.config.ts` は空の設定のまま置く。** `vite.config.ts` の Cloudflare のプラグインを、vitest に読ませないため（読ませると、テストの中でサーバを起こそうとして落ちる）。
 - **回数の制限の束縛は、用途で分ける。** 重い操作（少ない数）・ログインした本人のふつうの書き込み（1 分に 60 回。鍵は利用者の id）・ログインなしの道（IP ごと。鍵は `ip:<アドレス>`）を、別々の束縛（`namespace` も別の値）にする。1 つの束縛に何でも掛けると、重い操作のための少ない数が、ふつうの書き込みに当たって、数件で止まる。読むだけの道（ログインなしで開ける、ページが読み込む道を含む）は、書き込みや送信の束縛には掛けず、ゆるい数（例: 1 分に 120 回）の別の束縛にするか、掛けない。足す数は、ふつうに使って届かない数にする（足す・消すを続けて 20 回ほど押して、429 が出ないことを見る）。この見本には、束縛は入っていない。手順は README の「ログインなしで開ける道に、回数の制限を付ける」。
 
 ### Cloudflare で確かめる

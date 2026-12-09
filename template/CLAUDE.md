@@ -16,14 +16,14 @@ pnpm モノレポ。手順は README.md。
 - **型検査は `tsconfig.base.json`（`strict`・`noUncheckedIndexedAccess`・`verbatimModuleSyntax`）で通す。** `apps/web`・`apps/api`・`packages/*` が継ぐ。配列の添字の結果は `undefined` を確かめてから使い、型だけの import は `import type` で書く。
 - **型は Hono RPC の推論だけで足りる。** サーバは `@hono/zod-validator` の `zValidator` で入力を確かめ、クライアントは `InferRequestType<RpcClient[...]>['json' | 'param' | 'query']` と `Awaited<ReturnType<typeof fetcher>>`。エンティティの型を手で書かない。
 - **API は 3 層に分ける。** `models/<entity>.ts` は DB の読み書きと判定だけ（DB に触るのはここだけ。`noteModel(db)` のように、DB を受け取って、関数の束を返す。クラスは使わない。`routes/` と `resources/` で `drizzle-orm` を import すると ESLint が止める）、`resources/<entity>.ts` は API に出す形だけ、`routes/<name>.ts` は zod で確かめて、model を `c.var.di.get('notes')` で受け取って呼び（`routes/` から model を直に import すると ESLint が止める）、404 などを返して resource を `c.json` するだけ。ステータスコードの分岐は routes に置く（RPC クライアントの型になるため）。
-- **新しい API の足し方**: `models/<name>.ts` → `src/container.ts` に 1 行 → （出す形が要るなら）`resources/<name>.ts` → `routes/<name>.ts` → `src/index.ts` の `.route()` に 1 行 → `apps/api/tests/` に `testClient` のテスト → `packages/rpc/src/features/<name>/` にフック → `packages/rpc/src/index.ts` から export。
-- **依存（model・外の API を呼ぶ部品など）は、`apps/api/src/container.ts` の 1 か所に登録し、ルートでは `c.var.di.get('…')` で受け取る**（[InferDI](https://inferdi.com)。型は登録から付くので、手で書かない。クラスもデコレータも使わない）。足し方は 3 行: ① `container.ts` に、`.registerFactory('mailer', (c) => mailer(c.get('env')), ['env'], 'scoped')` のように 1 行足す（`['env']` は、この部品が使うものの名前。`env` は `Bindings`、`db` は `env.db`。名前を書き間違えると、型で落ちる） ② ルートで `c.var.di.get('mailer')`（ルートの型は、ログインが要るなら `UserEnv`（`user.ts`）、要らないなら `DiEnv`（`container.ts`）） ③ テストで偽物にするなら `testApp({ mailer: 偽物 })`（`apps/api/tests/app.ts`）。部品は、リクエストごとに作り直す（`'scoped'`）ので、DB や設定がリクエストごとに渡る公開先でも、同じ書き方で動く。リクエストごとにスコープを開いて閉じるつなぎは、`apps/api/src/scope.ts` の短いミドルウェア（InferDI の Hono 用の部品は使わないので、Hono の版に縛られない。閉じるのに失敗しても、応答は壊さず、記録する）。モジュールの一番上で、`env` や `db` を持つ部品を作らない。定期実行など、リクエストではない入口は、`openScope(env)` で自分でスコープを開き、終わったら `await scope.dispose()` で閉じる（`createApp` が受け取る `openScope` の差し替えは、テストだけ）。
+- **新しい API の足し方**: `models/<name>.ts` → `src/container.ts` に 1 行 → （出す形が要るなら）`resources/<name>.ts` → `routes/<name>.ts` → `src/index.ts` の `.route()` に 1 行 → `packages/rpc/src/features/<name>/` にフック → `packages/rpc/src/index.ts` から export。
+- **依存（model・外の API を呼ぶ部品など）は、`apps/api/src/container.ts` の 1 か所に登録し、ルートでは `c.var.di.get('…')` で受け取る**（[InferDI](https://inferdi.com)。型は登録から付くので、手で書かない。クラスもデコレータも使わない）。足し方は 2 行: ① `container.ts` に、`.registerFactory('mailer', (c) => mailer(c.get('env')), ['env'], 'scoped')` のように 1 行足す（`['env']` は、この部品が使うものの名前。`env` は `Bindings`、`db` は `env.db`。名前を書き間違えると、型で落ちる） ② ルートで `c.var.di.get('mailer')`（ルートの型は、ログインが要るなら `UserEnv`（`user.ts`）、要らないなら `DiEnv`（`container.ts`））。部品は、リクエストごとに作り直す（`'scoped'`）ので、DB や設定がリクエストごとに渡る公開先でも、同じ書き方で動く。リクエストごとにスコープを開いて閉じるつなぎは、`apps/api/src/scope.ts` の短いミドルウェア（InferDI の Hono 用の部品は使わないので、Hono の版に縛られない。閉じるのに失敗しても、応答は壊さず、記録する）。モジュールの一番上で、`env` や `db` を持つ部品を作らない。定期実行など、リクエストではない入口は、`openScope(env)` で自分でスコープを開き、終わったら `await scope.dispose()` で閉じる。
 - **model の `where` に `undefined` を渡さない（Drizzle の RQB v2）。** `where: { createdBy: x }` の `x` が `undefined` だと、型は通るのに、実行時に `Unexpected 'undefined' in filter value` で落ちる（`where: undefined` も）。条件を飛ばすなら、`drizzle-orm` の `EmptyFilter` を値にする（`where: { id: id ?? EmptyFilter }`）か、条件の形ごと分ける。`EmptyFilter` の条件では絞られず、全部が返るので、利用者ごとの絞り込み（`createdBy`）には使わない。
-- **ログインが要るルートは `requireUser`（`apps/api/src/user.ts`）を通す。** 利用者ごとのデータは、model に利用者の id を渡して絞る。ほかの人のものは、あることを知らせずに 404 を返す。通し忘れると、`apps/api/tests/routes.test.ts` の「ログインが要るルートは、ログインなしだと 401」が落ちる（ログインなしで使わせるルートは、そのテストの `PUBLIC_ROUTES` に足す）。このテストは、見本のテスト（`notes.test.ts`）とは別のファイルなので、見本を消しても残す。
-- **サーバのテストは、`apps/api/tests/` に Hono の `testClient`（`hono/testing`）で書く。** サーバは起こさず、本物と同じ SQL が動く、メモリ上のテスト用の DB に当てる（手元の DB には触らない）。見本は `notes.test.ts`（型は `AppType` から付く）。DB の用意は、DB ごとに違う `tests/env.ts` の 1 か所だけ。1 つの部品だけ偽物にするときは `testApp({ notes: 偽物 })`（`tests/app.ts`。見本は `log.test.ts`）。
+- **ログインが要るルートは `requireUser`（`apps/api/src/user.ts`）を通す。** 利用者ごとのデータは、model に利用者の id を渡して絞る。ほかの人のものは、あることを知らせずに 404 を返す。通し忘れると、ログインなしで使えてしまうので、新しいルートは、ログインなしで呼んで 401 になることを、実際に動かして確かめる。
+- **単体テストは入れていない。** 動きは、アプリを実際に動かして（E2E で）確かめる。
 - **サーバのコードは、どの公開先でも動く形に保つ。** `apps/api/src` では、公開先だけの型や API を、公開先ごとの入口のファイル以外に書かない。設定の値は `c.env`（`apps/api/src/bindings.ts`）から読む。
 - **Hono は 5 を使っている（`hono ^5`）。** 公開先の名前がついた部品（`hono/aws-lambda`・`hono/cloudflare-workers` など）は、5 で `hono` の外に出たので、使わず、`@hono/*` のパッケージ（`@hono/aws-lambda`・`@hono/node-server` など）を使う。エラーを受けるのは、`apps/api/src/index.ts` の `app.onError` の 1 か所（5 では、`Error` ではない値を throw しても、ここに渡る）。踏みやすい点: `c.req.json()` は `unknown` を返す（型を指定するか、`zValidator` と `c.req.valid()` を使う）。`c.json(undefined)` のように、JSON にできない値を渡すと、例外になる。
-- **失敗の記録に、DB に渡した値を載せない。** Hono の既定のエラー処理は、エラーを丸ごと `console.error` に出し、Drizzle のエラーには、DB に渡した値（利用者が書いた文など）が入る。`c.error` を見るミドルウェアでは、この既定の出力を止められない。そのため、入口の `app.onError`（`apps/api/src/index.ts`）が、応答を 500 の定型（`{ error: 'internal error' }`）にし、記録は `logFailure`（`apps/api/src/log.ts`。ラベルと、エラーの種類と、原因のメッセージだけを出す。エラーが無いときは、ラベルだけ）に任せる。リクエストや定期実行の中で出た失敗は、`console.error(error)` で丸ごと出さず、`logFailure` を通す。テストは `apps/api/tests/log.test.ts`。
+- **失敗の記録に、DB に渡した値を載せない。** Hono の既定のエラー処理は、エラーを丸ごと `console.error` に出し、Drizzle のエラーには、DB に渡した値（利用者が書いた文など）が入る。`c.error` を見るミドルウェアでは、この既定の出力を止められない。そのため、入口の `app.onError`（`apps/api/src/index.ts`）が、応答を 500 の定型（`{ error: 'internal error' }`）にし、記録は `logFailure`（`apps/api/src/log.ts`。ラベルと、エラーの種類と、原因のメッセージだけを出す。エラーが無いときは、ラベルだけ）に任せる。リクエストや定期実行の中で出た失敗は、`console.error(error)` で丸ごと出さず、`logFailure` を通す。
 - **入力の間違い（400）の文は、サーバで作らない。** サーバは zod の message に、`apps/api/src/limits.ts` のコード（`NOTE_ERRORS`）を入れて返し、フック（`packages/rpc/src/features/notes/addNote.ts` の `ADD_NOTE_ERRORS`）が、コードを `t()` の文にする（`validationError`）。サーバの文は 1 つの言語にしかできず、英語の画面で出せないため。コードに無い 400 は、`rpcError` の汎用の文（HTTP の番号つき）になる。間違いは、欄ごとに全部まとめて返す（`apps/api/src/routes/schemas.ts` の `badInput` が `{ errors: [{ field: <欄の名前。欄に結び付かないものは null>, error: <コード> }] }` を返す。1 つのときも同じ形で、同じ欄の間違いは最初の 1 つだけ）。`validationError` は、コードを文にできたものを `FieldErrors`（`@app/rpc`。`errors` に `{ field, message }` の並び）にして投げる。画面は `useFormError` で、全部の欄のそばに出し、最初の欄にフォーカスを移す（下の「画面の共通の部品」）。
 - **データの取得は TanStack Query だけ。** 取得は `useQuery` + モジュールの fetcher で、200 以外は `rpcError` で throw。書き込みは `useMutation` + `mutate(input, { onSuccess })`。invalidate は query key の隣に `invalidateXxx` を 1 つ置く。Hono RPC の応答は、返りうる status を全部分けて書くと、最後に `res` の型が `never` になり、`res.status` を読む行で型が落ちる。先に `const { status } = res` で取り出して比べる（見本の `deleteNote` の書き方）。
 - **オフラインでは、読み込みも書き込みも、溜めずにすぐ失敗させる。** `packages/rpc/src/query.tsx` の `QueryClient` の既定は、`queries`・`mutations` とも `networkMode: 'always'`。TanStack Query の既定の `'online'` だと、オフラインのあいだ、読み込みも書き込みも止めて待ち（画面は「…しています」のまま、理由が出ない）、つながり直すと、溜まった書き込みを黙って流す（足す・消すが、あとから勝手に実行される）。`'always'` なら、すぐ失敗して「サーバにつながりません…」が出て、つながり直しても流れない。確かめは、Playwright の `context.setOffline(true)`（通信を落とす `route.abort` ではなく）で、足す・消すがすぐ理由を出して終わること、`setOffline(false)` に戻しても流れないことを見る。
@@ -73,14 +73,13 @@ pnpm モノレポ。手順は README.md。
 
 ## 見本（メモ）を自分の機能に置き換えるとき、触る所
 
-見本のメモとあいさつ（Hello World）は、次のファイルに散らばっている。ログインと `apps/api/tests/routes.test.ts`・`apps/api/src/scope.ts`・`apps/api/tests/scope.test.ts` は、見本ではないので残す。
+見本のメモとあいさつ（Hello World）は、次のファイルに散らばっている。ログインと `apps/api/src/scope.ts` は、見本ではないので残す。
 
 - 表: `apps/api/src/db/schema/notes.ts`、`apps/api/src/db/relations.ts` の `notes`（直したら `pnpm db:generate`。まだ公開していなければ、`apps/api/migrations/` を消して `pnpm db:generate` で作り直してよい。手元の DB も、まっさらに戻す（DB の節に戻し方がある。古い migration が当たったままだと、新しい migration が落ちる）。公開したあとは、古い migration は消さず、新しく足す）
 - サーバ: `apps/api/src/models/note.ts`・`apps/api/src/resources/note.ts`・`apps/api/src/routes/notes.ts`、`apps/api/src/container.ts` の `notes`、`apps/api/src/index.ts` の `.route('/api/notes', …)`、`apps/api/src/limits.ts` の `NOTE_BODY_MAX`・`NOTE_ERRORS`
-- サーバのテスト: `apps/api/tests/notes.test.ts`・`apps/api/tests/log.test.ts`（`notes` を偽物にする、差し替えの見本）
 - フック: `packages/rpc/src/features/notes/`、`packages/rpc/src/index.ts` の export
 - 画面: `apps/web/src/components/notes.tsx`、`apps/web/src/routes/_app/index.tsx`（`<Notes />` を置く所と、`head` の題）
-- スマホ: `apps/mobile/components/notes.tsx`、`apps/mobile/App.tsx` の `<Notes />`、`apps/api/tests/mobile.test.ts` の `api.notes`
+- スマホ: `apps/mobile/components/notes.tsx`、`apps/mobile/App.tsx` の `<Notes />`
 - 文言: `packages/i18n/src/locales/ja/notes.ts`・`packages/i18n/src/locales/en/notes.ts`（と、それぞれの `index.ts` の `notes`）、`packages/i18n/src/locales/ja/rpc.ts`・`packages/i18n/src/locales/en/rpc.ts` の `noteNotFound` と `actions` のメモの分
 - あいさつ（Hello World。ホーム画面の見本の名残）: `apps/api/src/routes/hello.ts`、`apps/api/src/index.ts` の `.route('/api/hello', …)`、`packages/rpc/src/features/hello/useHello.ts`、`apps/web/src/routes/_app/index.tsx` の `Greeting`、`packages/i18n/src/locales/ja/home.ts`・`packages/i18n/src/locales/en/home.ts` の `caption`、`rpc.ts` の `fetchHello`
 - 文書: `README.md` の「入っているもの」「できること」「作り足すとき」、この `CLAUDE.md` のメモの言及
@@ -89,13 +88,12 @@ pnpm モノレポ。手順は README.md。
 
 ```bash
 pnpm check           # 型・ESLint（警告でも落ちる）・Prettier をまとめて
-pnpm test            # サーバのテスト（apps/api/tests）。サーバを起こさず、テスト用の DB に当てる
 pnpm check:routes    # 画面をビルドし、routeTree.gen.ts がずれていないか
-pnpm score           # コードの点数（目安）。簡潔さ・重複・要所の決まり・型と lint・テストの 5 項目（合格点 80）。--json で機械向け
+pnpm score           # コードの点数（目安）。簡潔さ・重複・要所の決まり・型と lint の 4 項目（合格点 80）。--json で機械向け
 ```
 
 `pnpm score` は、コードの点数を、AI を使わず、道具と数字で測る（何度流しても同じ点が出る）。AI がコードの点を付けるときは、`pnpm score --json` を流して、その結果をそのまま使う。項目の文・合格点・式（`apps/api/src/limits.ts` の `SCORE_ITEMS`・`SCORE_TARGET`・`scoreOf`）と `tools/score.mjs` は、採点の共通の基準なので、変えない。
 
-開発中の確かめは、手元の husky がする。コミットの前は typecheck と、staged のファイルの eslint / prettier、API キーやシークレットの値の混入、schema（`apps/api/src/db/schema/`）を変えたのに migration を作って add していないことを止める。push の前は、CI と同じ `pnpm check` を流し、画面か packages か `pnpm-lock.yaml` を触ったときだけ `pnpm check:routes` を、サーバか packages か tools か `pnpm-lock.yaml` を触ったときだけ `pnpm test` も流す。比べる先のブランチ（`origin/HEAD` か `origin/main`）が無いとき（最初の push など）は、触ったかを見ずに、全部流す。
+開発中の確かめは、手元の husky がする。コミットの前は typecheck と、staged のファイルの eslint / prettier、API キーやシークレットの値の混入、schema（`apps/api/src/db/schema/`）を変えたのに migration を作って add していないことを止める。push の前は、CI と同じ `pnpm check` を流し、画面か packages か `pnpm-lock.yaml` を触ったときだけ `pnpm check:routes` を流す。比べる先のブランチ（`origin/HEAD` か `origin/main`）が無いとき（最初の push など）は、触ったかを見ずに、全部流す。
 
 GitHub の CI は `main` に入ったときだけ回る（GitHub Actions の無料の枠を、開発中の push や pull request で使わないため）。
