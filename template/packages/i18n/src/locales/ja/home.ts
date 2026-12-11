@@ -1,4 +1,3 @@
 export const home = {
-  description: 'TanStack Start と Hono RPC で作るアプリ',
-  caption: 'この文字は Hono RPC で API から届いています',
+  description: '{{name}} は、メモを書いて、あとで読み返せるアプリです',
 } as const

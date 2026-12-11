@@ -49,6 +49,7 @@ const missing = [
 if (missing.length) {
   const added = missing.map(([key, value]) => `${key}=${value}\n`).join('')
   appendFileSync(SECRETS_PATH, `${text.endsWith('\n') ? '' : '\n'}${added}`)
+  Object.assign(process.env, Object.fromEntries(missing))
   deployApi()
 }
 

@@ -13,7 +13,6 @@ export const notes = {
   deleteNo: 'やめる',
   deleted: 'メモを削除しました',
   empty: 'まだメモはありません',
-  emptyAction: 'メモを書く',
   bodyEmpty: 'メモを入力してください',
   bodyTooLong: 'メモは {{max}} 字までです',
 } as const

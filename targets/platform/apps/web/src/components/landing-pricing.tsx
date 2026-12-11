@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 
 type Plan = keyof typeof NOTE_LIMITS
 
-const PRICE_SLOT = 'flex min-h-14 flex-col sm:min-h-15'
+const PRICE_SLOT = 'flex min-h-14 flex-col items-center sm:min-h-15'
 
 const PRICE_TEXT = 'text-3xl font-semibold tracking-tight sm:text-4xl'
 
@@ -47,11 +47,11 @@ function PaidPrice({ plan }: { plan: Exclude<Plan, 'free'> }) {
   )
 }
 
-function PlanCard({ plan, price }: { plan: Plan; price: ReactNode }) {
+function PlanItem({ plan, price }: { plan: Plan; price: ReactNode }) {
   const { t } = useTranslation()
   return (
     <li
-      className="flex flex-col gap-2 rounded-xl border p-6"
+      className="flex flex-col items-center gap-2 px-4 py-6 text-center md:px-8"
       data-testid={`landing-pricing-${plan}`}
     >
       <h3 className="text-base font-semibold">{t(`landing.pricing.${plan}.name`)}</h3>
@@ -73,13 +73,13 @@ export function LandingPricing() {
         <h2 className="text-2xl font-semibold tracking-tight">{t('landing.pricing.title')}</h2>
         <ul
           className={cn(
-            'grid w-full grid-cols-1 gap-4 sm:grid-cols-2',
-            hasLight && 'lg:grid-cols-3',
+            'grid w-full grid-cols-1 divide-y border-y md:divide-x md:divide-y-0',
+            hasLight ? 'md:grid-cols-3' : 'md:grid-cols-2',
           )}
         >
-          <PlanCard plan="free" price={<FreePrice />} />
-          {hasLight && <PlanCard plan="light" price={<PaidPrice plan="light" />} />}
-          <PlanCard plan="standard" price={<PaidPrice plan="standard" />} />
+          <PlanItem plan="free" price={<FreePrice />} />
+          {hasLight && <PlanItem plan="light" price={<PaidPrice plan="light" />} />}
+          <PlanItem plan="standard" price={<PaidPrice plan="standard" />} />
         </ul>
         {plans && !paidOpen && (
           <p className="text-sm text-muted-foreground" data-testid="landing-pricing-closed">

@@ -561,6 +561,83 @@ const checkDeployWorkflow = (dir, platform) => {
   assert.equal(written.includes('PLATFORM_SECRET'), Boolean(platform))
 }
 
+const checkDeployEnvironment = (dir, platform) => {
+  const copy = join(root, `deploy-env-${basename(dir)}`)
+  cpSync(dir, copy, { recursive: true })
+  const stubs = join(copy, 'stub-bin')
+  mkdirSync(stubs)
+  const log = join(copy, 'deploy.log')
+  writeFileSync(
+    join(stubs, 'pnpm'),
+    [
+      '#!/bin/sh',
+      'case "$*" in',
+      '  *--secrets-file*)',
+      '    while IFS== read -r key value; do',
+      '      [ -n "$key" ] || continue',
+      '      if printenv "$key" >/dev/null; then seen=$(printenv "$key"); else seen="<unset>"; fi',
+      '      printf "%s\\t%s\\t%s\\n" "$key" "$value" "$seen" >> "$DEPLOY_LOG"',
+      '    done < apps/api/.env.deploy ;;',
+      'esac',
+      '',
+    ].join('\n'),
+    { mode: 0o755 },
+  )
+  writeFileSync(
+    join(stubs, 'cf'),
+    ['#!/bin/sh', `echo '{"subdomain":{"url":"https://'"$3"'.test.workers.dev"}}'`, ''].join('\n'),
+    { mode: 0o755 },
+  )
+  mkdirSync(join(copy, 'node_modules/cf'), { recursive: true })
+  writeFileSync(
+    join(copy, 'node_modules/cf/package.json'),
+    JSON.stringify({ name: 'cf', type: 'module', exports: { './config': './config.mjs' } }),
+  )
+  writeFileSync(
+    join(copy, 'node_modules/cf/config.mjs'),
+    [
+      'const anything = new Proxy({}, { get: () => () => ({}) })',
+      'export const defineConfig = (config) => config',
+      'export const bindings = anything',
+      'export const triggers = anything',
+      '',
+    ].join('\n'),
+  )
+  writeFileSync(
+    join(copy, 'apps/api/.env.deploy'),
+    `${platform ? 'PLATFORM_SECRET' : 'BETTER_AUTH_SECRET'}=secret-from-actions\n`,
+  )
+  const emptyVariables = platform
+    ? { WEB_ORIGIN: '', VITE_API_URL: '', VITE_PLATFORM_URL: '' }
+    : { BETTER_AUTH_URL: '', WEB_ORIGIN: '' }
+  const result = spawnSync(process.execPath, ['deploy.cf.mjs'], {
+    cwd: copy,
+    env: {
+      ...env,
+      ...emptyVariables,
+      PATH: [stubs, env.PATH].join(delimiter),
+      DEPLOY_LOG: log,
+    },
+    encoding: 'utf8',
+  })
+  assert.equal(result.status, 0, result.stderr)
+  const rows = readText(log)
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => line.split('\t'))
+  for (const key of platform ? ['WEB_ORIGIN'] : ['BETTER_AUTH_URL', 'WEB_ORIGIN'])
+    assert.ok(
+      rows.some(([name, value]) => name === key && value.startsWith('https://')),
+      `${key} が、公開の流れで .env.deploy に書き足される`,
+    )
+  for (const [key, value, seen] of rows)
+    assert.ok(
+      seen === '<unset>' || seen === value,
+      `${key}: 空の環境変数が、.env.deploy に書き足した値を上書きする（環境変数 ${seen}・ファイル ${value}）`,
+    )
+  rmSync(copy, { recursive: true, force: true })
+}
+
 const checkLocalChecks = (dir, deploy, platform) => {
   const ci = readText(dir, '.github/workflows/ci.yml')
   assert.doesNotMatch(ci, /pull_request/)
@@ -568,6 +645,7 @@ const checkLocalChecks = (dir, deploy, platform) => {
     assert.match(ci, /^on:\n {2}workflow_call:\n/m)
     assert.doesNotMatch(ci, /push:/)
     checkDeployWorkflow(dir, platform)
+    checkDeployEnvironment(dir, platform)
   } else {
     assert.match(ci, /branches: \[main\]/)
     assert.ok(!existsSync(join(dir, '.github/workflows/deploy.yml')))

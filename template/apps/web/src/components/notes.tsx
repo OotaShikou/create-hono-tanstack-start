@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { NotebookPenIcon, Trash2Icon } from 'lucide-react'
+import { Trash2Icon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { NOTE_BODY_MAX, useAddNote, useDeleteNote, useNotes } from '@app/rpc'
 import { useDisclosure } from '@/lib/disclosure'
@@ -239,17 +239,7 @@ function NoteList({ onDeleted }: { onDeleted: () => void }) {
     <>
       {error && <LoadError error={error} onRetry={refetch} testId="notes-error" />}
       {isLoading && <RowsPlaceholder label={t('common.loading')} testId="notes-loading" />}
-      {isEmpty && (
-        <EmptyState icon={NotebookPenIcon} message={t('notes.empty')} testId="notes-empty">
-          <Button
-            variant="outline"
-            onClick={() => focusField(NOTE_INPUT_ID)}
-            data-testid="notes-empty-write"
-          >
-            {t('notes.emptyAction')}
-          </Button>
-        </EmptyState>
-      )}
+      {isEmpty && <EmptyState message={t('notes.empty')} testId="notes-empty" />}
       {notes.length > 0 && (
         <ul className="divide-y rounded-lg border" data-testid="notes-list">
           {notes.map((note) => (

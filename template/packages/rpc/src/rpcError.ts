@@ -9,7 +9,7 @@ export const rpcMessage = (key: RpcMessageKey) => new Error(t(`rpc.${key}`))
 export const rpcError = (action: RpcAction, status: number) =>
   status === 429
     ? rpcMessage('tooMany')
-    : new Error(t('rpc.failed', { action: t(`rpc.actions.${action}`), status }))
+    : new Error(t('rpc.failed', { action: t(`rpc.actions.${action}`) }))
 
 type FieldMessage = { field: string | null; message: string }
 

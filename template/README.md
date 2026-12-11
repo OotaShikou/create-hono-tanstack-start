@@ -50,8 +50,10 @@ AI が変えたあとは、`pnpm check`・`pnpm score` で確かめられます�
 
 - メールアドレスとパスワードで、アカウントを作ってログインできます（Google と GitHub は、設定を入れたときだけボタンが出ます。下の「ログインを設定する」）
 - ログインした人が、自分のメモを足したり消したりできます（見本です。ここから作り足します。下の「作り足すとき」）
+- ホームの上の「Hello World」は、API（`GET /api/hello`）から届いた値を、`@app/rpc` の `useHello` で取って出しています。型のついた呼び出しの見本です（自分の画面に置き換えるときは、消してかまいません）
 - 画面は、二度押しで 2 回送らない・送信中の待ちの表示・欄のそばのエラー（全部の欄に、まとめて）・成功の知らせ・消す前の確かめ・書きかけを捨てる前の確かめ・読み込み中の骨組み・空の状態を、共通の部品でそろえてあります（下の「画面の共通の部品」）
 - 画面の文言は日本語と英語で、ブラウザの言語に合わせます
+- 失敗の文には、HTTP の番号やサーバのログのことを書きません（使う人むけの言葉にしてあります）。手がかりは、ブラウザの開発者ツールの「ネットワーク」と、`pnpm dev` の画面のサーバのログにあります
 - スマホアプリ（Expo）からも、同じログインとメモが使えます
 
 ## ひな形について
@@ -190,7 +192,7 @@ TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（b
 | `useDiscardGuard`・`DiscardConfirm` | 書きかけを捨てる前の確かめ（やめる・Escape・ほかのページへ・戻る・再読み込み）                                                   | `lib/discard.ts`・`components/discard-confirm.tsx`                 |
 | `RowsPlaceholder`                   | 読み込み中の骨組み（中身が出たときに動かないよう、本物の 1 行と同じ高さにする）                                                  | `components/skeleton.tsx`                                          |
 | `AppBrand`                          | ヘッダーの、印とアプリ名（印は、アプリ名の頭文字。色と形は `lib/app-mark.ts` の 1 か所で、タブの印と同じ）                       | `lib/app-mark.ts`・`components/app-brand.tsx`                      |
-| `EmptyState`                        | 0 件のとき（アイコン・1 行の説明・次に押すボタン）                                                                               | `components/empty-state.tsx`                                       |
+| `EmptyState`                        | 0 件のとき（1 行の説明だけ。枠・アイコン・ボタンは付けない）                                                                     | `components/empty-state.tsx`                                       |
 | `ErrorText`・`LoadError`・`Loading` | 失敗の表示・取得の失敗（再試行つき）・待ち                                                                                       | `components/error-text.tsx`・`load-error.tsx`・`center-screen.tsx` |
 | `pressed`                           | Enter・Escape を見る（日本語の変換を確定する Enter では反応しない）                                                              | `lib/keys.ts`                                                      |
 | `titleMeta`・`useDocumentTitle`     | 画面ごとの題（画面の名前とアプリ名）                                                                                             | `lib/app-title.ts`・`lib/document-title.ts`                        |

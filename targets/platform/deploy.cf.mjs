@@ -65,11 +65,13 @@ const addUrls = (base) => {
   const derived = urlsFrom(base) ?? askForUrls(base)
   const added = Object.fromEntries(missingUrls().map((key) => [key, derived[key]]))
   Object.assign(values, added)
-  if (added.WEB_ORIGIN)
+  if (added.WEB_ORIGIN) {
     appendFileSync(
       SECRETS_PATH,
       `${text.endsWith('\n') ? '' : '\n'}WEB_ORIGIN=${added.WEB_ORIGIN}\n`,
     )
+    process.env.WEB_ORIGIN = added.WEB_ORIGIN
+  }
   const lines = Object.entries(added).map(([key, value]) => `${key}=${value}\n`)
   process.stdout.write(`公開先の URL を決めました:\n${lines.join('')}`)
 }

@@ -25,9 +25,9 @@ pnpm モノレポ。手順は README.md。
 - **サーバのコードは、どの公開先でも動く形に保つ。** `apps/api/src` では、公開先だけの型や API を、公開先ごとの入口のファイル以外に書かない。設定の値は `c.env`（`apps/api/src/bindings.ts`）から読む。
 - **Hono は 5 を使っている（`hono ^5`）。** 公開先の名前がついた部品（`hono/aws-lambda`・`hono/cloudflare-workers` など）は、5 で `hono` の外に出たので、使わず、`@hono/*` のパッケージ（`@hono/aws-lambda`・`@hono/node-server` など）を使う。エラーを受けるのは、`apps/api/src/index.ts` の `app.onError` の 1 か所（5 では、`Error` ではない値を throw しても、ここに渡る）。踏みやすい点: `c.req.json()` は `unknown` を返す（型を指定するか、`zValidator` と `c.req.valid()` を使う）。`c.json(undefined)` のように、JSON にできない値を渡すと、例外になる。
 - **失敗の記録に、DB に渡した値を載せない。** Hono の既定のエラー処理は、エラーを丸ごと `console.error` に出し、Drizzle のエラーには、DB に渡した値（利用者が書いた文など）が入る。`c.error` を見るミドルウェアでは、この既定の出力を止められない。そのため、入口の `app.onError`（`apps/api/src/index.ts`）が、応答を 500 の定型（`{ error: 'internal error' }`）にし、記録は `logFailure`（`apps/api/src/log.ts`。ラベルと、エラーの種類と、原因のメッセージだけを出す。エラーが無いときは、ラベルだけ）に任せる。リクエストや定期実行の中で出た失敗は、`console.error(error)` で丸ごと出さず、`logFailure` を通す。
-- **入力の間違い（400）の文は、サーバで作らない。** サーバは zod の message に、`apps/api/src/limits.ts` のコード（`NOTE_ERRORS`）を入れて返し、フック（`packages/rpc/src/features/notes/addNote.ts` の `ADD_NOTE_ERRORS`）が、コードを `t()` の文にする（`validationError`）。サーバの文は 1 つの言語にしかできず、英語の画面で出せないため。コードに無い 400 は、`rpcError` の汎用の文（HTTP の番号つき）になる。間違いは、欄ごとに全部まとめて返す（`apps/api/src/routes/schemas.ts` の `badInput` が `{ errors: [{ field: <欄の名前。欄に結び付かないものは null>, error: <コード> }] }` を返す。1 つのときも同じ形で、同じ欄の間違いは最初の 1 つだけ）。`validationError` は、コードを文にできたものを `FieldErrors`（`@app/rpc`。`errors` に `{ field, message }` の並び）にして投げる。画面は `useFormError` で、全部の欄のそばに出し、最初の欄にフォーカスを移す（下の「画面の共通の部品」）。
+- **入力の間違い（400）の文は、サーバで作らない。** サーバは zod の message に、`apps/api/src/limits.ts` のコード（`NOTE_ERRORS`）を入れて返し、フック（`packages/rpc/src/features/notes/addNote.ts` の `ADD_NOTE_ERRORS`）が、コードを `t()` の文にする（`validationError`）。サーバの文は 1 つの言語にしかできず、英語の画面で出せないため。コードに無い 400 は、`rpcError` の汎用の文（HTTP の番号は出さない）になる。間違いは、欄ごとに全部まとめて返す（`apps/api/src/routes/schemas.ts` の `badInput` が `{ errors: [{ field: <欄の名前。欄に結び付かないものは null>, error: <コード> }] }` を返す。1 つのときも同じ形で、同じ欄の間違いは最初の 1 つだけ）。`validationError` は、コードを文にできたものを `FieldErrors`（`@app/rpc`。`errors` に `{ field, message }` の並び）にして投げる。画面は `useFormError` で、全部の欄のそばに出し、最初の欄にフォーカスを移す（下の「画面の共通の部品」）。
 - **データの取得は TanStack Query だけ。** 取得は `useQuery` + モジュールの fetcher で、200 以外は `rpcError` で throw。書き込みは `useMutation` + `mutate(input, { onSuccess })`。invalidate は query key の隣に `invalidateXxx` を 1 つ置く。Hono RPC の応答は、返りうる status を全部分けて書くと、最後に `res` の型が `never` になり、`res.status` を読む行で型が落ちる。先に `const { status } = res` で取り出して比べる（見本の `deleteNote` の書き方）。
-- **オフラインでは、読み込みも書き込みも、溜めずにすぐ失敗させる。** `packages/rpc/src/query.tsx` の `QueryClient` の既定は、`queries`・`mutations` とも `networkMode: 'always'`。TanStack Query の既定の `'online'` だと、オフラインのあいだ、読み込みも書き込みも止めて待ち（画面は「…しています」のまま、理由が出ない）、つながり直すと、溜まった書き込みを黙って流す（足す・消すが、あとから勝手に実行される）。`'always'` なら、すぐ失敗して「サーバにつながりません…」が出て、つながり直しても流れない。確かめは、Playwright の `context.setOffline(true)`（通信を落とす `route.abort` ではなく）で、足す・消すがすぐ理由を出して終わること、`setOffline(false)` に戻しても流れないことを見る。
+- **オフラインでは、読み込みも書き込みも、溜めずにすぐ失敗させる。** `packages/rpc/src/query.tsx` の `QueryClient` の既定は、`queries`・`mutations` とも `networkMode: 'always'`。TanStack Query の既定の `'online'` だと、オフラインのあいだ、読み込みも書き込みも止めて待ち（画面は「…しています」のまま、理由が出ない）、つながり直すと、溜まった書き込みを黙って流す（足す・消すが、あとから勝手に実行される）。`'always'` なら、すぐ失敗して「つながりませんでした…」が出て、つながり直しても流れない。確かめは、Playwright の `context.setOffline(true)`（通信を落とす `route.abort` ではなく）で、足す・消すがすぐ理由を出して終わること、`setOffline(false)` に戻しても流れないことを見る。
 - **書き込みの失敗は、必ず画面に出る。** `packages/rpc/src/query.tsx` の `MutationCache` の `onError` が、失敗を `setWriteErrorHandler` に渡し（`apps/web/src/router.tsx` が `notify.error` を登録）、トーストで出す（登録が無いときは `console.error` に出し、黙って捨てない）。**画面の中（欄のそば・`ErrorText`・`ConfirmBox` の `error`）に、すでに理由を出している書き込みのフックだけ、`useMutation({ meta: INLINE_ERROR, … })` を付ける**（二重に出さない。見本の `useAddNote`・`useDeleteNote`）。新しい書き込みのフックは、何も付けなければ、画面の中に出さなくても、トーストで失敗が見える（握りつぶさない）。付けるなら、その画面で失敗が見えることを確かめる（サーバを止める・500 を返す・429 を返すで、全部の書き込みを失敗させて、理由が 1 つだけ出ることを見る）。
 - **スマホアプリ（`apps/mobile`）は、`App.tsx` が `setWriteErrorHandler` に `Alert` を登録する。** `INLINE_ERROR` の付いていない書き込みの失敗は、アラートで出る。
 - **ログインの外に出たときは、取得済みのデータを捨てる。** `apps/web/src/routes/_app.tsx` が `clearRpcCache` で捨てる（次にログインした人に、前の人のデータを見せないため）。
@@ -63,7 +63,7 @@ pnpm モノレポ。手順は README.md。
 - **成功の知らせは `notify.success`（`lib/notify.ts`）**: `toast` を直に呼ばない。`<AppToaster />`（`components/app-toaster.tsx`。幅 640px 未満は上、広い画面は右下）は `routes/__root.tsx` に 1 つ。`components/ui/sonner.tsx` は shadcn の生成物で、`next-themes` の `useTheme` を使うが、`ThemeProvider` は無いので、端末の明暗に従う（`lib/theme.ts` と合う）。
 - **消す前の確かめは `ConfirmBox`（`components/confirm-box.tsx`）と `useDisclosure`（`lib/disclosure.ts`）**: 開くと「やめる」にフォーカスが入り、Escape で閉じ、閉じたら押したボタンにフォーカスが戻る。ボタンの `ref` は、状態とは別の組で返る（まとめて返すと、`react-hooks/refs` が止める）。消した行にはフォーカスが残らないので、見出し（`tabIndex={-1}`）に移す。
 - **書きかけを捨てる前の確かめは `useDiscardGuard`（`lib/discard.ts`）と `DiscardConfirm`（`components/discard-confirm.tsx`。`ConfirmBox` に文言を渡すだけ。テスト ID は `ConfirmBox` と同じ `<testId>-confirm`・`-yes`・`-no`）**: 打った内容があるあいだ（`useMarkDirty`）は、「やめる」・Escape・ほかのページへ移る・ブラウザの戻る・再読み込みで、捨てる前に確かめる（再読み込みは、ブラウザの確かめ）。確かめを閉じたら、直前にいた欄にフォーカスが戻る（`useFieldFocus`）。見本は `components/notes.tsx` のメモの欄（`Textarea`。Enter は改行で、Cmd か Ctrl + Enter でも足せる）。
-- **空の状態は `EmptyState`（`components/empty-state.tsx`）**: アイコン・1 行の説明・次に押すボタン。
+- **空の状態は `EmptyState`（`components/empty-state.tsx`）**: 1 行の説明だけ。枠・丸いアイコン・「…を書く」のようなボタンは付けない（欄が、すぐ上に見えているため）。次の操作が見えていないときだけ、ボタンを子に渡す。
 - **読み込み中は骨組み（`RowsPlaceholder`。`components/skeleton.tsx`）**: 中身が出たときに位置が動かないよう、本物の 1 行と同じ高さにする。行の作りを変えたら、骨組みも合わせる。
 - **タブの印とヘッダーの印は `lib/app-mark.ts` の `APP_MARK_HREF` の 1 か所**（`data:` の SVG。アプリ名の頭文字を、`MARK_COLOR` の四角に乗せた形）。`routes/__root.tsx` の `head` と、ヘッダーの `AppBrand`（`components/app-brand.tsx`。印とアプリ名）が使う。自分の印にするときは、ここだけを直す。
 - **失敗と待ちの表示**: `ErrorText`（`components/error-text.tsx`。`role="alert"`）、取得の失敗は `LoadError`（再試行つき）、待ちは `Loading`（`components/center-screen.tsx`）。
@@ -72,6 +72,19 @@ pnpm モノレポ。手順は README.md。
 - **幅の狭い画面と指**: `styles/globals.css` が、押す部品（`[data-slot='button']` と `[data-slot='input']`）を幅 640px 未満で高さ 40px 以上にし、押せる部品に指のカーソルを付け、リンクのフォーカスの輪をボタンと同じにする。日本語を語の途中で折らないよう、`<body>`（`routes/__root.tsx`）に `[word-break:auto-phrase]` を付ける。文の中のリンクは `TEXT_LINK`（`lib/text-link.ts`）。出る動きは `animate-enter`（動きを減らす設定では動かさない）。
 - **ヘッダーと本文の幅は、`PAGE_WIDTH`（`lib/layout.ts`。768px の中央寄せ）の 1 か所。** ヘッダーの中身（`components/app-header.tsx`）と本文（`routes/_app.tsx` の `<main>`）が、同じ幅・同じ左右の余白（`px-4`）でそろう。幅を変えるときは、ここだけを直す。
 - **画面を足す・直したら、幅 320 で測る。** 幅 320 で、`document.documentElement.scrollWidth - window.innerWidth` が 0 以下であることと、右端が `clientWidth` を超える要素（読み上げ専用の `sr-only` と、固定の置き場所を除く）が 0 であることを、全部の画面（エラーや確かめの枠を出した形も）で測る（横スクロールが 0 でも、画面の外へはみ出している要素があることがある）。長い文を入れるボタンは、固定の高さにせず（`h-auto min-h-11`）、文を折り返せる形（`whitespace-normal`）にする。`grid` の列は、`grid-cols-1` で決める（決めないと、列が中身の幅に合わせて広がり、カードが画面の外へ出る）。ヘッダーに押す部品を足すときは、幅 640px 未満（`sm` 未満）では絵だけにする（`max-sm:size-10 max-sm:px-0`。文字は `max-sm:sr-only`）。
+
+## AI っぽい見た目を、避ける
+
+見本の画面は、「それを作れる、と見せるためだけにある飾り」を付けない作りにしてある。画面を足す・直すときも、次を守る。色・動き・枠は、状態か、大事さの順を伝えるためにだけ使う。
+
+- **飾りの効果を使わない。** 飾りのためのグラデーション・すりガラス・光るぼかし・スクロールに合わせた視差・動く枠線・点滅は、付けない。動きは、状態が変わったことを伝えるときだけ（`animate-enter`、読み込み中の輪と骨組み）。
+- **色は無彩色のまま、ブランドの色は 1 つまで。** 紫・藍（インディゴ・バイオレット）を、既定の主の色にしない。紫を避けた代わりに、生成り色の紙のような背景・明朝やセリフ体の見出し・テラコッタやセージ色の差し色に寄せることもしない。見た目は、実際の使われ方と、扱う問題に合わせて決める。
+- **見出しの上に、小さな飾りのラベルを置かない。** 小さい・大文字・字間の広い・等幅の字の番号やタグ（「01 — …」のようなもの）は、見出しだけで伝わるなら要らない。等幅の字は、本物の端末の出力と、通し番号にだけ使う。
+- **見出し・ボタン・ナビ・箇条書きの頭に、絵文字を使わない。** アイコンは、線の太さのそろった 1 種類のセット（Lucide）から、意味があるときだけ使う。
+- **状態の印は、ふつうでない状態にだけ付ける。** 変わらない状態に、点滅する点や「ACTIVE」「LIVE」「SYNCED」のような印を付けない。印は、切れた・エラー・同期中（残り 3 件）のようなときだけ。
+- **カードの中にカードを入れない。** 同じ大きさのカードを何枚も並べず、色つきの爪やタブも付けない。余白・区切りの線・字の大きさの差で分け、主の作業の場所を大きく、細かい話は小さくする。
+- **画面の文は、使う人の作業について書く。** 作りの話（使っている技術や仕組み）・サーバの状態や HTTP の番号・DB の項目の名前・売り文句（「高める」「解き放つ」「シームレス」「直感的」「次世代」など）は書かない。見出しは「プロジェクト」「開いているタスク」のように、具体的な名詞にする。
+- **ボタンと同じことを言う説明を、横に置かない。** 「ログインしてはじめましょう」を、ログインのボタンの上に置かない。押せないボタンに、操作の指示を書かない。
 
 ## 見本（メモ）を自分の機能に置き換えるとき、触る所
 
@@ -82,8 +95,8 @@ pnpm モノレポ。手順は README.md。
 - フック: `packages/rpc/src/features/notes/`、`packages/rpc/src/index.ts` の export
 - 画面: `apps/web/src/components/notes.tsx`、`apps/web/src/routes/_app/index.tsx`（`<Notes />` を置く所と、`head` の題）、`e2e/web/notes.spec.ts`
 - スマホ: `apps/mobile/components/notes.tsx`、`apps/mobile/App.tsx` の `<Notes />`、`apps/mobile/.maestro/notes.yaml`
-- 文言: `packages/i18n/src/locales/ja/notes.ts`・`packages/i18n/src/locales/en/notes.ts`（と、それぞれの `index.ts` の `notes`）、`packages/i18n/src/locales/ja/rpc.ts`・`packages/i18n/src/locales/en/rpc.ts` の `noteNotFound` と `actions` のメモの分
-- あいさつ（Hello World。ホーム画面の見本の名残）: `apps/api/src/routes/hello.ts`、`apps/api/src/index.ts` の `.route('/api/hello', …)`、`packages/rpc/src/features/hello/useHello.ts`、`apps/web/src/routes/_app/index.tsx` の `Greeting`、`packages/i18n/src/locales/ja/home.ts`・`packages/i18n/src/locales/en/home.ts` の `caption`、`rpc.ts` の `fetchHello`
+- 文言: `packages/i18n/src/locales/ja/notes.ts`・`packages/i18n/src/locales/en/notes.ts`（と、それぞれの `index.ts` の `notes`）、`packages/i18n/src/locales/ja/rpc.ts`・`packages/i18n/src/locales/en/rpc.ts` の `noteNotFound` と `actions` のメモの分、`packages/i18n/src/locales/ja/home.ts`・`packages/i18n/src/locales/en/home.ts` の `description`（検索や共有に出る、アプリの説明）
+- あいさつ（Hello World。ホーム画面の見本の名残）: `apps/api/src/routes/hello.ts`、`apps/api/src/index.ts` の `.route('/api/hello', …)`、`packages/rpc/src/features/hello/useHello.ts`、`apps/web/src/routes/_app/index.tsx` の `Greeting`、`rpc.ts` の `fetchHello`
 - 文書: `README.md` の「入っているもの」「できること」「作り足すとき」、この `CLAUDE.md` のメモの言及
 
 ## 動きの確かめ（E2E）
