@@ -13,7 +13,6 @@ export const notes = {
   deleteNo: 'Cancel',
   deleted: 'Note deleted',
   empty: 'No notes yet',
-  emptyAction: 'Write a note',
   bodyEmpty: 'Enter a note',
   bodyTooLong: 'Notes can be up to {{max}} characters',
 } as const

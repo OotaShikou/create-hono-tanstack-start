@@ -1,8 +1,8 @@
 export const rpc = {
-  tooMany: 'Too many requests. Please wait a moment and try again',
-  network: "Can't reach the server. Check your connection and try again in a moment",
+  tooMany: 'Too many attempts. Please wait a moment and try again',
+  network: "Couldn't connect. Check your connection and try again in a moment",
   platformUnavailable: "Couldn't confirm your sign-in. Please wait a moment and try again",
-  failed: '{{action}} failed (HTTP {{status}})',
+  failed: '{{action}} failed. Please wait a moment and try again',
   noteNotFound: 'Note not found',
   actions: {
     fetchHello: 'Fetching the greeting',

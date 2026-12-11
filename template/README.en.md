@@ -50,8 +50,10 @@ After the AI makes changes, you can verify them with `pnpm check` and `pnpm scor
 
 - You can create an account and sign in with an email address and a password (the Google and GitHub buttons appear only when you add their settings; see "Set up sign-in" below)
 - A signed-in user can add and delete their own notes (this is a sample; build on it from here. See "Adding features" below)
+- The "Hello World" at the top of the home screen is a value that arrives from the API (`GET /api/hello`) and is fetched with `useHello` from `@app/rpc`. It is a sample of a typed call (remove it when you replace the screen with your own)
 - The web app uses shared components to handle all of these the same way: no double submit on a double press, a waiting indicator while sending, errors next to the fields (all fields at once), success notices, confirmation before deleting, confirmation before discarding unsaved input, loading skeletons, and empty states (see "Shared UI components" below)
 - The web app's text is in Japanese and English and follows the browser's language
+- Failure messages do not mention HTTP statuses or server logs (they are written for the people who use the app). For clues, look at the Network tab of the browser's developer tools and at the server log in the `pnpm dev` output
 - The mobile app (Expo) offers the same sign-in and notes
 
 ## About the template
@@ -190,7 +192,7 @@ The web app uses shared components in `apps/web/src` to keep its handling of dou
 | `useDiscardGuard`, `DiscardConfirm` | Confirmation before discarding unsaved input (on Cancel, Escape, moving to another page, going back, and reloading)                                                                       | `lib/discard.ts` and `components/discard-confirm.tsx`                  |
 | `RowsPlaceholder`                   | A loading skeleton (the same height as a real row, so nothing shifts when the content appears)                                                                                            | `components/skeleton.tsx`                                              |
 | `AppBrand`                          | The mark and the app name in the header (the mark is the first letter of the app name. Its color and shape are defined in one place, `lib/app-mark.ts`, and are the same as the tab icon) | `lib/app-mark.ts` and `components/app-brand.tsx`                       |
-| `EmptyState`                        | When there are no items (an icon, a one-line description, and a button for the next step)                                                                                                 | `components/empty-state.tsx`                                           |
+| `EmptyState`                        | When there are no items (a one-line description only; no frame, icon, or button)                                                                                                          | `components/empty-state.tsx`                                           |
 | `ErrorText`, `LoadError`, `Loading` | Showing a failure, a failed fetch (with retry), and waiting                                                                                                                               | `components/error-text.tsx`, `load-error.tsx`, and `center-screen.tsx` |
 | `pressed`                           | Checks for Enter and Escape (does not react to the Enter that confirms a Japanese IME conversion)                                                                                         | `lib/keys.ts`                                                          |
 | `titleMeta`, `useDocumentTitle`     | The title of each screen (the screen's name and the app name)                                                                                                                             | `lib/app-title.ts` and `lib/document-title.ts`                         |

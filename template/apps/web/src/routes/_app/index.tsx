@@ -18,21 +18,16 @@ function Greeting() {
   if (error) return <ErrorText testId="home-error">{error}</ErrorText>
   if (!hello) return <Loading label={t('common.loading')} />
   return (
-    <>
-      <h1 className="text-6xl font-bold tracking-tight sm:text-8xl" data-testid="home-hello">
-        {hello.message}
-      </h1>
-      <p className="text-muted-foreground">{t('home.caption')}</p>
-    </>
+    <h1 className="text-2xl font-semibold tracking-tight" data-testid="home-hello">
+      {hello.message}
+    </h1>
   )
 }
 
 function Home() {
   return (
-    <div className="flex w-full flex-col items-center gap-12" data-testid="home-page">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <Greeting />
-      </div>
+    <div className="flex w-full flex-col gap-8" data-testid="home-page">
+      <Greeting />
       <Notes />
     </div>
   )

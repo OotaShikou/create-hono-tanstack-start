@@ -18,7 +18,6 @@ export function LoginForm() {
   return (
     <CenterScreen testID="login">
       <Text style={styles.title}>{Constants.expoConfig?.name}</Text>
-      <Text style={styles.lead}>{t('auth.login.lead')}</Text>
       <EmailForm form={form} />
       {error && <LoadError error={error} onRetry={refetch} testID="login-options-error" />}
       {!options && !error && <Loading label={t('common.loading')} />}
@@ -108,7 +107,6 @@ function SocialButtons({
 
 const styles = StyleSheet.create({
   title: { color: colors.foreground, fontSize: 24, fontWeight: '600' },
-  lead: { color: colors.muted, fontSize: 14 },
   form: { alignSelf: 'stretch', gap: 12, marginTop: 12 },
   field: { gap: 6 },
   label: { color: colors.foreground, fontSize: 14, fontWeight: '500' },

@@ -31,7 +31,7 @@ export const failureOf = async (
 }
 
 export const sessionFailure = (error: { status?: number } | null) =>
-  error?.status === undefined ? t('rpc.network') : t('rpc.server', { status: error.status })
+  error?.status === undefined ? t('rpc.network') : t('rpc.server')
 
 export const signInWithEmail = (client: AuthClient, email: string, password: string) =>
   failureOf(() => client.signIn.email({ email, password }), t('auth.signInFailed'))

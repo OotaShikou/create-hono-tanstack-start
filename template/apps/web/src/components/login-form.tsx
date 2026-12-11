@@ -39,12 +39,7 @@ export function LoginForm({ callbackError, signup }: { callbackError?: string; s
 
   return (
     <div className="flex w-full max-w-xs flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{APP_TITLE}</h1>
-        <p className="text-sm text-muted-foreground">
-          {t(signup ? 'auth.login.signUpLead' : 'auth.login.lead')}
-        </p>
-      </div>
+      <h1 className="text-2xl font-semibold tracking-tight">{APP_TITLE}</h1>
       <div className="flex flex-col items-center gap-3">
         <EmailForm form={form} signup={signup} callbackError={callbackError} />
         {optionsError && (

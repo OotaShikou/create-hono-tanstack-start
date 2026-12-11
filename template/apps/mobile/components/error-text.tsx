@@ -4,8 +4,8 @@ import { colors } from '../lib/theme'
 
 export function ErrorText({ children, testID }: { children: ReactNode; testID?: string }) {
   return (
-    <Text style={styles.error} testID={testID}>
-      ⚠️ {children}
+    <Text accessibilityRole="alert" style={styles.error} testID={testID}>
+      {children}
     </Text>
   )
 }

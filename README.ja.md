@@ -81,6 +81,14 @@ DB の中身を見るのは、どの公開先でも `pnpm db:studio`（Drizzle S
 
 入るものの一覧: pnpm + turbo のモノレポ、`apps/api`（Hono + Drizzle + better-auth）、`apps/web`（TanStack Start + Tailwind CSS v4 + shadcn/ui + TanStack Query）、`apps/mobile`（Expo。画面と同じログインとメモ）、`packages/rpc`（Hono RPC の型つきフック）、`packages/i18n`（日本語と英語の文言）、ESLint / Prettier / husky（コミットと push の前の確かめ）、`e2e/web`（画面の確かめ。Playwright。`pnpm e2e:web` で手で流す）と、Expo があるときは `apps/mobile/.maestro`（スマホのアプリの確かめ。Maestro。`pnpm e2e:mobile`）、VS Code の設定、GitHub Actions（開発中の push と pull request では回らず、`main` に入ったときに回る。CI と、Cloudflare では、CI が通ったときだけ `pnpm deploy:cf` まで流す `deploy.yml`）、`pnpm score`（コードの点数（目安）。簡潔さ・重複・要所の決まり・型と lint の 4 項目を、道具と数字で測る。`tools/score.mjs`）、`CLAUDE.md` / `AGENTS.md`。AWS と Node.js のサーバでは、画面と API を 1 つにまとめた Node.js のサーバ（`apps/server`）も入ります。手元用の秘密の値と、公開用の秘密の値は、作るときに別々の乱数で入れます。使い方は、作られたフォルダの `README.md` にあります。
 
+## 0.6.1 で変わったこと
+
+- Cloudflare のアプリ（Cloudflare + SQLite・Cloudflare + PostgreSQL・`--platform`）の、Cloudflare の CLI `cf` と、Vite のプラグイン `@cloudflare/vite-plugin` を、リリース候補版から正式版に上げました。`apps/api` と `apps/web` で、`cf` は `^1.0.0`（前は `^1.0.0-rc.7`）、`@cloudflare/vite-plugin` は `^2.0.0`（前は `^2.0.0-rc.8`）です。アプリが使っているコマンドと設定は、正式版でも同じなので、この変更は、ほかの所に触れていません。AWS と Node.js のサーバのアプリは、この変更では変わりません
+- 公開から 1 日たっていない版は入れない、という pnpm の既定の決まりは、ゆるめていません。`pnpm-workspace.yaml` に、例外も書いていません。範囲はリリース候補版を含まず、そのうえで、入れてよい（公開から 1 日たった）いちばん新しい版を、pnpm が選びます。作ったアプリで、`cf` 1.0.0 と `@cloudflare/vite-plugin` 2.0.1 でも、`cf` 1.1.0 と `@cloudflare/vite-plugin` 2.0.3 でも、`pnpm e2e:web` が通りました
+- Cloudflare のアプリの、公開の手順の不具合を直しました。`deploy.cf.mjs` は、`apps/api/.env.deploy` に `BETTER_AUTH_URL` と `WEB_ORIGIN`（`--platform` は `WEB_ORIGIN` だけ）を書き足して、サーバをもう一度公開します。GitHub Actions は、登録していない Variables を空の環境変数にして渡し、`cf deploy --secrets-file` は、同じ名前の環境変数で、ファイルの値を上書きするので、書き足した値が、空で上がるおそれがありました。書き足した値を、環境変数にも入れるようにしました。`test.mjs` が、`pnpm` と `cf` の代わりを置いて手順を動かし、ファイルと環境変数が食い違うと落ちます
+- 見本の画面から、機械が作ったような飾りを消しました。ホーム: API から届いたあいさつを、ふつうの見出しの大きさにして、届き方の説明は出しません（作られるアプリの `README.md` に移しました）。空の状態: 1 行の文だけ（破線の枠・丸いアイコン・ボタンはなし）。ログイン: ボタンの上の、同じことを言う 1 行を消しました。失敗の文: HTTP の番号やサーバのログのことを書かず、スマホアプリのエラーの文頭の絵文字も消しました。検索や共有に出る説明は、アプリの名前を使った、ふつうの 1 文に。`--platform`: 紹介のページの料金は、3 枚のカードでなく、区切りの線で分けました。色は、もともと無彩色なので変えていません（`globals.css` の、使われていなかった暗い側の藍だけ、無彩色にしました）。作られるアプリの `CLAUDE.md` に、節「AI っぽい見た目を、避ける」を足しました（あとから AI が足す画面にも、同じ決まりが効きます）
+- 前に作ったアプリは、自動では変わりません。`cf` を正式版に上げるなら、`pnpm update -r cf @cloudflare/vite-plugin` を流します。ほかの変更は、新しく作ったアプリと見比べてください。確かめたこと・確かめていないことは、`CHANGELOG.md` にあります
+
 ## 0.6.0 で変わったこと
 
 - 作るアプリから、単体テストを外しました。なくなったもの: テストの見本（`apps/api/tests/`）・`vitest`（と、テストだけが使っていた `miniflare`）・`vitest.config.ts`・`test` のスクリプト・husky の pre-push と GitHub Actions の CI にあった `pnpm test`。理由は、確かめを、アプリを実際に動かして（E2E で）するようにしたためです。作られるアプリの `CLAUDE.md` と `README.md` に、そう書いてあります

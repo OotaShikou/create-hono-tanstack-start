@@ -52,7 +52,10 @@ export const Route = createRootRouteWithContext<{ i18n: I18n }>()({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { title: APP_TITLE },
-      { name: 'description', content: match.context.i18n.t('home.description') },
+      {
+        name: 'description',
+        content: match.context.i18n.t('home.description', { name: APP_TITLE }),
+      },
     ],
     links: [
       { rel: 'stylesheet', href: geistCss },
