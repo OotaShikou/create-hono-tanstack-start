@@ -102,7 +102,7 @@ Cloudflare の操作は、公式の [`cf` コマンド](https://developers.cloud
 - 秘密の値を変えたときも、`apps/api/.env.deploy` を直して `pnpm deploy:cf` を流します。サーバだけを入れ替えるなら `pnpm --filter @app/api run deploy --secrets-file .env.deploy` です。`--secrets-file` を付けない `pnpm --filter @app/api run deploy` は、秘密の値はそのままで、DB の用意と migration、コードの入れ替えだけをします
 - 画面だけを入れ替えるなら `VITE_API_URL=<サーバの URL> pnpm --filter @app/web run deploy` です。`VITE_API_URL` が無いと、`localhost` を向いたまま公開してしまわないように、ビルドが止まります
 - 公開の前に形だけ確かめるなら `pnpm --filter @app/api exec cf deploy --dry-run`（ログインは要りません）。空実行は、ログインの情報を読まず、Cloudflare の API を呼ばず、DB などの資源も作りません。外に出るのは、下の匿名の使用状況と、1 日に 1 回までの `cf` の新しい版の問い合わせ（npm。CI では動きません）だけです
-- `cf` は匿名の使用状況を送ります。止めるときは、環境変数 `CF_SEND_TELEMETRY=false`（か `DO_NOT_TRACK=1`）を付けます
+- `cf` は匿名の使用状況を送ります。止めるときは、環境変数 `CF_SEND_TELEMETRY=false`（か `DO_NOT_TRACK=1`）を付けます。この 2 つは `turbo.json` の `globalPassThroughEnv` に書いてあるので、`pnpm dev`・`pnpm typecheck` のように turbo を通るコマンドでも、`cf` に届きます。turbo は、`turbo.json` に書いていない環境変数をタスクに渡さないので、`pnpm dev` にほかの環境変数を渡したいときは、`turbo.json` の `dev` の `passThroughEnv` に、その名前を足します
 
 ### GitHub Actions で、main に入るたびに公開する
 

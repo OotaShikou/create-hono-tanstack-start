@@ -102,7 +102,7 @@ Things to watch for:
 - The same goes for changing a secret: edit `apps/api/.env.deploy` and run `pnpm deploy:cf`. To redeploy only the server, run `pnpm --filter @app/api run deploy --secrets-file .env.deploy`. `pnpm --filter @app/api run deploy` without `--secrets-file` leaves the secrets as they are and only prepares the database, applies migrations, and replaces the code
 - To redeploy only the web app, run `VITE_API_URL=<server URL> pnpm --filter @app/web run deploy`. Without `VITE_API_URL`, the build stops so that you do not deploy a build that still points at `localhost`
 - To check the deploy setup before deploying, run `pnpm --filter @app/api exec cf deploy --dry-run` (no sign-in needed). The dry run does not read your sign-in credentials, does not call the Cloudflare API, and does not create resources such as a database. The only things that go out are the anonymous usage data (see the next item) and a check for a newer version of `cf` (npm; at most once a day; it does not run in CI)
-- `cf` sends anonymous usage data. To turn it off, set the environment variable `CF_SEND_TELEMETRY=false` (or `DO_NOT_TRACK=1`)
+- `cf` sends anonymous usage data. To turn it off, set the environment variable `CF_SEND_TELEMETRY=false` (or `DO_NOT_TRACK=1`). Both names are listed in `globalPassThroughEnv` in `turbo.json`, so they also reach `cf` through commands that run turbo, such as `pnpm dev` and `pnpm typecheck`. turbo does not pass environment variables that `turbo.json` does not list to its tasks, so to pass other variables to `pnpm dev`, add their names to `passThroughEnv` of `dev` in `turbo.json`
 
 ### Deploy on every merge to main with GitHub Actions
 

@@ -81,6 +81,12 @@ DB の中身を見るのは、どの公開先でも `pnpm db:studio`（Drizzle S
 
 入るものの一覧: pnpm + turbo のモノレポ、`apps/api`（Hono + Drizzle + better-auth）、`apps/web`（TanStack Start + Tailwind CSS v4 + shadcn/ui + TanStack Query）、`apps/mobile`（Expo。画面と同じログインとメモ）、`packages/rpc`（Hono RPC の型つきフック）、`packages/i18n`（日本語と英語の文言）、ESLint / Prettier / husky（コミットと push の前の確かめ）、`e2e/web`（画面の確かめ。Playwright。`pnpm e2e:web` で手で流す）と、Expo があるときは `apps/mobile/.maestro`（スマホのアプリの確かめ。Maestro。`pnpm e2e:mobile`）、VS Code の設定、GitHub Actions（開発中の push と pull request では回らず、`main` に入ったときに回る。CI と、Cloudflare では、CI が通ったときだけ `pnpm deploy:cf` まで流す `deploy.yml`）、`pnpm score`（コードの点数（目安）。簡潔さ・重複・要所の決まり・型と lint の 4 項目を、道具と数字で測る。`tools/score.mjs`）、`CLAUDE.md` / `AGENTS.md`。AWS と Node.js のサーバでは、画面と API を 1 つにまとめた Node.js のサーバ（`apps/server`）も入ります。手元用の秘密の値と、公開用の秘密の値は、作るときに別々の乱数で入れます。使い方は、作られたフォルダの `README.md` にあります。
 
+## 0.6.2 で変わったこと
+
+- Cloudflare のアプリ（Cloudflare + SQLite・Cloudflare + PostgreSQL・`--platform`）の不具合を直しました。`cf` が送る匿名の使用状況を止める環境変数（`CF_SEND_TELEMETRY=false` と `DO_NOT_TRACK=1`）が、`pnpm dev`・`pnpm typecheck`・`pnpm build` のように turbo を通るコマンドでは、`cf` に届いていませんでした（turbo は、`turbo.json` に書いていない環境変数を、タスクに渡さないためです）。`turbo.json` の `globalPassThroughEnv` に、この 2 つを書いたので、届くようになります。AWS と Node.js のサーバのアプリは、この変更では変わりません
+- 作られるアプリの `README.md` に、この 2 つが turbo を通っても届くことと、`pnpm dev` にほかの環境変数を渡したいときは、`turbo.json` の `dev` の `passThroughEnv` に、その名前を足すことを書きました
+- 前に作ったアプリは、自動では変わりません。turbo を通っても止めたいなら、`turbo.json` の `"ui": "tui",` の次の行に、`"globalPassThroughEnv": ["CF_SEND_TELEMETRY", "DO_NOT_TRACK"],` を足します。確かめたこと・確かめていないことは、`CHANGELOG.md` にあります
+
 ## 0.6.1 で変わったこと
 
 - Cloudflare のアプリ（Cloudflare + SQLite・Cloudflare + PostgreSQL・`--platform`）の、Cloudflare の CLI `cf` と、Vite のプラグイン `@cloudflare/vite-plugin` を、リリース候補版から正式版に上げました。`apps/api` と `apps/web` で、`cf` は `^1.0.0`（前は `^1.0.0-rc.7`）、`@cloudflare/vite-plugin` は `^2.0.0`（前は `^2.0.0-rc.8`）です。アプリが使っているコマンドと設定は、正式版でも同じなので、この変更は、ほかの所に触れていません。AWS と Node.js のサーバのアプリは、この変更では変わりません

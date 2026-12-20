@@ -33,6 +33,7 @@ const CLOUDFLARE_ONLY = /cloudflare|workerd|wrangler|\bcf\b/i
 const NOT_CLOUDFLARE =
   /cloudflare|workerd|wrangler|hyperdrive|miniflare|dev\.vars|workers\.dev|\bcf\b|\bd1\b/i
 const CLOUDFLARE_PACKAGES = ['cf', '@cloudflare/vite-plugin']
+const TELEMETRY_VARIABLES = ['CF_SEND_TELEMETRY', 'DO_NOT_TRACK']
 const OWN_LOGIN_PATHS = [
   'apps/api/src/auth.ts',
   'apps/api/src/db/schema/auth.ts',
@@ -774,6 +775,13 @@ const checkDeployScripts = (dir, deploy, db) => {
       assert.equal(name in rootScripts, other === deploy, `${deploy}: ${name}`)
   if (deploy === 'cloudflare' && db === 'sqlite')
     assert.ok(!('db:migrate:remote' in scriptsOf('apps', 'api')), 'apps/api の db:migrate:remote')
+  const passed = readJson(dir, 'turbo.json').globalPassThroughEnv ?? []
+  for (const name of TELEMETRY_VARIABLES)
+    assert.equal(
+      passed.includes(name),
+      deploy === 'cloudflare',
+      `${deploy}: turbo.json の globalPassThroughEnv の ${name}`,
+    )
 }
 
 const checkCloudflarePackages = (dir, files, deploy) => {

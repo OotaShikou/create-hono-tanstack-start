@@ -1,6 +1,7 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "ui": "tui",
+  "globalPassThroughEnv": ["CF_SEND_TELEMETRY", "DO_NOT_TRACK"],
   "tasks": {
     "dev": {
       "cache": false,
