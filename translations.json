@@ -94,6 +94,8 @@
   "押す・入力する部品（{{name}}）には、E2E 用の ID（{{attribute}}）を付ける": "Give parts you press or type into ({{name}}) an ID for E2E ({{attribute}})",
   "アカウントを作り、ログインし直して、メモを足して消す": "Create an account, sign in again, then add and delete a note",
   "ログインしていない人は、守られたページも API も開けない": "A signed-out visitor cannot open protected pages or the API",
+  "ログインの口は、残す口か閉じた口のどちらかに入っていて、口が増えたら落ちる": "Every sign-in endpoint is either kept or closed, and a new endpoint makes this fail",
+  "閉じた口は、ログインした状態でも 404 で、残した口の /get-session は 200": "Closed endpoints return 404 even when signed in, and the kept /get-session returns 200",
   "Maestro が入っていません。入れ方: https://docs.maestro.dev/getting-started/installing-maestro": "Maestro is not installed. How to install it: https://docs.maestro.dev/getting-started/installing-maestro",
   "今はしない|Not Now": "Not Now"
 }

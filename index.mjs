@@ -507,6 +507,10 @@ const scaffold = ({ target, name, deploy, db, dockerDb, expo, platform }) => {
   else rmSync(join(target, 'apps', 'mobile'), { recursive: true, force: true })
   if (platform) {
     for (const path of OWN_LOGIN_PATHS) rmSync(join(target, path), { recursive: true, force: true })
+    const api = join(target, 'apps', 'api', 'package.json')
+    const pkg = JSON.parse(read(api))
+    delete pkg.exports?.['./auth']
+    writeFileSync(api, `${JSON.stringify(pkg, null, 2)}\n`)
     const home = join(target, PLATFORM_HOME.from)
     writeFileSync(join(target, PLATFORM_HOME.to), read(home).replace(...PLATFORM_HOME.route))
     rmSync(home)
