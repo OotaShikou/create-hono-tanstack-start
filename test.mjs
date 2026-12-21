@@ -689,6 +689,23 @@ const checkNoTests = (dir, files) => {
 
 const SEARCH_BY_TEXT = /getByText|getByRole|getByLabel|getByPlaceholder|getByTitle|getByAltText/
 
+const E2E_SPECS = ['notes.spec.ts', 'guard.spec.ts', 'auth-surface.spec.ts']
+
+const USED_AUTH_PATHS = ['/get-session', '/sign-in/email', '/sign-up/email', '/sign-out']
+
+const checkAuthSurface = (dir, { expo }) => {
+  assert.deepEqual(readJson(dir, 'apps/api/package.json').exports['./auth'], {
+    types: './src/auth.ts',
+    import: './src/auth.ts',
+  })
+  const auth = readText(dir, 'apps/api/src/auth.ts')
+  assert.match(auth, /^export const CLOSED_PATHS = \[$/m, 'auth.ts: CLOSED_PATHS を export する')
+  assert.match(auth, /^ {4}disabledPaths: CLOSED_PATHS,$/m, 'auth.ts: disabledPaths に渡す')
+  const spec = readText(dir, 'e2e/web/auth-surface.spec.ts')
+  assert.equal(spec.includes("  '/expo-authorization-proxy',\n"), expo, 'KEPT の Expo の口')
+  for (const path of USED_AUTH_PATHS) assert.ok(spec.includes(`  '${path}',\n`), `KEPT に ${path}`)
+}
+
 const checkE2e = (dir, { expo }) => {
   const scripts = readJson(dir, 'package.json').scripts
   assert.equal(scripts['e2e:web'], 'pnpm --filter @app/e2e-web e2e')
@@ -699,13 +716,14 @@ const checkE2e = (dir, { expo }) => {
   assert.match(web.devDependencies['@playwright/test'], /^\d+\.\d+\.\d+$/, 'Playwright の版は固定')
   assert.equal(web.devDependencies['@app/api'], 'workspace:*')
   assert.match(readText(dir, 'pnpm-workspace.yaml'), /^ {2}- 'e2e\/\*'$/m)
-  for (const file of ['tsconfig.json', 'playwright.config.ts', 'notes.spec.ts', 'guard.spec.ts'])
+  for (const file of ['tsconfig.json', 'playwright.config.ts', ...E2E_SPECS])
     assert.ok(existsSync(join(dir, 'e2e/web', file)), `e2e/web/${file}`)
   const config = readText(dir, 'e2e/web/playwright.config.ts')
   assert.match(config, /from '@app\/api\/limits'/)
   assert.match(config, /gracefulShutdown: \{ signal: 'SIGTERM'/)
-  for (const spec of ['notes.spec.ts', 'guard.spec.ts'])
+  for (const spec of E2E_SPECS)
     assert.doesNotMatch(readText(dir, 'e2e/web', spec), SEARCH_BY_TEXT, `${spec}: ID で探す`)
+  checkAuthSurface(dir, { expo })
   for (const file of [...filesOf(join(dir, '.husky')), ...filesOf(join(dir, '.github'))])
     assert.doesNotMatch(readText(file), /e2e/i, `${relative(dir, file)}: E2E を流さない`)
   const eslint = readText(dir, 'eslint.config.mjs')
@@ -1568,6 +1586,7 @@ const checkPlatformProject = (dir, { name, platform }) => {
   assert.doesNotMatch(text, /メモの上/)
   for (const path of [...OWN_LOGIN_PATHS, PLATFORM_MOVED_HOME])
     assert.ok(!existsSync(join(dir, path)), path)
+  assert.equal(readJson(dir, 'apps/api/package.json').exports['./auth'], undefined)
   for (const path of PLATFORM_FILES) assert.ok(existsSync(join(dir, path)), path)
   assert.ok(!existsSync(join(dir, 'apps/mobile')))
   for (const file of files.filter(isPackageJson)) {

@@ -16,7 +16,7 @@ npm create hono-tanstack-start@latest
 
 - **画面と API が、型でつながる**: `apps/web`（TanStack Start + Tailwind CSS v4 + shadcn/ui + TanStack Query）と `apps/api`（Hono + Drizzle）を、`packages/rpc`（Hono RPC の型つきフック）でつなぎます
 - **依存は、1 か所に登録する**: `apps/api/src/container.ts` に部品（メモの model・ログインなど）を登録し、ルートは `c.var.di.get('notes')` のように受け取ります（[InferDI](https://inferdi.com)。型は登録から付き、クラスもデコレータも使いません）
-- **ログインと、動く見本**: better-auth（メールアドレスとパスワード。Google と GitHub は、設定を入れたときだけ）。ログインした人が、自分のメモを足したり消したりできる小さな形です
+- **ログインと、動く見本**: better-auth（メールアドレスとパスワード。Google と GitHub は、設定を入れたときだけ）。ログインした人が、自分のメモを足したり消したりできる小さな形です。見本が使わないログインの口は、閉じてあります（404 を返します）
 - **公開先は、1 つ選ぶ**: Cloudflare（Workers）・AWS（CloudFront + Lambda + RDS）・Node.js のサーバ（Docker）。選んだ公開先に要るファイル・依存・コマンドだけが入り、AWS と Node.js のサーバには、Cloudflare のものが 1 つも出ません。Cloudflare への公開は、`pnpm deploy:cf` の 1 コマンドです
 - **DB を選べる**: PostgreSQL か SQLite（Cloudflare では D1）。手元の PostgreSQL は、何も入れずに動きます（PGlite）
 - **AI に、そのまま任せられる**: 作りの決まりを書いた `CLAUDE.md` と `AGENTS.md`、コミットと push の前の確かめ（husky。型・ESLint・Prettier）、コードの点数（目安）を測る `pnpm score` が入ります。単体テストは入れていません。動きは、アプリを実際に動かして（E2E で）確かめます。画面は Playwright（`pnpm e2e:web`）、スマホのアプリは Maestro（`pnpm e2e:mobile`）です。押す・入力する部品に ID（`data-testid`・`testID`）が無いと ESLint が落とすので、E2E が部品を探せます
@@ -80,6 +80,12 @@ DB の中身を見るのは、どの公開先でも `pnpm db:studio`（Drizzle S
 手元の番号（画面 3000・サーバ 8787）は、作ったアプリの `apps/api/src/limits.ts` の `WEB_PORT` と `API_PORT` の 1 か所で決まります。同じ PC の別のアプリと重なるときは、ここだけを変えます（`--platform` で作ったアプリは、手元のプラットフォームの番号も、同じファイルの `PLATFORM_WEB_PORT`（画面。3200）と `PLATFORM_API_PORT`（サーバ。8987）にあります）。手元の秘密のファイル（`apps/api/.dev.vars` か `.env`）は git に入らないので、GitHub から取ってきた直後には無いのですが、無ければ `pnpm dev` が作ります。
 
 入るものの一覧: pnpm + turbo のモノレポ、`apps/api`（Hono + Drizzle + better-auth）、`apps/web`（TanStack Start + Tailwind CSS v4 + shadcn/ui + TanStack Query）、`apps/mobile`（Expo。画面と同じログインとメモ）、`packages/rpc`（Hono RPC の型つきフック）、`packages/i18n`（日本語と英語の文言）、ESLint / Prettier / husky（コミットと push の前の確かめ）、`e2e/web`（画面の確かめ。Playwright。`pnpm e2e:web` で手で流す）と、Expo があるときは `apps/mobile/.maestro`（スマホのアプリの確かめ。Maestro。`pnpm e2e:mobile`）、VS Code の設定、GitHub Actions（開発中の push と pull request では回らず、`main` に入ったときに回る。CI と、Cloudflare では、CI が通ったときだけ `pnpm deploy:cf` まで流す `deploy.yml`）、`pnpm score`（コードの点数（目安）。簡潔さ・重複・要所の決まり・型と lint の 4 項目を、道具と数字で測る。`tools/score.mjs`）、`CLAUDE.md` / `AGENTS.md`。AWS と Node.js のサーバでは、画面と API を 1 つにまとめた Node.js のサーバ（`apps/server`）も入ります。手元用の秘密の値と、公開用の秘密の値は、作るときに別々の乱数で入れます。使い方は、作られたフォルダの `README.md` にあります。
+
+## 0.6.3 で変わったこと
+
+- 作られるアプリは、使わないログインの口を、はじめから閉じるようになりました。better-auth は HTTP に 31 本の口（Expo なしでは 30 本）を出しますが、見本の画面が使うのは、登録・ログイン・ログアウト・ログインの確認と、Google・GitHub でのログインの行き帰り（Expo ありでは `/expo-authorization-proxy` も）だけです。残りは、開いたまま作られていました。たとえば、ログインした人なら、だれでも、別の Google・GitHub のアカウントを自分の利用者に足せる口（`/link-social`）があり、盗まれた 1 回のログインから居座る道になります。使っていない 22 本（`apps/api/src/auth.ts` の `CLOSED_PATHS`。better-auth の `disabledPaths` に渡します）は、404 を返します。`GET /reset-password/:token` だけは、`disabledPaths` が道の完全一致で、道に `:` が入るため閉じられず残りますが、再設定のメールを送る設定が無いので、`?error=INVALID_TOKEN` を付けて信頼する戻り先へ返すだけです
+- 通し検証 `e2e/web/auth-surface.spec.ts` を足しました。確かめは 2 つで、better-auth が出す口が、どれも、残す口（`KEPT`）か閉じた口（`CLOSED_PATHS`）のどちらかに入っていること（better-auth を上げて口が増えると、`pnpm e2e:web` が落ちます）と、閉じた口が、ログインした状態でも 404 になることです。作られるアプリの `README.md` と `CLAUDE.md` に、口が要る機能（パスワードを変える・名前を変える・アカウントを消す）を足すときの手順と、アカウントを消す機能を足すときの注意（better-auth の既定では、ログインして 1 日以内なら、パスワードなしの要求でもアカウントが消えます）を書きました
+- 前に作ったアプリは、自動では変わりません。同じ守りを手で足す手順は、`CHANGELOG.md` にあります
 
 ## 0.6.2 で変わったこと
 

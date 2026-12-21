@@ -104,6 +104,26 @@ TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（b
 
 どちらも、値を入れてサーバを起こし直すと、ボタンが出ます。
 
+**ログインの口**: better-auth が HTTP に出す入り口のうち、この見本の画面が使うのは、登録・ログイン・ログアウト・ログインの確認（と、Google・GitHub でのログインの行き帰り）だけです。使わない口は、`apps/api/src/auth.ts` の `CLOSED_PATHS` を better-auth の `disabledPaths` に渡して閉じてあり、404 を返します。使わない口を開けたままにすると、たとえば、ログインした人なら、だれでも別の Google・GitHub のアカウントを自分の利用者に足せる口（`/link-social`）があり、盗まれた 1 回のログインから居座る道になるためです。
+
+- 残す口は、通し検証 `e2e/web/auth-surface.spec.ts` の `KEPT` に書いてあります。この通し検証は、どの口も、`KEPT` か `CLOSED_PATHS` のどちらか 1 つに入っていること、閉じた口は、ログインした状態でも 404 になることを確かめます
+- パスワードを変える・名前を変える・アカウントを消す・ほかのサービスとつなぐ、といった機能を足すときは、その口を、`CLOSED_PATHS` から `KEPT` に移します。better-auth を上げて口が増えたときは、`pnpm e2e:web` が落ちるので、使う口は `KEPT`、使わない口は `CLOSED_PATHS` に入れます
+- スマホアプリ（Expo）の Google・GitHub でのログインのために、`/expo-authorization-proxy` も残してあります
+- `GET /reset-password/:token` だけは、閉じていません。`disabledPaths` は道の完全一致で、道に `:` が入るこの口は閉じられないためです。パスワードの再設定のメールを送る設定が入っていないので、トークンは作られず、どんなトークンを送っても、信頼する戻り先へ `?error=INVALID_TOKEN` を付けて返すだけです（信頼しない戻り先は 403 です）
+
+**アカウントを消す機能を足すとき**: better-auth の既定のままだと、ログインして 1 日以内なら、パスワードなしの要求でもアカウントが消えます（画面でパスワードを聞いても、サーバは聞きません）。`user.deleteUser.enabled` を `true` にして `/delete-user` を開けるときは、あわせて、`hooks.before` で、パスワードの無い要求を断ります。例（`apps/api/src/auth.ts` に足す）:
+
+```ts
+import { APIError, createAuthMiddleware } from 'better-auth/api'
+
+const requirePasswordToDelete = createAuthMiddleware(async (ctx) => {
+  if (ctx.path === '/delete-user' && !ctx.body?.password)
+    throw new APIError('BAD_REQUEST', { code: 'INVALID_PASSWORD', message: 'Invalid password' })
+})
+```
+
+`betterAuth({ … })` の `hooks: { before: requirePasswordToDelete }` に渡します。
+
 サーバが読む値:
 
 | 名前                                        | 意味                                                                             |
@@ -163,7 +183,7 @@ TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（b
 
 単体テストは、入れていません。動きは、アプリを実際に動かして（E2E で）確かめます。
 
-**画面（Playwright）**: `pnpm e2e:web` を流すと、サーバ（`pnpm --filter @app/api dev`）と画面（`pnpm --filter @app/web dev`）を、もう起きていればそれを使い、無ければ起こして、Chromium で `e2e/web/` の流れを通します。見本は 2 つです。`notes.spec.ts` は、アカウントを作る → ログインし直す → メモを足す → 消す。`guard.spec.ts` は、ログインしていない人が、守られたページも API も開けないこと（ログインが要るルートを足したら、ここに、ログインなしで 401 になることを足します）。
+**画面（Playwright）**: `pnpm e2e:web` を流すと、サーバ（`pnpm --filter @app/api dev`）と画面（`pnpm --filter @app/web dev`）を、もう起きていればそれを使い、無ければ起こして、Chromium で `e2e/web/` の流れを通します。見本は 3 つです。`notes.spec.ts` は、アカウントを作る → ログインし直す → メモを足す → 消す。`guard.spec.ts` は、ログインしていない人が、守られたページも API も開けないこと（ログインが要るルートを足したら、ここに、ログインなしで 401 になることを足します）。`auth-surface.spec.ts` は、ログインの口が、残す口か閉じた口のどちらかに入っていることと、閉じた口は、ログインした状態でも 404 になること（口が増えたら落ちます。詳しくは「ログインを設定する」にあります）。
 
 - 確かめに使うアカウントは、でたらめなメールアドレスで作ります。アカウントを消す機能は無いので、手元の DB に残ります（メモは、確かめの中で消します）
 - 番号は `apps/api/src/limits.ts` の `WEB_PORT` と `API_PORT` です。ほかのアプリが同じ番号で動いていると、そのアプリに繋がるので、番号を変えるか、そのアプリを止めてから流します

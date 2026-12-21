@@ -104,6 +104,26 @@ Sign-in uses [better-auth](https://www.better-auth.com/). With no setup, you can
 
 For either provider, set the values and restart the server, and the button appears.
 
+**Sign-in endpoints**: Of the HTTP entry points that better-auth exposes, the web app of this sample uses only sign-up, sign-in, sign-out and the sign-in check (and the round trip for signing in with Google or GitHub). The endpoints that are not used are closed by giving `CLOSED_PATHS` in `apps/api/src/auth.ts` to better-auth's `disabledPaths`, and they answer 404. An endpoint left open without being used is a risk: for example, any signed-in person can add another Google or GitHub account to their user through `/link-social`, which becomes a way to stay in after a single stolen sign-in.
+
+- The endpoints that are kept are `KEPT` in the E2E check `e2e/web/auth-surface.spec.ts`. That check confirms that every endpoint is in exactly one of `KEPT` and `CLOSED_PATHS`, and that a closed endpoint answers 404 even when signed in
+- When you add a feature that needs an endpoint (changing the password, changing the name, deleting the account, connecting another service), move that endpoint from `CLOSED_PATHS` to `KEPT`. When better-auth is upgraded and new endpoints appear, `pnpm e2e:web` fails; put each new endpoint in `KEPT` if it is used and in `CLOSED_PATHS` if not
+- The mobile app (Expo) also needs `/expo-authorization-proxy` to sign in with Google or GitHub, so that endpoint is kept as well
+- Only `GET /reset-password/:token` is not closed. `disabledPaths` matches a path exactly, and this path contains `:`, so it cannot be closed. No password reset email is configured, so no token is ever created; whatever token is sent, it only returns to a trusted return URL with `?error=INVALID_TOKEN` (an untrusted return URL gets 403)
+
+**When you add a feature to delete the account**: With better-auth's defaults, a signed-in person within a day of signing in can delete the account with a request that carries no password (even if the screen asks for the password, the server does not). When you open `/delete-user` with `user.deleteUser.enabled` set to `true`, also refuse a request that has no password, in `hooks.before`. An example (add it to `apps/api/src/auth.ts`):
+
+```ts
+import { APIError, createAuthMiddleware } from 'better-auth/api'
+
+const requirePasswordToDelete = createAuthMiddleware(async (ctx) => {
+  if (ctx.path === '/delete-user' && !ctx.body?.password)
+    throw new APIError('BAD_REQUEST', { code: 'INVALID_PASSWORD', message: 'Invalid password' })
+})
+```
+
+Pass it as `hooks: { before: requirePasswordToDelete }` in `betterAuth({ … })`.
+
 Values the server reads:
 
 | Name                                        | Meaning                                                                                                               |
@@ -163,7 +183,7 @@ To check, run `pnpm dev`, send about 40 requests at the same time, alternating `
 
 Unit tests are not included. Check how the app behaves by running it for real (end to end).
 
-**The web app (Playwright)**: `pnpm e2e:web` uses the server (`pnpm --filter @app/api dev`) and the web app (`pnpm --filter @app/web dev`) if they are already running, starts them if not, and goes through the flows in `e2e/web/` with Chromium. There are two samples. `notes.spec.ts` creates an account → signs in again → adds a note → deletes it. `guard.spec.ts` checks that a person who is not signed in cannot open a protected page or the API (when you add a route that requires sign-in, add a check here that it returns 401 without signing in).
+**The web app (Playwright)**: `pnpm e2e:web` uses the server (`pnpm --filter @app/api dev`) and the web app (`pnpm --filter @app/web dev`) if they are already running, starts them if not, and goes through the flows in `e2e/web/` with Chromium. There are three samples. `notes.spec.ts` creates an account → signs in again → adds a note → deletes it. `guard.spec.ts` checks that a person who is not signed in cannot open a protected page or the API (when you add a route that requires sign-in, add a check here that it returns 401 without signing in). `auth-surface.spec.ts` checks that every sign-in endpoint is either kept or closed, and that a closed endpoint answers 404 even when signed in (it fails when a new endpoint appears; see "Set up sign-in").
 
 - The accounts used for a check are created with random email addresses. The template has no way to delete an account, so they stay in the local database (the notes are deleted during the check)
 - The ports are `WEB_PORT` and `API_PORT` in `apps/api/src/limits.ts`. If another app is running on the same port, the check connects to that app, so change the ports or stop that app before you run it

@@ -9,6 +9,31 @@ import { authUrlOf, isLocal, trustedOrigins } from './origins'
 
 const DAY_SECONDS = 60 * 60 * 24
 
+export const CLOSED_PATHS = [
+  '/account-info',
+  '/change-email',
+  '/change-password',
+  '/delete-user',
+  '/delete-user/callback',
+  '/get-access-token',
+  '/link-social',
+  '/list-accounts',
+  '/list-sessions',
+  '/ok',
+  '/refresh-token',
+  '/request-password-reset',
+  '/reset-password',
+  '/revoke-other-sessions',
+  '/revoke-session',
+  '/revoke-sessions',
+  '/send-verification-email',
+  '/unlink-account',
+  '/update-session',
+  '/update-user',
+  '/verify-email',
+  '/verify-password',
+]
+
 const SECRET_MISSING =
   'BETTER_AUTH_SECRET が要ります。32 文字以上のランダムな値を、秘密の値として入れてください（手順は README.md）'
 
@@ -27,6 +52,7 @@ export function createAuth(env: Bindings) {
     secret: env.BETTER_AUTH_SECRET,
     baseURL: authUrlOf(env),
     basePath: '/api/auth',
+    disabledPaths: CLOSED_PATHS,
     account: {
       encryptOAuthTokens: true,
     },
