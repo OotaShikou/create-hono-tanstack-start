@@ -55,6 +55,7 @@ const PLATFORM_PLACEHOLDER = 'my-platform'
 const PLATFORM_TARGET = 'platform'
 const BRANCH = 'main'
 const LIMITS = join('apps', 'api', 'src', 'limits.ts')
+const AWS_SECRET = 'TF_VAR_better_auth_secret'
 const MOBILE_ONLY = /\bexpo\b|mobile/i
 const CLOUDFLARE_ONLY = /cloudflare|workerd|wrangler|\bcf\b/i
 const OWN_LOGIN_ONLY =
@@ -425,12 +426,14 @@ const targetNames = ({ db, dockerDb, deploy, platform }) => [
   ...(platform ? [PLATFORM_TARGET] : []),
 ]
 
-const writeEnvFile = (path, ...lines) =>
+const writeSecretFile = (path, name, ...lines) =>
   writeFileSync(
     path,
-    [`BETTER_AUTH_SECRET=${randomBytes(32).toString('base64url')}`, ...lines, ''].join('\n'),
+    [`${name}=${randomBytes(32).toString('base64url')}`, ...lines, ''].join('\n'),
     { mode: 0o600 },
   )
+
+const writeEnvFile = (path, ...lines) => writeSecretFile(path, 'BETTER_AUTH_SECRET', ...lines)
 
 const portsOf = (target, platform) => {
   const text = read(join(target, LIMITS))
@@ -469,7 +472,10 @@ const writeSecrets = ({ target, db, deploy, ports, platform }) => {
       ? [`POSTGRES_PASSWORD=${randomBytes(24).toString('hex')}`]
       : []),
   )
-  if (deploy === 'aws') writeEnvFile(join(target, '.env.aws'))
+  if (deploy === 'aws') {
+    writeSecretFile(join(target, '.env.aws'), AWS_SECRET, 'TF_STATE_BUCKET=', 'AWS_REGION=')
+    writeSecretFile(join(target, '.env.aws.local'), AWS_SECRET)
+  }
 }
 
 const withVariants = (text, targets) => {

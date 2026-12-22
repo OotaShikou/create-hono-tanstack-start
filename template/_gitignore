@@ -9,7 +9,6 @@ dist/
 test-results/
 
 data/
-cdk.out/
 
 .env
 .env.*
