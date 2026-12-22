@@ -139,7 +139,6 @@ export default tseslint.config(
       '**/.expo/**',
       '**/.turbo/**',
       '**/dist/**',
-      '**/cdk.out/**',
       '.claude/**',
       'apps/web/src/routeTree.gen.ts',
       'apps/web/src/components/ui/**',

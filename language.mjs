@@ -56,7 +56,7 @@ export const MESSAGES = {
     askDockerDb: '手元の PostgreSQL はどう動かしますか？',
     askExpo: 'Expo（スマホアプリ）も入れますか？',
     deployCloudflareHint: 'サーバと画面を Workers に出します',
-    deployAwsHint: 'CloudFront + Lambda + RDS',
+    deployAwsHint: 'CloudFront + API Gateway + Lambda + RDS',
     deployNodeLabel: 'Node.js のサーバ',
     deployNodeHint: 'Docker。自分のサーバや VPS に',
     awsNeedsPostgres: 'SQLite では選べません。PostgreSQL だけです',
@@ -133,7 +133,7 @@ export const MESSAGES = {
     secretPlatform:
       '手元用の秘密のファイル apps/api/.dev.vars と、公開用の apps/api/.env.deploy を作りました（git には入りません）。どちらも PLATFORM_SECRET は空です。プラットフォームの側と同じ値を書きます。',
     secretLocalEnv: '手元用の秘密を .env に作りました（git には入りません）。',
-    secretAws: 'AWS 用の秘密を .env.aws に作りました（git には入りません）。',
+    secretAws: 'AWS 用の秘密を .env.aws と .env.aws.local に作りました（git には入りません）。',
     deployCloudflare:
       'Cloudflare に公開するには pnpm deploy:cf を実行します。手順は README.md の「Cloudflare に公開する」にあります。',
     deployCloudflareDatabaseUrl:
@@ -141,7 +141,7 @@ export const MESSAGES = {
     deployAwsLocal:
       'AWS の手元（Floci）で試すには、Docker を動かして pnpm deploy:aws:local を実行します。',
     deployAws:
-      'AWS に公開するには pnpm deploy:aws を実行します。DB（RDS の PostgreSQL）も一緒にできます。手順は README.md の「AWS に公開する」にあります。',
+      'AWS に公開するには、.env.aws に TF_STATE_BUCKET と AWS_REGION を書いてから、pnpm deploy:aws を実行します。DB（RDS の PostgreSQL）も一緒にできます。手順は README.md の「AWS に公開する」にあります。',
     deployNode:
       'Node.js のサーバで公開するには、pnpm build:node のあと pnpm start を実行します。手順は README.md の「Node.js のサーバで公開する」にあります。',
     platformNote:
@@ -150,7 +150,7 @@ export const MESSAGES = {
 
   フォルダ      作る場所。「.」なら今のフォルダ（空のとき）に作る
   --lang        言語。ja（日本語）か en（English）。作るアプリの説明書きと、コードの中の文も、この言語になる。決めないと、対話のときは最初に聞き、--yes や端末につながっていないときは、パソコンの言語の設定で決める（ja で始まれば日本語、それ以外は英語）
-  --deploy      どこにデプロイするか。cloudflare（既定）・aws（CloudFront + Lambda + RDS）・node（Node.js のサーバ。Docker）。選んだ 1 つに合うものだけを作る
+  --deploy      どこにデプロイするか。cloudflare（既定）・aws（CloudFront + API Gateway + Lambda + RDS）・node（Node.js のサーバ。Docker）。選んだ 1 つに合うものだけを作る
   --db          DB の種類。postgres（既定）か sqlite（cloudflare では D1、node では libSQL）。aws は postgres（RDS）だけ
   --docker-db   手元の PostgreSQL を Docker で動かす（既定は、何も入れずに動く PGlite）。postgres のときだけ
   --no-expo     スマホアプリ（Expo）を入れない
@@ -188,7 +188,7 @@ export const MESSAGES = {
     askDockerDb: 'How do you want to run PostgreSQL locally?',
     askExpo: 'Include Expo (the mobile app)?',
     deployCloudflareHint: 'Deploys the server and the web app to Workers',
-    deployAwsHint: 'CloudFront + Lambda + RDS',
+    deployAwsHint: 'CloudFront + API Gateway + Lambda + RDS',
     deployNodeLabel: 'Node.js server',
     deployNodeHint: 'Docker, on your own server or VPS',
     awsNeedsPostgres: 'Not available with SQLite. PostgreSQL only',
@@ -264,14 +264,14 @@ export const MESSAGES = {
     secretPlatform:
       'Created the local secrets file apps/api/.dev.vars and the deploy file apps/api/.env.deploy (not committed to git). PLATFORM_SECRET is empty in both: set it to the same value as on the platform side.',
     secretLocalEnv: 'Created the local secrets in .env (not committed to git).',
-    secretAws: 'Created the AWS secrets in .env.aws (not committed to git).',
+    secretAws: 'Created the AWS secrets in .env.aws and .env.aws.local (not committed to git).',
     deployCloudflare:
       'To deploy to Cloudflare, run pnpm deploy:cf. The steps are in README.md, under "Deploy to Cloudflare".',
     deployCloudflareDatabaseUrl:
       'First, set DATABASE_URL in apps/api/.env.deploy to the connection string of the deployed PostgreSQL database.',
     deployAwsLocal: 'To try AWS locally (Floci), start Docker and run pnpm deploy:aws:local.',
     deployAws:
-      'To deploy to AWS, run pnpm deploy:aws. It also creates the database (PostgreSQL on RDS). The steps are in README.md, under "Deploy to AWS".',
+      'To deploy to AWS, write TF_STATE_BUCKET and AWS_REGION in .env.aws, then run pnpm deploy:aws. It also creates the database (PostgreSQL on RDS). The steps are in README.md, under "Deploy to AWS".',
     deployNode:
       'To deploy to a Node.js server, run pnpm build:node and then pnpm start. The steps are in README.md, under "Deploy to a Node.js server".',
     platformNote:
@@ -280,7 +280,7 @@ export const MESSAGES = {
 
   folder        Where to create the app. "." means the current folder (it must be empty)
   --lang        Language: ja (Japanese) or en (English). It applies to the prompts, the docs of the new app and the text inside its code. Without it, an interactive run asks first; with --yes or without a terminal, your system language decides (ja if it starts with ja, otherwise en)
-  --deploy      Where to deploy: cloudflare (default), aws (CloudFront + Lambda + RDS) or node (a Node.js server, Docker). Only the files for the chosen deploy target are created
+  --deploy      Where to deploy: cloudflare (default), aws (CloudFront + API Gateway + Lambda + RDS) or node (a Node.js server, Docker). Only the files for the chosen deploy target are created
   --db          Database: postgres (default) or sqlite (D1 on cloudflare, libSQL on node). aws supports postgres (RDS) only
   --docker-db   Run the local PostgreSQL in Docker (default: PGlite, which needs no install). postgres only
   --no-expo     Leave out the mobile app (Expo)

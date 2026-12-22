@@ -1,7 +1,10 @@
 {
   "scripts": {
-    "deploy:aws": "pnpm --filter @app/server run deploy:aws",
-    "deploy:aws:local": "pnpm --filter @app/server run deploy:aws:local",
-    "destroy:aws:local": "pnpm --filter @app/server run destroy:aws:local"
+    "deploy:aws": "node tools/aws-deploy.mjs",
+    "deploy:aws:local": "node tools/aws-local.mjs deploy",
+    "tf:local": "docker compose -f compose.aws.yaml run --rm terraform",
+    "aws:local": "docker compose -f compose.aws.yaml run --rm aws",
+    "e2e:aws": "node tools/aws-local.mjs e2e",
+    "destroy:aws:local": "node tools/aws-local.mjs destroy"
   }
 }

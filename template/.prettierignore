@@ -4,7 +4,6 @@ dist/
 .tanstack/
 .turbo/
 .expo/
-cdk.out/
 test-results/
 .claude/
 apps/api/migrations/

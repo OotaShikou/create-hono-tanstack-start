@@ -2,7 +2,7 @@ name: my-app-floci
 
 services:
   floci:
-    image: floci/floci:2.6.0
+    image: floci/floci:2.7.0
     ports:
       - '127.0.0.1:4566:4566'
       - '127.0.0.1:7001-7099:7001-7099'
@@ -11,9 +11,60 @@ services:
       - floci-data:/app/data
     environment:
       FLOCI_RUN_AS_ROOT: 'true'
-      FLOCI_SERVICES_RDS_ENDPOINT_HOST: floci
+      FLOCI_HOSTNAME: localhost.floci.io
+      FLOCI_DOCKER_NETWORK: my-app-floci_default
+      FLOCI_DOCKER_RESOURCE_NAMESPACE: my-app
+      FLOCI_DOCKER_PUBLISHED_PORT_BIND_ADDRESS: 127.0.0.1
       FLOCI_STORAGE_MODE: persistent
-      FLOCI_STORAGE_PERSISTENT_PATH: /app/data
+      FLOCI_SERVICES_RDS_ENDPOINT_HOST: localhost.floci.io
+      FLOCI_SERVICES_CLOUDFRONT_DOMAIN_SUFFIX: cloudfront.localhost.floci.io
+      FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED: 'true'
+      FLOCI_SERVICES_UI_ENDPOINT: http://floci:4566
+      FLOCI_SERVICES_EC2_SSH_PORT_RANGE_START: '2200'
+      FLOCI_SERVICES_EC2_SSH_PORT_RANGE_END: '2202'
+      FLOCI_SERVICES_EC2_APP_PORT_RANGE_START: '2203'
+      FLOCI_SERVICES_EC2_APP_PORT_RANGE_END: '2203'
+
+  terraform:
+    image: hashicorp/terraform:1.17.3
+    profiles: [tools]
+    network_mode: service:floci
+    working_dir: /workspace/infra
+    volumes:
+      - .:/workspace
+      - tf-plugin-cache:/plugin-cache
+      - tf-data:/data
+    env_file: .env.aws.local
+    environment:
+      TF_PLUGIN_CACHE_DIR: /plugin-cache
+      TF_DATA_DIR: /data
+      TF_IN_AUTOMATION: '1'
+      TF_CLI_ARGS: -no-color
+      TF_CLI_ARGS_init: -backend-config=bucket=terraform-state
+      TF_VAR_ec2_example: 'true'
+      AWS_ENDPOINT_URL: http://localhost.floci.io:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: us-east-1
+    depends_on:
+      floci:
+        condition: service_healthy
+
+  aws:
+    image: amazon/aws-cli:2.44.6
+    profiles: [tools]
+    network_mode: service:floci
+    environment:
+      AWS_ENDPOINT_URL: http://localhost.floci.io:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: us-east-1
+      AWS_PAGER: ''
+    depends_on:
+      floci:
+        condition: service_healthy
 
 volumes:
   floci-data:
+  tf-plugin-cache:
+  tf-data:

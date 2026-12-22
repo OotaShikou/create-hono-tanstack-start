@@ -21,7 +21,7 @@ import { LANGUAGES, MESSAGES, sortedTable, translated } from './language.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PACKAGE_FIELDS = ['scripts', 'dependencies', 'devDependencies']
-const SECRET_FILES = ['.dev.vars', '.env', '.env.aws', '.env.deploy']
+const SECRET_FILES = ['.dev.vars', '.env', '.env.aws', '.env.aws.local', '.env.deploy']
 const APPENDED_FILES = ['.gitignore', '.dockerignore', '.env.example', '.prettierignore']
 const LOCAL_D1_ID = '00000000-0000-4000-8000-000000000000'
 const ID_LIKE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|\b[0-9a-f]{32}\b/i
@@ -67,7 +67,11 @@ const DB_WORDS_EXEMPT = ['README.md', 'CLAUDE.md']
 const FORMATTED_FILES = /\.(md|jsonc?|m?js|ya?ml|tsx?)$/
 const EDGE_NAMES = ['a', '9'.repeat(40)]
 const PLUGIN_OPTIONS = ['plugins', 'tailwindStylesheet', 'tailwindFunctions']
-const RANDOM_VALUES = { BETTER_AUTH_SECRET: /^[\w-]{43}$/, POSTGRES_PASSWORD: /^[0-9a-f]{32,}$/ }
+const RANDOM_VALUES = {
+  BETTER_AUTH_SECRET: /^[\w-]{43}$/,
+  TF_VAR_better_auth_secret: /^[\w-]{43}$/,
+  POSTGRES_PASSWORD: /^[0-9a-f]{32,}$/,
+}
 const BUILTIN_PNPM = ['install', 'exec', 'dlx', 'add', 'run', 'i', 'remove', 'update', 'create']
 const SOURCES = ['template', 'targets'].map((dir) => join(HERE, dir))
 const ENGLISH_DOC = /\.en\.md$/
@@ -133,12 +137,20 @@ const DEPLOY_FILES = {
     'apps/api/src/worker.ts',
     'apps/web/cloudflare.config.ts',
   ],
-  aws: ['apps/server', 'apps/api/src/dev.ts'],
+  aws: [
+    'apps/server',
+    'apps/api/src/dev.ts',
+    'compose.aws.yaml',
+    'infra',
+    'tools/aws-local.mjs',
+    'tools/aws-deploy.mjs',
+    'e2e/aws',
+  ],
   node: ['apps/server', 'apps/api/src/dev.ts'],
 }
 const DEPLOY_SCRIPTS = {
   cloudflare: ['deploy:cf'],
-  aws: ['deploy:aws', 'deploy:aws:local', 'destroy:aws:local'],
+  aws: ['deploy:aws', 'deploy:aws:local', 'tf:local', 'aws:local', 'e2e:aws', 'destroy:aws:local'],
   node: ['build:node', 'start'],
 }
 const DEPLOY_SECTIONS = {
@@ -428,7 +440,18 @@ const localEnvFiles = ({ deploy, db }) => [
       ...(deploy === 'node' && db === 'postgres' ? ['POSTGRES_PASSWORD'] : []),
     ],
   },
-  { path: '.env.aws', exists: deploy === 'aws', fixed: {}, random: ['BETTER_AUTH_SECRET'] },
+  {
+    path: '.env.aws',
+    exists: deploy === 'aws',
+    fixed: { TF_STATE_BUCKET: '', AWS_REGION: '' },
+    random: ['TF_VAR_better_auth_secret'],
+  },
+  {
+    path: '.env.aws.local',
+    exists: deploy === 'aws',
+    fixed: {},
+    random: ['TF_VAR_better_auth_secret'],
+  },
 ]
 
 const checkLocalEnv = (dir, flags) => {
@@ -768,6 +791,25 @@ const checkGates = (dir) => {
   const eslint = readText(dir, 'eslint.config.mjs')
   for (const word of ['no-restricted-imports', 'hono/client', 'drizzle-orm'])
     assert.ok(eslint.includes(word), `eslint.config.mjs に ${word}`)
+}
+
+const checkTerraform = (dir) => {
+  const terraform = textOf(filesOf(join(dir, 'infra')).filter((file) => file.endsWith('.tf')))
+  assert.doesNotMatch(
+    terraform,
+    /skip_(credentials|metadata|region|requesting)|use_path_style|\bendpoints\s*\{/,
+    '.tf に、手元だけの設定を書かない',
+  )
+  assert.match(
+    readText(dir, 'infra/server.tf'),
+    /excludes\s*=\s*\["functions\/\*\*"\]/,
+    'サーバの zip から functions/ を外す（Lambda を足しても、サーバが作りかわらないように）',
+  )
+  assert.match(
+    readText(dir, 'apps/server/build.aws.mjs'),
+    /src\/functions/,
+    'build.aws.mjs が、src/functions の中を入口にする',
+  )
 }
 
 const checkDeployFiles = (dir, deploy) => {
@@ -1308,6 +1350,7 @@ const checkProject = (
   const idText = textOf(files.filter((file) => !isMigrationSnapshot(file)))
   const localD1 = deploy === 'cloudflare' && db === 'sqlite'
   assert.doesNotMatch(text, /my-app/)
+  assert.doesNotMatch(text, /\bcdk\b|cloudformation/i, 'CDK の語が無い')
   assert.doesNotMatch(text, /[a-z0-9-]\.workers\.dev/i)
   assert.doesNotMatch(localD1 ? idText.replaceAll(LOCAL_D1_ID, '') : idText, ID_LIKE)
   assert.doesNotMatch(text, /メモの上/)
@@ -1361,6 +1404,7 @@ const checkProject = (
   checkDbWords(files, db)
   checkTargets(dir, name, { deploy, db, dockerDb, expo })
   checkLocalEnv(dir, { deploy, db })
+  if (deploy === 'aws') checkTerraform(dir)
   checkComposeEnv(dir)
   if (dockerDb) checkDockerDb(dir)
   checkLocalDb(dir, { deploy, db, dockerDb })
@@ -1723,7 +1767,10 @@ const checkNodeVersions = () => {
     ],
     'workflow の node-version': nodeNumbers(workflows, /^\s+node-version: (\d+)$/gm),
     'Dockerfile の node:N-slim': nodeNumbers(named('Dockerfile'), /^FROM node:(\d+)-slim/gm),
-    'cdk.ts の NODEJS_N_X': nodeNumbers(named('cdk.ts'), /NODEJS_(\d+)_X/g),
+    'infra の nodejsN.x': nodeNumbers(
+      files.filter((file) => file.endsWith('.tf')),
+      /nodejs(\d+)\.x/g,
+    ),
     'build.mjs の nodeN': nodeNumbers(named('build.mjs'), /target: 'node(\d+)'/g),
   }
   for (const [where, numbers] of Object.entries(found))

@@ -16,9 +16,9 @@ const KEPT = [
   '/sign-up/email',
 ]
 
-const API = `http://localhost:${API_PORT}`
+const API = process.env.E2E_SERVER_URL ?? `http://localhost:${API_PORT}`
 
-const WEB_ORIGIN = `http://localhost:${WEB_PORT}`
+const WEB_ORIGIN = process.env.E2E_SERVER_URL ?? `http://localhost:${WEB_PORT}`
 
 const { api } = createAuth({
   db: undefined as never,

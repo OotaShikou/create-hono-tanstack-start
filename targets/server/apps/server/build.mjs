@@ -7,7 +7,7 @@ export const bundle = async ({ target, entry, external = [], assets = {} }) => {
   const outdir = `dist/${target}`
   rmSync(outdir, { recursive: true, force: true })
   await build({
-    entryPoints: [entry],
+    entryPoints: [entry].flat(),
     outdir,
     outExtension: { '.js': '.mjs' },
     bundle: true,
