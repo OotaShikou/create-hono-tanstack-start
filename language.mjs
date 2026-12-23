@@ -171,8 +171,8 @@ export const MESSAGES = {
 
 作ると、pnpm install まで流します。対話のときは、そのまま手元で起動する（pnpm dev）かを聞きます。
 公開は、cloudflare なら pnpm deploy:cf、aws なら pnpm deploy:aws（手元の Floci で試すのは pnpm deploy:aws:local。Docker が要ります。DB の RDS は公開のときに一緒にできます）、node なら pnpm build:node のあと pnpm start です。`,
-    templateConflict: 'ひな形の誤り: {path} は、すでにあるファイルに重なります',
-    templateMissingPort: 'ひな形の誤り: {limits} に {name} がありません',
+    templateConflict: 'テンプレートの誤り: {path} は、すでにあるファイルに重なります',
+    templateMissingPort: 'テンプレートの誤り: {limits} に {name} がありません',
   },
   en: {
     nodeTooOld:

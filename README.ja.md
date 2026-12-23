@@ -2,7 +2,7 @@
 
 [English](https://github.com/OotaShikou/create-hono-tanstack-start/blob/main/README.md) | 日本語
 
-TanStack Start（画面）と Hono（API）を、Hono RPC の型でつないだアプリのひな形を作ります。ログイン（better-auth）と DB（Drizzle）つきで、公開先を Cloudflare・AWS・Node.js のサーバから 1 つ選べます。
+TanStack Start（画面）と Hono（API）を、Hono RPC の型でつないだアプリのテンプレートです。コマンド 1 つで、このテンプレートからアプリを作ります。ログイン（better-auth）と DB（Drizzle）つきで、公開先を Cloudflare・AWS・Node.js のサーバから 1 つ選べます。
 
 **日本語か English。** 作るときに、言語を選べます。聞かれる質問も、作られるアプリの説明書き（`README.md`・`CLAUDE.md`・`AGENTS.md`）も、コードの中の文（道具の出力・git の確かめの文・workflow の名前・エラーの文）も、選んだ言語になります（`--lang ja` か `--lang en`。対話では、いちばん最初に聞きます）。
 
@@ -143,7 +143,7 @@ DB の中身を見るのは、どの公開先でも `pnpm db:studio`（Drizzle S
 
 ## 0.3.2 で変わったこと
 
-- このひな形のコードを、公開のリポジトリ（https://github.com/OotaShikou/create-hono-tanstack-start）に置きました。npm のページから、コード・変更の記録・不具合の報告先を開けます。作られるアプリの中身は、0.3.1 と同じです
+- このテンプレートのコードを、公開のリポジトリ（https://github.com/OotaShikou/create-hono-tanstack-start）に置きました。npm のページから、コード・変更の記録・不具合の報告先を開けます。作られるアプリの中身は、0.3.1 と同じです
 
 ## 0.3.1 で変わったこと
 
@@ -165,7 +165,7 @@ DB の中身を見るのは、どの公開先でも `pnpm db:studio`（Drizzle S
 
 ## 不具合・要望
 
-[GitHub の Issues](https://github.com/OotaShikou/create-hono-tanstack-start/issues) へ書いてください。このコマンドの中身（作る手順・ひな形・テスト）は、[リポジトリ](https://github.com/OotaShikou/create-hono-tanstack-start)にあります。直すときの注意は [DEVELOPMENT.md](https://github.com/OotaShikou/create-hono-tanstack-start/blob/main/DEVELOPMENT.md)、版ごとの変わったことと確かめたことは [CHANGELOG.md](https://github.com/OotaShikou/create-hono-tanstack-start/blob/main/CHANGELOG.md) にあります。
+[GitHub の Issues](https://github.com/OotaShikou/create-hono-tanstack-start/issues) へ書いてください。このコマンドの中身（作る手順・テンプレート・テスト）は、[リポジトリ](https://github.com/OotaShikou/create-hono-tanstack-start)にあります。直すときの注意は [DEVELOPMENT.md](https://github.com/OotaShikou/create-hono-tanstack-start/blob/main/DEVELOPMENT.md)、版ごとの変わったことと確かめたことは [CHANGELOG.md](https://github.com/OotaShikou/create-hono-tanstack-start/blob/main/CHANGELOG.md) にあります。
 
 ## ライセンス
 
