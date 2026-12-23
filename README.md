@@ -2,7 +2,7 @@
 
 English | [日本語](https://github.com/OotaShikou/create-hono-tanstack-start/blob/main/README.ja.md)
 
-Creates a scaffold for apps that connect TanStack Start (the web app) and Hono (the API) through Hono RPC types. It comes with sign-in (better-auth) and a database (Drizzle), and you pick one deploy target: Cloudflare, AWS or a Node.js server.
+A template for apps that connect TanStack Start (the web app) and Hono (the API) through Hono RPC types. One command creates an app from it. It comes with sign-in (better-auth) and a database (Drizzle), and you pick one deploy target: Cloudflare, AWS or a Node.js server.
 
 **English or Japanese.** When you create an app you choose the language: the command asks first (or use `--lang en` or `--lang ja`), and the prompts, the docs of the new app (`README.md`, `CLAUDE.md`, `AGENTS.md`) and the text inside its code (tool output, git hook messages, workflow names, error messages) follow your choice.
 
@@ -143,7 +143,7 @@ What is included: a pnpm + turbo monorepo; `apps/api` (Hono + Drizzle + better-a
 
 ## What changed in 0.3.2
 
-- The code of this scaffold now lives in a public repository (https://github.com/OotaShikou/create-hono-tanstack-start). From the npm page you can open the code, the change log and the place to report problems. The contents of created apps are the same as in 0.3.1
+- The code of this template now lives in a public repository (https://github.com/OotaShikou/create-hono-tanstack-start). From the npm page you can open the code, the change log and the place to report problems. The contents of created apps are the same as in 0.3.1
 
 ## What changed in 0.3.1
 

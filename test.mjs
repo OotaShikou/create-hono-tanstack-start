@@ -946,7 +946,7 @@ const checkReadme = (dir, deploy, name, db) => {
       'よく使うコマンド',
       'AI に任せるとき',
       'できること',
-      'ひな形について',
+      'テンプレートについて',
       '入っているもの',
     ],
   )
@@ -2140,7 +2140,7 @@ const checkOverlayRules = () => {
   put('targets/node-postgres/eslint.config.mjs', 'node\n')
   const conflict = build('conflict', { deploy: 'node', db: 'postgres', dockerDb: false })
   assert.notEqual(conflict.status, 0)
-  assert.ok(conflict.stderr.includes('ひな形の誤り'))
+  assert.ok(conflict.stderr.includes('テンプレートの誤り'))
   assert.ok(conflict.stderr.includes(join('targets', 'node-postgres', 'eslint.config.mjs')))
 }
 
