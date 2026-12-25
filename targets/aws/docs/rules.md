@@ -1,0 +1,13 @@
+## AWS
+
+- **場所**: 定義は `infra/`（Terraform）、サーバの入口は `apps/server/src/lambda.ts`、メモが作られたら SNS に出す所は `apps/server/src/notesEvents.ts`、そのほかの Lambda の入口は `apps/server/src/functions/`、手元の設定は `compose.aws.yaml`、通し検証は `e2e/aws/`。見本は、知らせの流れの `infra/events.tf` と `apps/server/src/notesEvents.ts` と `apps/server/src/functions/worker.ts`、通し検証の `e2e/aws/notes-events.spec.ts`。
+- **サーバの入口は `lambda.ts`（Lambda）。** Lambda だけの型や API は、`lambda.ts`・`notesEvents.ts`・`functions/` 以外に書かない（見本の流れを外すと、`notesEvents.ts` も無くなる）。
+- **手元（Floci）でも本物でも、同じ `.tf` を使う。** 手元だけの設定（`endpoints`・`skip_*` など）を `.tf` に書かない。手元と本物でわざと違えているのは 2 つ（EC2 の見本 `var.ec2_example` と、`lambda.ts` の `AWS_ENDPOINT_URL` の分かれ道）だけで、3 つ目を足さない。
+- **Lambda を足すときは、2 つだけ。** `apps/server/src/functions/<名前>.ts` に入口を足し、`infra/` に、その 1 ファイルの zip（`source_file` は `dist/aws/functions/<名前>.mjs`、`handler` は `<名前>.handler`）・ログのグループ・関数・役割を足す（形は `infra/server.tf` のサーバの Lambda と同じで、`assume_lambda` は使い回す）。役割には、その Lambda が使う分だけの権限（手元でも、足りないと断られる）と、ログを書く権限（`logs:CreateLogStream`・`logs:PutLogEvents`。これだけは、無くても手元の Floci が断らない）を入れる。`build.aws.mjs` と `infra/server.tf` は触らない。`src/functions/` の直下の `.ts` は全部入口になるので、Lambda どうしで同じ部品が要るときは、`apps/server/src/` に 1 つ置いて import する（写すと `pnpm score` の重複で下がる）。
+- **手元でインフラを作って直すときは、`pnpm tf:local`（terraform）と `pnpm aws:local`（aws）を使う。** 直す → `pnpm tf:local plan` → `pnpm tf:local apply -auto-approve`（付けないと、確認を聞かれて止まる）→ `pnpm aws:local …` で中を見る → `pnpm e2e:aws`。終える前に、`pnpm tf:local plan -detailed-exitcode` が 0 になることと、`pnpm tf:local fmt -check -recursive` が通ることを見る（`pnpm check` は `.tf` を見ない）。`.tf` にも、コメントは書かない。
+- **`pnpm tf:local plan` は、ビルドの出力（`apps/server/dist/aws`）を読む。** Lambda のコードを足した・変えたあとは、`pnpm deploy:aws:local`（ビルドしてから載せる）を使う（計画だけなら、先に `pnpm --filter @app/server run build:aws`）。
+- **`terraform` と `aws` を、ホストで直に流さない**（手元の道具は、にせの認証情報と Floci の場所だけを持つコンテナで、本物の AWS には届かない）。`.env.aws.local` に、本物の認証情報を書かない。
+- **秘密の値は、一番上の `.env.aws`（本物）と `.env.aws.local`（Floci）に、Terraform の変数の名前（`TF_VAR_…`）のまま書く**（`pnpm dev` が読む `.env` とは別のファイル）。サーバの秘密の 2 つの置き場（Secrets Manager と Lambda の環境変数）と、だれに見えるかは、README の「AWS に公開する」の「サーバの秘密の置き場」。
+- **通し検証（`e2e/aws/`）に渡す値は、`pnpm e2e:aws` が、`terraform output` の出力を全部 `E2E_<大文字の名前>` にして渡す**（出力を足せば `process.env.E2E_<大文字の名前>` で読める。`playwright.config.ts` が求めるのは `E2E_SERVER_URL` だけで、ほかの値は、それを使う spec が自分で求める）。
+- **見本の流れ（メモ → SNS → SQS → Lambda → S3）と EC2 の見本を外すときは、README の「AWS に公開する」の「見本を外すとき」の一覧のとおりに直す**（実際に外して確かめた手順）。外したら、`pnpm check` → `pnpm deploy:aws:local` → `pnpm e2e:aws` で確かめ、README と、この節の、外した見本に触れている文も直す。
+- **本物の AWS に触る `pnpm deploy:aws` は、人に頼まれたときだけ流す。** 確かめは、手元の Floci（`pnpm deploy:aws:local`。Docker が要る）でする。

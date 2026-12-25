@@ -1,0 +1,43 @@
+## Tools (`tools/`)
+
+- `tools/ts-diagnostic-filter` … a tsserver plugin that hides only TS2589 in the editor (it does not change tsc's results)
+- `tools/ensure-env.mjs` … creates the file that holds the local secrets (`apps/api/.dev.vars`) if it is missing (`dev:env` calls it before `pnpm dev`)
+- `tools/workers-dev.mjs` … used by the deploy script to work out the URL of another Worker on the same account from a `workers.dev` URL
+
+## The platform owns sign-in
+
+The detailed shape of the connection (response shapes, flags, how URLs are built, and the numbers) is in "Set up sign-in" in the README.
+
+- **The platform (my-platform) owns sign-in. Do not add sign-in components of your own to this app (screens, tables, passwords, issuing cookies).** `requireUser` (`apps/api/src/user.ts`) forwards the cookie it received and asks the platform's `GET /api/session` (the only call site is `platformClient` in `apps/api/src/platform.ts`). A connection failure, a 500, or a malformed answer becomes a 503, kept distinct from 401 (so that the web app does not send people back to sign-in when the platform is having trouble).
+- **The web app's guard is `apps/web/src/routes/_app.tsx`.** On a 401 from `GET /api/me`, it sends the user to the platform's sign-in; on 503 and network failures, it does not send them back, and shows an error and "Try again" (the flag that keeps it from redirecting over and over is in `apps/web/src/lib/flag.ts`; details are in "How it connects" in the README). The notice after sign-out is in `apps/web/src/lib/signed-out.ts`. The 401 and 503 that middleware returns are not part of Hono RPC's types, so the `useMe` fetcher receives the status as `const status: number = res.status`.
+- **The landing page (`/`; `apps/web/src/routes/index.tsx`) is a page that can be seen without signing in, with the body rendered on the server.** Do not turn off `ssr` (the other pages under `_app` use `ssr: false`). The server does not call `GET /api/me` (`useQuery` does not fetch on the server), so data is never mixed up between users. A signed-in user is sent to `AFTER_LOGIN_PATH` (`apps/web/src/lib/signed-in-redirect.ts`). The flag that keeps people who have used this app before from seeing the landing page even for a moment is in `apps/web/src/lib/returning.ts`, and the app's URL is `getRequestUrl()` on the server and `window.location.origin` in the browser (`apps/web/src/lib/origin.ts`).
+- **The plan limit is in one place, `NOTE_LIMITS` in `apps/api/src/limits.ts`.** When the limit is reached, the route that adds a note returns 409 with only the `NOTE_ERRORS.limit` code, and the hook (`packages/rpc/src/features/notes/addNote.ts`) builds the message (while paid plans are not open for sign-up, it does not point to changing plans, and does not send people to a dead end). `PLANS` uses the same names as the platform's `plan` (`free`, `light`, `standard`) (without `light`, people with a Light subscription are treated as Free).
+- **The user id is the platform's `user.id` (a string).** Tables keep it without a foreign key (`notes.created_by`). There are no sign-in tables.
+- **Delete the data of people who deleted their account, once a day** (`removeDeletedUsers` in `apps/api/src/deletedUsers.ts`). At most 500 (`DELETED_USERS_PAGE`) come back per call, so when 500 come back, it continues from the last `deletedAt`. The next day, it reads from 10 minutes (`DELETED_USERS_REWIND_MS`) earlier (so that records with the same time are not missed at the 500 boundary). When you add a table for your own feature, also add a call that deletes that user's data. Make the result of deleting the same however many times the same id is returned. On a day when the call fails, delete nothing, do not advance the position, and log the failure (do not swallow it).
+- **Add `?from=<app id>` (`PLATFORM_APP_ID` in `apps/api/src/limits.ts`; make it the same as the id in the platform's list) to links to the platform's `/account`, `/apps`, and `/pricing`, and not to links to sign-in or to `/legal/*`.** Build the links with the single function in `apps/web/src/lib/platform.ts` and do not write URLs directly. Do not pass a URL (so nobody can be sent to an arbitrary place).
+- **Read the landing page's pricing from the platform's `GET /api/plans`, through the app's server (`apps/api/src/plans.ts` and `apps/api/src/routes/plans.ts`).** Do not copy the prices, the tax label, or whether sign-ups are open (`open`) into text or constants, and do not call the platform's API directly from the browser (the CSP `connect-src` allows only the app's own server). When you add a rate limit binding to this route, use a separate read-only binding rather than the binding for writes and submissions (for example, 120 per minute, with the key `ip:<address>`) (with one binding, simply loading the landing page uses up the count for writes and submissions).
+- **Put the links to the legal pages (`apps/web/src/components/legal-links.tsx`) under the landing page and under pages shown to people who are not signed in** (the destinations come from `legalUrl` in `apps/web/src/lib/platform.ts`; do not add `from`).
+- **Before you add a feature that uses an extra contract (`GET /api/plan`, profile, email, monthly limits), read the matching sections of "Set up sign-in" in the README** (the calling code is not in this template; do not add components you do not use). **Do not show the creator's business name on pages whose viewer is not that creator's client.** **Wherever the web app says it will notify by email, while `mail.ready` (`mail` in `GET /api/me`) is `false`, write that email is not being sent, and do not write "We will notify you by email".** **Keep the count of what was used in a month in a dedicated counter that does not go down when rows are deleted** (if you count the current rows, deleting and re-adding lets you exceed the limit). Build the landing page's preview from the real components and the real logic.
+- **Secrets live in `apps/api/.dev.vars` locally and in `apps/api/.env.deploy` (and GitHub Secrets) when deployed.** Both hold `PLATFORM_SECRET`, with **the same value as the platform's** (the shared secret used when asking the platform during cleanup; if `.dev.vars` is missing, `pnpm dev` creates it with an empty value). Never put the value in the web app, in logs, or in commits.
+- **The deploy script (`deploy.cf.mjs`) works out the deployed URLs (`WEB_ORIGIN`, `VITE_API_URL`, `VITE_PLATFORM_URL`) from the app's own deployed `workers.dev` URL** (when it cannot, for example with a custom domain, it stops and tells you how to write them). The platform's Worker must be deployed first.
+- **For local checks, start the platform too** (web app on `PLATFORM_WEB_PORT`, server on `PLATFORM_API_PORT`; the numbers are in `apps/api/src/limits.ts`). If this app's URL is not in the platform's app list, you cannot return after signing in.
+- **CORS is `allowedOrigin` in `apps/api/src/origins.ts` (only `WEB_ORIGIN` and the local `localhost`).** Security headers come from `apps/api/src/securityHeaders.ts` on the server and from `headers` in `apps/web/src/routes/__root.tsx` on the web app (CSP with a nonce). When you call a new destination, add it to the CSP's `connect-src`.
+
+## Check without starting the server
+
+Check the API without starting the server, with the `hono` command (`@hono/cli`) (from the top of the repository; it uses the same local D1 and `apps/api/.dev.vars` as `pnpm dev`).
+
+```bash
+pnpm --filter @app/api dev:env && pnpm --filter @app/api db:migrate:local
+pnpm --filter @app/api exec hono routes --plain
+pnpm --filter @app/api exec hono request /api/health --compact
+pnpm --filter @app/api exec hono request /api/notes --compact
+```
+
+`/api/me` and `/api/notes` ask the platform's `GET /api/session` (locally, on the number `PLATFORM_API_PORT`) about the cookie they receive, so if the platform is not running you get 503 (`platform unavailable`), and if it is running and there is no cookie you get 401. For a signed-in flow, see "Check without starting the server" in the README. `hono diff` does not work in this template (it says `vite is not installed in this project`, but do not install it again).
+
+## Checking behavior (E2E)
+
+- **Do not write unit tests. Check how the app behaves by running it for real.**
+- **This app has no sample that goes through the screens** (it asks the platform to sign in, so a flow that starts by creating an account does not work as it is). How to build one is in "Checking behavior (E2E)" in the README.
+- **A check finds components by ID, never by text** (text breaks when the language or the wording changes). The IDs of components (`data-testid`) are checked by lint (see "Give UI components test IDs (IDs for E2E)" above).

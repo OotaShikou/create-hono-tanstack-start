@@ -1,6 +1,6 @@
 # Mobile app (Expo)
 
-An app that uses the same `@app/rpc` hooks and `@app/i18n` text as the web app. It offers the same sign-in as the web app (email address and password; Google and GitHub only when their settings are added to the server), and a signed-in user can add and delete their own notes.
+An app that uses the same `@app/rpc` hooks and `@app/i18n` text as the web app. It offers the same sign-in as the web app (email address and password; Google and GitHub only when their settings are added to the server), and a signed-in user can add and delete their own notes. Colors live in one place: `colors` in `lib/theme.ts`.
 
 ## Run the app
 
@@ -18,7 +18,7 @@ To change it, create `apps/mobile/.env` and write one line such as `EXPO_PUBLIC_
 
 ## How sign-in works
 
-- The server uses better-auth's official Expo integration (`@better-auth/expo`), and the app uses `expoClient` in `lib/auth-client.ts`
+- The server uses better-auth's official Expo integration (`@better-auth/expo`), and the app uses `expoClient` in `lib/auth-client.ts`. Give `cookiePrefix` in `expoClient` the same value as `advanced.cookiePrefix` in the server's `apps/api/src/auth.ts` (if they differ, the sign-in cookie does not stay on the phone)
 - The sign-in cookie is stored in the phone's secure storage (SecureStore). Even if you close and reopen the app, you stay signed in. Signing out removes it
 - When the app calls the API, `configureRpc` in `App.tsx` attaches the cookie from the secure storage to the `Cookie` header (`credentials: 'omit'`; with `include`, it would clash with the cookie attached by hand)
 - `App.tsx` switches the screens. There are four: checking the sign-in status; signed out (the sign-in screen); signed in (the notes screen); and the sign-in check failed while talking to the server (a retry button)
@@ -36,7 +36,7 @@ The app uses the same OAuth Apps as the web app (the "Sign in with Google" and "
 
 ## Checking behavior (Maestro)
 
-Checks that operate the app's screens for real. `.maestro/notes.yaml` holds a flow that creates an account, adds a note, and deletes it. Parts are found by `id:` (the `testID` value; see "Checking behavior (E2E)" in the root `CLAUDE.md`).
+Checks that operate the app's screens for real. `.maestro/notes.yaml` holds a flow that creates an account, adds a note, and deletes it. Parts are found by `id:` (the `testID` value; see "Checking behavior (E2E)" in the root `docs/rules.md`).
 
 - What you need: Maestro. It is a tool installed on the PC, not a dependency of this repository; how to install it is at https://docs.maestro.dev/getting-started/installing-maestro. You also need a running iOS simulator with Expo Go installed (an Android emulator has the same shape once you change `appId`)
 - How to run: with the server (`pnpm dev`) and `pnpm dev:mobile` (Metro, port 8081) still running, run `pnpm e2e:mobile` in another terminal

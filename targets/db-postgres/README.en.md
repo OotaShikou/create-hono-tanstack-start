@@ -7,8 +7,7 @@ The database is PostgreSQL, accessed with [Drizzle](https://orm.drizzle.team/). 
 `pnpm dev` starts PGlite (a PostgreSQL that runs without installing anything), applies migrations, and then starts the server.
 
 - The data is in `apps/api/.data` (not tracked by git). Deleting this folder resets everything to a clean state
-- To look inside, keep `pnpm dev` running and run `pnpm db:studio` in another terminal. [Drizzle Studio](https://orm.drizzle.team/drizzle-studio/overview) starts and prints a message asking you to open `https://local.drizzle.studio`. Open it in a browser to view and edit tables and rows (it connects to port 4983 on your machine; to use another port, run `pnpm db:studio --port <port>`). PGlite runs only while `pnpm dev` is running, so if `pnpm dev` is stopped, the Studio page shows "Drizzle Kit could not reach your database"
-- If the Studio page says the browser is blocking "Local network access", follow its instructions to allow it
+- To look inside, keep `pnpm dev` running, run `pnpm db:studio` in another terminal, and open `https://local.drizzle.studio` from its message in a browser ([Drizzle Studio](https://orm.drizzle.team/drizzle-studio/overview); it connects to port 4983 on your machine, and `--port <port>` picks another). If `pnpm dev` is stopped, PGlite is not running, so it shows "Drizzle Kit could not reach your database". If it says the browser is blocking "Local network access", follow its instructions to allow it
 - To connect with `psql` or a similar tool, keep `pnpm dev` running and connect to `postgresql://postgres:postgres@127.0.0.1:54320/postgres`
 - To use your own PostgreSQL, start only the server with `DATABASE_URL='<connection string>' pnpm --filter @app/api dev:app`. `DATABASE_URL='<connection string>' pnpm db:studio` opens that database in Studio
 - PGlite is a small implementation that runs in a single process. For features that need extensions, and for load testing, use a real PostgreSQL

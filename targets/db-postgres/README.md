@@ -7,8 +7,7 @@ DB は PostgreSQL で、[Drizzle](https://orm.drizzle.team/) で読み書きし�
 `pnpm dev` が、PGlite（何も入れずに動く PostgreSQL）を起こし、migration を当ててから、サーバを起こします。
 
 - データは `apps/api/.data` に入ります（git には入りません）。このフォルダを消すと、まっさらに戻ります
-- 中を見たいときは、`pnpm dev` を動かしたまま、別のターミナルで `pnpm db:studio` を流します。[Drizzle Studio](https://orm.drizzle.team/drizzle-studio/overview) が起き、`https://local.drizzle.studio` を開くよう案内が出るので、ブラウザで開くと、表と行を見たり直したりできます（手元の 4983 番につなぎます。別の番号にするなら `pnpm db:studio --port <番号>`）。PGlite は `pnpm dev` が動いている間だけ生きているので、止めていると、Studio の画面に「Drizzle Kit could not reach your database」と出ます
-- ブラウザに「ローカルネットワークへのアクセス」が止められていると Studio の画面に出たときは、その案内に従って許可します
+- 中を見たいときは、`pnpm dev` を動かしたまま、別のターミナルで `pnpm db:studio` を流し、案内に出る `https://local.drizzle.studio` をブラウザで開きます（[Drizzle Studio](https://orm.drizzle.team/drizzle-studio/overview)。手元の 4983 番につなぎ、別の番号は `--port <番号>`）。`pnpm dev` を止めていると、PGlite が居ないので「Drizzle Kit could not reach your database」と出ます。「ローカルネットワークへのアクセス」が止められていると出たときは、その案内に従って許可します
 - `psql` などでつなぐなら、`pnpm dev` を動かしたまま、`postgresql://postgres:postgres@127.0.0.1:54320/postgres` につなぎます
 - 自分の PostgreSQL を使うときは、`DATABASE_URL='<接続文字列>' pnpm --filter @app/api dev:app` でサーバだけを起こします。`DATABASE_URL='<接続文字列>' pnpm db:studio` なら、その DB を Studio で開きます
 - PGlite は 1 つのプロセスで動く小さな実装です。拡張の要る機能や、負荷をかける確かめには、本物の PostgreSQL を使ってください

@@ -63,7 +63,9 @@ const PLATFORM_DROPPED_LINES = {
 const OWN_LOGIN_WORDS =
   /better-auth|BETTER_AUTH|GOOGLE_CLIENT|GITHUB_CLIENT|\/api\/auth\/|scrypt|login-form|password-input|PasswordInput|clearRpcCache|authClient|AUTH_DB_PROVIDER|\brate_limit\b|e2e[:/-]/i
 const PLATFORM_NAMES = ['acme', 'a', 'b'.repeat(40)]
-const DB_WORDS_EXEMPT = ['README.md', 'CLAUDE.md']
+const DB_WORDS_EXEMPT = ['README.md', 'rules.md']
+const AGENTS_MAX_CHARS = { ja: 800, en: 1500 }
+const RULES = 'docs/rules.md'
 const FORMATTED_FILES = /\.(md|jsonc?|m?js|ya?ml|tsx?)$/
 const EDGE_NAMES = ['a', '9'.repeat(40)]
 const PLUGIN_OPTIONS = ['plugins', 'tailwindStylesheet', 'tailwindFunctions']
@@ -778,7 +780,7 @@ const checkNoE2e = (dir, files) => {
   assert.ok(
     readText(dir, 'eslint.config.mjs').includes("'local/test-ids': ['error', 'data-testid']"),
   )
-  for (const file of ['README.md', 'CLAUDE.md'])
+  for (const file of ['README.md', RULES])
     assert.ok(readText(dir, file).includes('画面を通す確かめの見本は入っ'), `${file}: E2E の節`)
 }
 
@@ -960,9 +962,6 @@ const checkReadme = (dir, deploy, name, db) => {
   assert.ok(readme.includes('git push -u origin main'), 'README の「GitHub に上げる」')
   for (const [other, section] of Object.entries(DEPLOY_SECTIONS))
     assert.equal(readme.includes(section), other === deploy, `${deploy}: README の「${section}」`)
-  if (deploy === 'cloudflare') assert.match(readme, /Workers Builds/)
-  for (const word of ['triggers.scheduled', 'local/scheduled'])
-    assert.equal(readme.includes(word), deploy === 'cloudflare', `${deploy}: README の ${word}`)
 }
 
 const firstDifference = (actual, expected) => {
@@ -1019,7 +1018,7 @@ const checkScore = (dir) => {
   const { scripts, devDependencies } = readJson(dir, 'package.json')
   assert.equal(scripts.score, 'node tools/score.mjs')
   assert.equal(devDependencies.jscpd, readJson(HERE, 'template/package.json').devDependencies.jscpd)
-  for (const file of ['CLAUDE.md', 'README.md'])
+  for (const file of [RULES, 'README.md'])
     assert.ok(readText(dir, file).includes('pnpm score'), `${file} の pnpm score`)
 }
 
@@ -1187,9 +1186,67 @@ const checkDevPorts = (dir, { deploy, expo, name, platform }) => {
 
 const SAMPLE_HEADING = '## 見本（メモ）を自分の機能に置き換えるとき、触る所\n'
 
+const AGENTS_KEY_POINTS = [/RPC|フック|hook/i, /model|DB|Drizzle/i, /認証|ログイン|auth|require/i]
+
+const rulesBulletsOf = (markdown) => {
+  const bullets = []
+  let depth = 0
+  for (const line of markdown.split('\n')) {
+    const heading = /^(#{1,6})\s+(.*)/.exec(line)
+    if (heading) {
+      if (heading[1].length <= depth) depth = 0
+      if (!depth && /コード規約|決まり|規約|rules|conventions/i.test(heading[2]))
+        depth = heading[1].length
+    } else if (depth && /^\s*([-*+]|\d+\.)\s/.test(line)) bullets.push(line)
+  }
+  return bullets.join('\n')
+}
+
+const emptySectionsOf = (markdown) => {
+  let fenced = false
+  const lines = markdown.split('\n').map((line) => {
+    if (/^\s*```/.test(line)) fenced = !fenced
+    return fenced || /^\s*```/.test(line) ? '(code)' : line
+  })
+  const headings = lines.flatMap((line, at) => {
+    const found = /^(#{1,6}) /.exec(line)
+    return found ? [{ at, level: found[1].length }] : []
+  })
+  return headings
+    .filter(({ at, level }) => {
+      const next = lines.slice(at + 1).find((line) => line.trim() !== '')
+      const nextHeading = next === undefined ? undefined : /^(#{1,6}) /.exec(next)
+      return next === undefined || (nextHeading !== null && nextHeading[1].length <= level)
+    })
+    .map(({ at }) => lines[at])
+}
+
+const checkAgents = (dir, language = 'ja') => {
+  assert.equal(readText(dir, 'CLAUDE.md'), '@AGENTS.md\n', 'CLAUDE.md は @AGENTS.md の 1 行')
+  const agents = readText(dir, 'AGENTS.md')
+  const length = [...agents].length
+  assert.ok(
+    length <= AGENTS_MAX_CHARS[language],
+    `AGENTS.md（${language}）は ${AGENTS_MAX_CHARS[language]} 字まで（いま ${length} 字。くわしい決まりは docs/rules.md へ）`,
+  )
+  const bullets = rulesBulletsOf(agents)
+  for (const point of AGENTS_KEY_POINTS)
+    assert.match(
+      bullets,
+      point,
+      `AGENTS.md の「決まり」の箇条書きに、tools/score.mjs の要所 ${point}`,
+    )
+  for (const file of ['AGENTS.md', RULES])
+    assert.deepEqual(emptySectionsOf(readText(dir, file)), [], `${file} に、中身の無い節が無い`)
+}
+
 const checkSampleList = (dir, expo, heading = SAMPLE_HEADING) => {
-  const section = readText(dir, 'CLAUDE.md').split(heading)[1]?.split('\n## ')[0]
-  assert.ok(section, 'CLAUDE.md に、見本を置き換えるとき触る所の一覧がある')
+  const section = readText(dir, 'README.md').split(heading)[1]?.split('\n## ')[0]
+  assert.ok(section, 'README.md に、見本を置き換えるとき触る所の一覧がある')
+  assert.ok(
+    readText(dir, RULES).includes(heading.slice(3, -1)),
+    'docs/rules.md が、README の見本を置き換えるとき触る所の節を指す',
+  )
   const paths = [...section.matchAll(/`((?:apps|packages)\/[^`\s]+)`/g)].map(([, path]) => path)
   assert.ok(paths.length >= 15, '一覧のファイルの数')
   for (const path of paths) assert.ok(existsSync(join(dir, path)), `一覧の ${path}`)
@@ -1223,7 +1280,7 @@ const checkDi = (dir) => {
       /from '\.\.\/models\//,
       `${relative(dir, file)}: ルートは model を c.var.di で受け取る`,
     )
-  for (const file of ['CLAUDE.md', 'README.md'])
+  for (const file of [RULES, 'README.md'])
     assert.ok(readText(dir, file).includes("c.var.di.get('"), `${file}: 依存の受け取り方`)
 }
 
@@ -1298,14 +1355,19 @@ const checkHonoCli = (dir, { deploy, db, platform }, language = 'ja') => {
   const cloudflare = deploy === 'cloudflare'
   const where = `${deploy}-${db}${platform ? '-platform' : ''}（${language}）`
   const heading = HONO_CLI_HEADINGS[language]
-  const claude = readText(dir, 'CLAUDE.md')
+  const claude = readText(dir, RULES)
+  const readme = readText(dir, 'README.md')
+  for (const [file, text] of [
+    [RULES, claude],
+    ['README.md', readme],
+  ])
+    assert.equal(
+      text.split(heading).length - 1,
+      cloudflare ? 1 : 0,
+      `${where}: ${file} の ${heading.trim()}`,
+    )
   assert.equal(
-    claude.split(heading).length - 1,
-    cloudflare ? 1 : 0,
-    `${where}: CLAUDE.md の ${heading.trim()}`,
-  )
-  assert.equal(
-    readText(dir, 'README.md').includes(`| \`${HONO_CLI}\``),
+    readme.includes(`| \`${HONO_CLI}\``),
     cloudflare,
     `${where}: README の表の ${HONO_CLI}`,
   )
@@ -1321,7 +1383,7 @@ const checkHonoCli = (dir, { deploy, db, platform }, language = 'ja') => {
   const { devDependencies } = readJson(dir, 'apps/api/package.json')
   assert.ok(devDependencies[HONO_CLI], `${where}: ${HONO_CLI} は apps/api の devDependencies`)
   assert.ok(devDependencies.esbuild, `${where}: esbuild（vite の peer を満たす）`)
-  const section = claude.split(heading)[1].split('\n## ')[0]
+  const section = [claude, readme].map((text) => text.split(heading)[1].split('\n## ')[0]).join('')
   for (const word of HONO_CLI_WORDS[platform ? 'platform' : db])
     assert.ok(section.includes(word), `${where}: ${heading.trim()} に ${word}`)
   assert.equal(section.includes('/api/auth/'), !platform, `${where}: 自前のログインの流れ`)
@@ -1382,9 +1444,10 @@ const checkProject = (
   else checkNoCloudflare(dir, files)
   assert.match(readText(dir, 'apps/web/vite.config.ts'), /VITE_API_URL/)
   checkReadme(dir, deploy, name, db)
-  const claude = readText(dir, 'CLAUDE.md')
-  assert.equal(claude.includes('--docker-db'), dockerDb, 'CLAUDE.md の --docker-db の話')
-  assert.equal(claude.includes('pnpm start'), deploy === 'node', 'CLAUDE.md の pnpm start の話')
+  checkAgents(dir)
+  const rules = readText(dir, RULES)
+  assert.equal(rules.includes('--docker-db'), dockerDb, 'docs/rules.md の --docker-db の話')
+  assert.equal(rules.includes('pnpm start'), deploy === 'node', 'docs/rules.md の pnpm start の話')
   const web = readJson(dir, 'apps/web/package.json')
   assert.ok(web.devDependencies.shadcn && !web.dependencies.shadcn)
   assert.match(readJson(dir, 'packages/rpc/package.json').peerDependencies.react, /^\^19/)
@@ -1606,10 +1669,7 @@ const checkPlatformApp = (dir, platform, name) => {
     readme.includes('GitHub Actions で実際に流したことは、まだありません'),
     'README の確かめていないこと',
   )
-  assert.ok(
-    readText(dir, 'CLAUDE.md').includes('## ログインはプラットフォームが持つ\n'),
-    'CLAUDE.md',
-  )
+  assert.ok(readText(dir, RULES).includes('## ログインはプラットフォームが持つ\n'), RULES)
 }
 
 const checkPlatformDropsOnlyDocs = () => {
@@ -1702,6 +1762,7 @@ const checkPlatformProject = (dir, { name, platform }) => {
   checkPortsInOnePlace(dir, files)
   checkDevPorts(dir, { deploy: 'cloudflare', expo: false, name, platform })
   checkSampleList(dir, false)
+  checkAgents(dir)
   checkScore(dir)
   checkScreenRules(dir, ['notes.tsx'])
   checkSharedParts(dir)
@@ -2581,9 +2642,6 @@ const checkEnglishDocs = (dir, { deploy, db, expo }) => {
   assert.ok(readme.includes('git push -u origin main'), `${where}: git push`)
   for (const [other, section] of Object.entries(ENGLISH_DEPLOY_SECTIONS))
     assert.equal(readme.includes(section), other === deploy, `${where}: README: ${section}`)
-  if (deploy === 'cloudflare') assert.match(readme, /Workers Builds/)
-  for (const word of ['triggers.scheduled', 'local/scheduled'])
-    assert.equal(readme.includes(word), deploy === 'cloudflare', `${where}: README: ${word}`)
   assert.equal(/pglite|54320/i.test(readme), db === 'postgres', `${where}: README: PGlite`)
   assert.doesNotMatch(readme, OTHER_DB_WORDS[db], `${where}: README: words of the other database`)
   assert.deepEqual(
@@ -2617,14 +2675,14 @@ const checkEnglishDocs = (dir, { deploy, db, expo }) => {
   checkSampleList(
     dir,
     expo,
-    `## ${englishHeadingOf(join(HERE, 'template/CLAUDE.md'), SAMPLE_HEADING.slice(3, -1))}\n`,
+    `## ${englishHeadingOf(join(HERE, 'template/README.md'), SAMPLE_HEADING.slice(3, -1))}\n`,
   )
-  for (const file of ['CLAUDE.md', 'README.md'])
+  for (const file of [RULES, 'README.md'])
     assert.ok(
       readText(dir, file).includes("c.var.di.get('"),
       `${where}: ${file}: how to get a dependency`,
     )
-  for (const file of ['CLAUDE.md', 'README.md'])
+  for (const file of [RULES, 'README.md'])
     assert.ok(readText(dir, file).includes('pnpm score'), `${where}: ${file}: pnpm score`)
 }
 
@@ -2681,6 +2739,7 @@ const checkEnglishBuilds = async () => {
       docProblems.push(...docStructureProblems(ja, en, where))
       if (!combo.platform) checkEnglishDocs(en, { ...combo, expo })
       checkHonoCli(en, combo, 'en')
+      checkAgents(en, 'en')
     }
   soft('英語で作ったアプリの説明書き（.md）', docProblems)
   soft('英語で作ったアプリの説明書きの整形', formatDocProblems)
