@@ -2,7 +2,7 @@
 
 AWS では、画面と API をまとめたサーバ（Lambda 1 つ）の前に、API Gateway（HTTP API）と CloudFront を置き、DB は RDS の PostgreSQL にします。作るのは [Terraform](https://developer.hashicorp.com/terraform) で、定義は `infra/` です。メモを作ると、SNS・SQS・Lambda を通って、S3 に控えが入ります（知らせの流れの見本です）。公開は 1 コマンドで、手元で試すもの（`pnpm deploy:aws:local`）と、本番（`pnpm deploy:aws`）があります。
 
-作るもの: VPC（公開のサブネットだけ。NAT は作りません）・RDS の PostgreSQL 18（`db.t4g.micro`・20GB）・Secrets Manager の秘密（サーバが起動のときに読む設定）・Lambda 2 つ（サーバと、控えを取るもの）・API Gateway・CloudFront・SNS・SQS（失敗したものを置くキューつき）・S3。EC2 の見本は、手元でだけ作ります。DB は一緒にできるので、別に用意する必要はありません。
+作るもの: VPC（公開のサブネットだけ。NAT は作りません）・RDS の PostgreSQL 18（`db.t4g.micro`・20GB）・Secrets Manager の秘密（サーバが起動のときに読む、DB の接続情報とアプリの URL）・Lambda 2 つ（サーバと、控えを取るもの）・API Gateway・CloudFront・SNS・SQS（失敗したものを置くキューつき）・S3。EC2 の見本は、手元でだけ作ります。DB は一緒にできるので、別に用意する必要はありません。
 
 **手元で試す（Floci）**: 日々の開発は `pnpm dev` で、Floci は、AWS に公開した形を手元で確かめるときに使います。[Floci](https://floci.io/floci/) は、AWS の代わりを手元で動かす道具です（無料で、登録は要りません）。本番と同じ `infra/` を、そのまま手元に載せられます。用意するものは、Docker（Docker Desktop など）だけです。`terraform` も `aws` のコマンドも、PC には入れず、Docker の中のものを使います。AI が、手元の Docker の中だけで、インフラを作って・直して・確かめられるようにするための形です。
 
@@ -33,7 +33,26 @@ AWS では、画面と API をまとめたサーバ（Lambda 1 つ）の前に�
 6. 要らなければ、`infra/extra.tf` を消して、もう一度 `pnpm tf:local apply -auto-approve` を流します
 7. 最後に `pnpm tf:local plan -detailed-exitcode` を流します（差分が無ければ、終了コードが 0 です）
 
-Lambda を足すときは、2 つだけです。入口のファイル `apps/server/src/functions/<名前>.ts` を足すことと、`infra/` に `.tf`（その 1 ファイルを `source_file` で固める zip・役割・関数・つなぎ）を足すことです。`apps/server/build.aws.mjs` も `infra/server.tf` も触りません（サーバの zip は `functions/` を外してあるので、足してもサーバの Lambda は作りかえられません）。見本は `infra/events.tf` と `apps/server/src/functions/worker.ts` です。Lambda のコード（`apps/server/src`）を足した・変えたときは、`pnpm deploy:aws:local` を流します（ビルドし直してから載せます）。`pnpm tf:local plan` は、ビルドの出力（`apps/server/dist/aws`）を読むので、取ってきた直後や、コードを足した・変えたあとは、先に `pnpm deploy:aws:local`（ビルドだけなら `pnpm --filter @app/server run build:aws`）を流します。ビルドの前に流すと、`Archive creation error`（`could not archive missing file`）で止まります。途中で壊れたら、`pnpm destroy:aws:local` で空に戻して、もう一度 `pnpm deploy:aws:local` を流せます。
+Lambda を足すときは、2 つだけです。入口のファイル `apps/server/src/functions/<名前>.ts` を足すことと、`infra/` に `.tf`（その 1 ファイルを `source_file` で固める zip・ログのグループ・役割・関数・つなぎ）を足すことです。形は、`infra/server.tf` のサーバの Lambda と同じで、役割を引き受ける文（`data.aws_iam_policy_document.assume_lambda`）は、使い回せます。役割には、その Lambda が使う分の権限に加えて、ログを書く権限（`logs:CreateLogStream`・`logs:PutLogEvents`）も入れます（手元の Floci は、この権限が無くても、ログのグループを自分で作ります。手元では気づけないので、忘れずに書きます。本物の AWS で、権限が無いときの動きは、確かめていません）。`apps/server/build.aws.mjs` も `infra/server.tf` も触りません（サーバの zip は `functions/` を外してあるので、足してもサーバの Lambda は作りかえられません）。入口になるのは、`functions/` の直下の `.ts` だけです（`.DS_Store` のようなほかのファイルは拾われません。`functions/` が空でも、無くても、ビルドは通ります）。見本は `infra/events.tf` と `apps/server/src/functions/worker.ts` です。Lambda のコード（`apps/server/src`）を足した・変えたときは、`pnpm deploy:aws:local` を流します（ビルドし直してから載せます）。`pnpm tf:local plan` は、ビルドの出力（`apps/server/dist/aws`）を読むので、取ってきた直後や、コードを足した・変えたあとは、先に `pnpm deploy:aws:local`（ビルドだけなら `pnpm --filter @app/server run build:aws`）を流します。ビルドの前に流すと、`Archive creation error`（`could not archive missing file`）で止まります。途中で壊れたら、`pnpm destroy:aws:local` で空に戻して、もう一度 `pnpm deploy:aws:local` を流せます。
+
+**見本を外すとき**: 見本の流れ（メモ → SNS → SQS → Lambda → S3）と、EC2 の見本は、使わなければ外せます。外したあとは、`pnpm check` → `pnpm deploy:aws:local`（ビルドし直してから載せます。消したものは、`terraform` が消します）→ `pnpm e2e:aws` の順に流します。次の 2 つの一覧は、実際にこのとおりに外して、どちらも通ることを確かめました（どちらを先に外しても、通ります）。
+
+見本の流れ（メモ → SNS → SQS → Lambda → S3）を外すとき（`terraform` は 12 個を消して、2 つ［サーバの Lambda と、その役割のポリシー］を直します。`pnpm e2e:aws` は、1 本減ります）:
+
+1. 消すファイル: `apps/server/src/notesEvents.ts`・`apps/server/src/functions/worker.ts`・`infra/events.tf`・`e2e/aws/notes-events.spec.ts`
+2. `apps/server/src/lambda.ts`: `import { Hono } from 'hono'` と `import { publishCreatedNote } from './notesEvents'` を消し、最後を `export const handler = handle(createServer(db))` にします
+3. `infra/server.tf`: `server_environment` の `NOTES_TOPIC_ARN` の行と、`aws_iam_policy_document.server` の `sns:Publish` の文を消します
+4. `infra/outputs.tf`: `notes_bucket` を消します
+5. 使わなくなった依存を外して、`pnpm install` を流します: `apps/server/package.json` の `@aws-sdk/client-s3`・`@aws-sdk/client-sns`・`@types/aws-lambda`、`e2e/aws/package.json` の `@aws-sdk/client-s3`
+6. `apps/server/build.aws.mjs` は、触りません（`external` に SDK が残っていても動きます。あとで足す Lambda が S3 や SNS を使うときに、そのまま使えます）
+7. 文書: この README と `CLAUDE.md` の AWS の節から、見本の流れ（SNS・SQS・S3・`notesEvents.ts`・`worker.ts`・`notes_bucket`・`notes-worker`）に触れている文を消します（作るものの説明・`pnpm e2e:aws` の説明・Lambda の見本の場所・空から作られる数など）
+
+EC2 の見本を外すとき（`terraform` は 2 つ［インスタンスとセキュリティグループ］を消します。`pnpm e2e:aws` は、1 本減ります。両方を外すと、6 本が 4 本になります）:
+
+1. 消すファイル: `infra/ec2.tf`・`infra/ec2-user-data.sh`・`e2e/aws/ec2-example.spec.ts`
+2. `infra/variables.tf`: `variable "ec2_example"` を消します
+3. `compose.aws.yaml`: `terraform` の `TF_VAR_ec2_example: 'true'` の行を消します。`floci` の `FLOCI_SERVICES_EC2_…` の 4 行（2200〜2203 番）は、消さなくても動きます（消すと、次の `pnpm deploy:aws:local` で Floci が作り直されます。載せたものは残ります）
+4. 文書: この README と `CLAUDE.md` の AWS の節から、EC2 の見本（`var.ec2_example`・2203 番・手元と本物でわざと違えているものの 1 つ目など）に触れている文を消します
 
 手元で試すときに知っておくこと:
 
@@ -47,7 +66,7 @@ Lambda を足すときは、2 つだけです。入口のファイル `apps/serv
 - EC2 の見本の中身は、Docker のコンテナです。`http://127.0.0.1:2203` で開きます（`public_ip` は `127.0.0.1` になるので、出力の値はそのまま使えません）。公開したものと DB の中身・状態は、Floci を止めても残りますが、EC2 の見本だけは、Floci を起こし直すと止まったままになり、Terraform は気づきません（`plan` の差分は 0 のままです）。戻すときは、`pnpm tf:local apply -replace='aws_instance.example[0]' -auto-approve` を流します。戻したあと、開けるようになるまで 20 秒ほどかかります。EC2 の見本だけが落ちているとき、`pnpm e2e:aws` は 70 秒ほどかかります（待ってから落ちます）
 - 黙って通るところがあります。SNS への送信は、受け取り手（購読）が無くても成功します（気づけるのは `pnpm e2e:aws` です）。CloudFront の `redirect-to-https` は、手元では http のまま応えます
 - Floci は 4566 番と 7001〜7099 番と 2200〜2203 番と 4500 番（画面。下を見てください）を使い、ECR のリポジトリを作ると 5100 番も使うので（ECR の登録所のコンテナは、リポジトリを消しても、Floci を止めても動いたままです。`pnpm destroy:aws:local` で消えます）、ほかのプロジェクトの Floci や LocalStack と同時には起こせません。どれも、この PC の中（`127.0.0.1`）からだけ届くようにしてあります（Floci は Docker を操作できるので、同じネットワークのほかの機器には開けません）
-- 同じ値が 2 か所にあるものがあります。状態のバケット名（`terraform-state`）・2203 番・4566 番・名前空間（Docker のリソースに付く印。プロジェクトの名前）です。変えるときは、`compose.aws.yaml` と `tools/aws-local.mjs` の両方を直します
+- 同じ値が 2 か所にあるものがあります。状態のバケット名（`terraform-state`）・4566 番・名前空間（Docker のリソースに付く印。プロジェクトの名前）は、`compose.aws.yaml` と `tools/aws-local.mjs` の 2 か所に、EC2 の見本の 2203 番は、`compose.aws.yaml` と `e2e/aws/ec2-example.spec.ts` の 2 か所にあります。変えるときは、それぞれ両方を直します
 - 片付けは `pnpm destroy:aws:local` です。`docker compose -f compose.aws.yaml down -v` だけでは、道具のコンテナのボリューム 2 つと、RDS のボリュームと、EC2 の見本のコンテナと、Floci が作ったネットワークの、5 つが残ります（ECR を使ったあとは、ECR の登録所のコンテナとボリュームも残ります）。Floci だけを止めるなら `docker compose -f compose.aws.yaml down` です（載せたものは残ります）。止めたあとは、`pnpm deploy:aws:local` で起こし直します（載せたものは残っているので、20 秒ほどです）
 - Floci の画面（Web コンソール）で、作ったもの（Lambda・SQS・SNS・S3・RDS・EC2・CloudFront など）の一覧が見えます。`http://localhost:4566/_floci/ui` を 1 回開くと、画面のコンテナ（`floci/floci-ui`。133MB ほど）が起き、`http://localhost:4500` で開けます。手元にイメージが無ければ、はじめて開くときに取ります（確かめた PC には手元にあったので、取るところは確かめていません）。画面は、フォントを `fonts.googleapis.com` と `fonts.gstatic.com` から取るので、開くときだけ、外のサーバにもつながります。認証は無く、画面から作る・消す・直すもできてしまい、Terraform の状態と食い違います。見るために使い、変えるときは `infra/` を直します。Floci を止めると、一緒に消えます
 - 作ったものの名前は、`pnpm tf:local output`（`domain`・`notes_bucket`・`server_log_group`）で見つけます。控えを置くバケットの名前は `notes_bucket` で、中は、`pnpm aws:local s3 ls --recursive s3://<バケットの名前>` で見ます（メモを作ると、`notes/<id>.json` が入ります）
@@ -70,7 +89,9 @@ Lambda を足すときは、2 つだけです。入口のファイル `apps/serv
 - ログは CloudWatch Logs に入り、30 日で消えます（`infra/server.tf` の `retention_in_days`）
 - 自分のドメインで出すときは、`infra/cdn.tf` の CloudFront に、ドメイン名と証明書を足し、`infra/database.tf` の秘密の `domain` をそのドメインにします（Lambda は、起動のときに、ここから自分の URL を組み立てます）
 
-**AWS での DB**: RDS の PostgreSQL です（`infra/database.tf` で、サーバと一緒に作ります）。接続の情報（ホスト・利用者・パスワード）は Secrets Manager の秘密に入り、Lambda が起動のときに読みます。Lambda に渡すのは、秘密の場所（`SERVER_SECRET_ARN`）だけなので、`.env.aws` に DB の接続文字列は要りません。
+**サーバの秘密の置き場**: DB の接続情報と、アプリの URL（`domain`）は、Secrets Manager の秘密（`infra/database.tf`）に入り、サーバが起動のときに読みます。`BETTER_AUTH_SECRET` と、Google・GitHub でのログインの秘密（`TF_VAR_google_client_id` など。値のあるものだけ）は、Lambda の環境変数に入ります（`infra/server.tf` の `server_environment`）。AWS が保存のときに暗号化しますが、Lambda の設定を読める権限を持つ人には、値が見えます。Terraform の状態のファイルにも入ります（状態を置くバケットの扱いは、上の「本番で知っておくこと」に書きました）。値を変えて `pnpm deploy:aws` を流すと、その公開で、サーバの Lambda の設定が更新されて、新しい値に切りかわります。
+
+**AWS での DB**: RDS の PostgreSQL です（`infra/database.tf` で、サーバと一緒に作ります）。接続の情報（ホスト・利用者・パスワード）は Secrets Manager の秘密に入り、Lambda が起動のときに読みます。DB の接続情報として、Lambda に渡すのは、秘密の場所（`SERVER_SECRET_ARN`）だけなので、`.env.aws` に DB の接続文字列は要りません。
 
 - migration は、Lambda が起動のときに当てます（`apps/api/migrations/` をサーバと一緒に束ねます）。何台かが同時に起きても、PostgreSQL のロック（advisory lock）で 1 台ずつ当てるので、壊れません
 - 表を変えたら、`pnpm db:generate` → 中身を読んでコミット → `pnpm deploy:aws` の順です。新しい Lambda が最初に動くときに当たります。そのとき古い Lambda がまだ動いていることがあるので、列を消す・名前を変える変更は、2 回に分けて公開します
