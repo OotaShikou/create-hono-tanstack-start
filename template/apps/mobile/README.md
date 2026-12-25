@@ -1,6 +1,6 @@
 # スマホアプリ（Expo）
 
-画面と同じ `@app/rpc` のフックと `@app/i18n` の文言を使うアプリです。画面と同じログイン（メールアドレスとパスワード。Google と GitHub は、サーバに設定を入れたときだけ）ができ、ログインした人のメモを足したり消したりできます。
+画面と同じ `@app/rpc` のフックと `@app/i18n` の文言を使うアプリです。画面と同じログイン（メールアドレスとパスワード。Google と GitHub は、サーバに設定を入れたときだけ）ができ、ログインした人のメモを足したり消したりできます。色は `lib/theme.ts` の `colors` の 1 か所に置きます。
 
 ## 動かす
 
@@ -18,7 +18,7 @@
 
 ## ログインのしくみ
 
-- サーバは better-auth の公式の Expo 向けの部品（`@better-auth/expo`）、アプリは `lib/auth-client.ts` の `expoClient` です
+- サーバは better-auth の公式の Expo 向けの部品（`@better-auth/expo`）、アプリは `lib/auth-client.ts` の `expoClient` です。`expoClient` の `cookiePrefix` は、サーバの `apps/api/src/auth.ts` の `advanced.cookiePrefix` と同じ値にします（ずれると、ログインの Cookie がスマホに残りません）
 - ログインの Cookie は、スマホの安全な保管庫（SecureStore）に入ります。アプリを閉じて開き直しても、ログインしたままです。ログアウトすると消えます
 - API を呼ぶときは、`App.tsx` の `configureRpc` が、保管庫の Cookie を `Cookie` ヘッダーに付けます（`credentials: 'omit'`。`include` だと、手で付けた Cookie とぶつかります）
 - 画面の切り替えは `App.tsx` がします。ログインの確認中・ログインしていない（ログインの画面）・ログイン済み（メモの画面）・ログインの確認が通信で失敗した（やり直しのボタン）の 4 つです
@@ -36,7 +36,7 @@ OAuth App は、画面と同じものを使います（`README.md` の「Google 
 
 ## 動きの確かめ（Maestro）
 
-アプリの画面を実際に操作して通す確かめです。`.maestro/notes.yaml` に、アカウントを作る・メモを足す・メモを消すまでの流れが入っています。部品は `id:` で探します（`testID` の値。ルートの `CLAUDE.md` の「動きの確かめ（E2E）」）。
+アプリの画面を実際に操作して通す確かめです。`.maestro/notes.yaml` に、アカウントを作る・メモを足す・メモを消すまでの流れが入っています。部品は `id:` で探します（`testID` の値。ルートの `docs/rules.md` の「動きの確かめ（E2E）」）。
 
 - 入れるもの: Maestro。PC に入れる道具で、このリポジトリの依存には入りません。入れ方は https://docs.maestro.dev/getting-started/installing-maestro にあります。Expo Go を入れて起動した iOS シミュレータ（Android エミュレータでも、`appId` を変えれば同じ形です）も要ります
 - 流し方: サーバ（`pnpm dev`）と `pnpm dev:mobile`（Metro。番号は 8081）を動かしたまま、別のターミナルで `pnpm e2e:mobile`
