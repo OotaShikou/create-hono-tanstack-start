@@ -716,6 +716,8 @@ const SEARCH_BY_TEXT = /getByText|getByRole|getByLabel|getByPlaceholder|getByTit
 
 const E2E_SPECS = ['notes.spec.ts', 'guard.spec.ts', 'auth-surface.spec.ts']
 
+const SHARED_E2E_VALUES = /API_PORT|e2e-password|@example\.com/
+
 const USED_AUTH_PATHS = ['/get-session', '/sign-in/email', '/sign-up/email', '/sign-out']
 
 const checkAuthSurface = (dir, { expo }) => {
@@ -741,14 +743,21 @@ const checkE2e = (dir, { expo }) => {
   assert.match(web.devDependencies['@playwright/test'], /^\d+\.\d+\.\d+$/, 'Playwright の版は固定')
   assert.equal(web.devDependencies['@app/api'], 'workspace:*')
   assert.match(readText(dir, 'pnpm-workspace.yaml'), /^ {2}- 'e2e\/\*'$/m)
-  for (const file of ['tsconfig.json', 'playwright.config.ts', ...E2E_SPECS])
+  for (const file of ['tsconfig.json', 'playwright.config.ts', 'shared.ts', ...E2E_SPECS])
     assert.ok(existsSync(join(dir, 'e2e/web', file)), `e2e/web/${file}`)
   const config = readText(dir, 'e2e/web/playwright.config.ts')
   assert.match(config, /from '@app\/api\/limits'/)
   assert.match(config, /gracefulShutdown: \{ signal: 'SIGTERM'/)
   assert.ok(config.includes('${API_PORT}/api/health`'), 'サーバが起きるのを、/api/health で待つ')
-  for (const spec of E2E_SPECS)
-    assert.doesNotMatch(readText(dir, 'e2e/web', spec), SEARCH_BY_TEXT, `${spec}: ID で探す`)
+  for (const spec of E2E_SPECS) {
+    const text = readText(dir, 'e2e/web', spec)
+    assert.doesNotMatch(text, SEARCH_BY_TEXT, `${spec}: ID で探す`)
+    assert.doesNotMatch(
+      text,
+      SHARED_E2E_VALUES,
+      `${spec}: サーバの URL・パスワード・メールアドレスの式は shared.ts に 1 つだけ`,
+    )
+  }
   checkAuthSurface(dir, { expo })
   for (const file of [...filesOf(join(dir, '.husky')), ...filesOf(join(dir, '.github'))])
     assert.doesNotMatch(readText(file), /e2e/i, `${relative(dir, file)}: E2E を流さない`)

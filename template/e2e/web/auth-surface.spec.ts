@@ -1,8 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { CLOSED_PATHS, createAuth } from '@app/api/auth'
-import { API_PORT, WEB_PORT } from '@app/api/limits'
-
-const PASSWORD = 'e2e-password-1'
+import { WEB_PORT } from '@app/api/limits'
+import { API, PASSWORD, newEmail } from './shared'
 
 const KEPT = [
   '/callback/:id',
@@ -15,8 +14,6 @@ const KEPT = [
   '/sign-out',
   '/sign-up/email',
 ]
-
-const API = process.env.E2E_SERVER_URL ?? `http://localhost:${API_PORT}`
 
 const WEB_ORIGIN = process.env.E2E_SERVER_URL ?? `http://localhost:${WEB_PORT}`
 
@@ -44,7 +41,7 @@ test('ログインの口は、残す口か閉じた口のどちらかに入っ�
 test('閉じた口は、ログインした状態でも 404 で、残した口の /get-session は 200', async ({
   request,
 }) => {
-  const email = `e2e-${crypto.randomUUID()}@example.com`
+  const email = newEmail()
   const call = (path: string, method: string, data: object = {}) =>
     request.fetch(`${API}/api/auth${path}`, {
       method,
