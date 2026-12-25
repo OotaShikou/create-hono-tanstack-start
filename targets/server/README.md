@@ -16,7 +16,7 @@
 
 `pnpm dev` が、手元の DB と API と画面を起こします。
 
-- 画面も API も http://localhost:3000 で開きます（API の確認は http://localhost:3000/api/hello）。API は 8787 番で動いていて、画面の `/api` がそこへ回ります。番号は `apps/api/src/limits.ts` の `WEB_PORT`（画面。既定 3000）と `API_PORT`（API。既定 8787）で、画面の Vite の設定（`apps/web/vite.config.ts`）と API の入口（`apps/api/src/dev.ts`）が、ここから読みます。画面の番号が使われているときは、黙ってずれずに、分かる文を出して止まります
+- 画面も API も http://localhost:3000 で開きます（API の確認は http://localhost:3000/api/health）。API は 8787 番で動いていて、画面の `/api` がそこへ回ります。番号は `apps/api/src/limits.ts` の `WEB_PORT`（画面。既定 3000）と `API_PORT`（API。既定 8787）で、画面の Vite の設定（`apps/web/vite.config.ts`）と API の入口（`apps/api/src/dev.ts`）が、ここから読みます。画面の番号が使われているときは、黙ってずれずに、分かる文を出して止まります
 - API のファイルを直すと、API だけが自動で入れ替わります（起こし直す必要はありません）
 - 8787 番がほかで使われているときは、`apps/api/src/limits.ts` の `API_PORT` を変えるか、一度だけなら `API_PORT=8788 pnpm dev` のように番号を付けます（環境変数のほうが先に効きます）。画面の回し先も一緒に変わります。`.env` には書かないでください（画面の設定は `.env` を読みません）
 - 手元用の秘密の値は、リポジトリの一番上の `.env` にあります（作るときに自動で入り、git には入りません）。git に入らないので、GitHub から取ってきた直後には無いのですが、無ければ `pnpm dev` が、でたらめな `BETTER_AUTH_SECRET` と `BETTER_AUTH_URL` で作ります（作ったことは 1 行で出ます）。自分で書くなら、`.env.example` を `.env` に写して、`BETTER_AUTH_SECRET` に 32 文字以上のでたらめな文字列を入れます

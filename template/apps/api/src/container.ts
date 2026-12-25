@@ -11,6 +11,6 @@ const root = new Container()
 
 export const openScope = (env: Bindings) => root.createScope({ env })
 
-export type Scope = ReturnType<typeof openScope>
+type Scope = ReturnType<typeof openScope>
 
 export type DiEnv = { Bindings: Bindings; Variables: { di: Scope } }

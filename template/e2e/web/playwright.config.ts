@@ -20,7 +20,7 @@ export default defineConfig({
   webServer: [
     {
       command: 'pnpm --filter @app/api dev',
-      url: `http://localhost:${API_PORT}/api/hello`,
+      url: `http://localhost:${API_PORT}/api/health`,
       ...SERVER,
     },
     { command: 'pnpm --filter @app/web dev', url: WEB_URL, ...SERVER },

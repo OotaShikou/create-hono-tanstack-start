@@ -5,7 +5,6 @@ export const rpc = {
   failed: '{{action}}に失敗しました。少し待ってから、もう一度お試しください',
   noteNotFound: 'メモが見つかりません',
   actions: {
-    fetchHello: 'あいさつの取得',
     fetchSignInOptions: 'ログイン方法の確認',
     fetchNotes: 'メモ一覧の取得',
     addNote: 'メモの追加',

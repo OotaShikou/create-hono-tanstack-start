@@ -1,7 +1,14 @@
 import { StyleSheet, Text, View, type TextInputProps } from 'react-native'
 import Constants from 'expo-constants'
 import { useTranslation } from 'react-i18next'
-import { PASSWORD_MAX, SOCIAL_PROVIDERS, useSignInForm, useSignInOptions } from '@app/rpc'
+import {
+  PASSWORD_MAX,
+  SOCIAL_PROVIDERS,
+  signInWithEmail,
+  signUpWithEmail,
+  useSignInForm,
+  useSignInOptions,
+} from '@app/rpc'
 import { authClient, signInWithProvider } from '../lib/auth-client'
 import { colors } from '../lib/theme'
 import { Button } from './button'
@@ -13,7 +20,7 @@ import { LoadError } from './load-error'
 export function LoginForm() {
   const { t } = useTranslation()
   const { options, error, refetch } = useSignInOptions()
-  const form = useSignInForm(authClient)
+  const form = useSignInForm()
 
   return (
     <CenterScreen testID="login">
@@ -22,7 +29,7 @@ export function LoginForm() {
       {error && <LoadError error={error} onRetry={refetch} testID="login-options-error" />}
       {!options && !error && <Loading label={t('common.loading')} />}
       {options && <SocialButtons options={options} form={form} />}
-      {form.error && <ErrorText testID="login-error">{form.error}</ErrorText>}
+      {form.failure && <ErrorText testID="login-error">{form.failure.message}</ErrorText>}
     </CenterScreen>
   )
 }
@@ -38,6 +45,12 @@ function Field({ label, ...props }: TextInputProps & { label: string }) {
 
 function EmailForm({ form }: { form: ReturnType<typeof useSignInForm> }) {
   const { t } = useTranslation()
+  const canSubmit = !form.pending && form.email !== '' && form.password !== ''
+  const submit = (action: typeof signInWithEmail) => () => {
+    if (canSubmit) form.run(() => action(authClient, form.email, form.password))
+  }
+  const signIn = submit(signInWithEmail)
+  const signUp = submit(signUpWithEmail)
 
   return (
     <View style={styles.form}>
@@ -56,7 +69,7 @@ function EmailForm({ form }: { form: ReturnType<typeof useSignInForm> }) {
         label={t('auth.login.password')}
         value={form.password}
         onChangeText={form.setPassword}
-        onSubmitEditing={form.signIn}
+        onSubmitEditing={signIn}
         secureTextEntry
         autoCapitalize="none"
         autoComplete="current-password"
@@ -66,15 +79,15 @@ function EmailForm({ form }: { form: ReturnType<typeof useSignInForm> }) {
       />
       <Button
         label={t('auth.login.submit')}
-        disabled={!form.canSubmit}
-        onPress={form.signIn}
+        disabled={!canSubmit}
+        onPress={signIn}
         testID="login-submit"
       />
       <Button
         label={t('auth.login.signUp')}
         outline
-        disabled={!form.canSubmit}
-        onPress={form.signUp}
+        disabled={!canSubmit}
+        onPress={signUp}
         testID="login-sign-up"
       />
     </View>

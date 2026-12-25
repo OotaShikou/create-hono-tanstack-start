@@ -1,6 +1,6 @@
 ## 手元で動かす
 
-用意するもの: Node.js 26.12 以上（`cf` コマンドが求めます）と、pnpm（`npm install -g pnpm`）。このアプリは、ログインを自分では持たず、プラットフォーム（my-platform。共通のログインと課金）に聞きます。**先に、プラットフォームも手元で起こしておきます**（画面 http://localhost:3200・サーバ http://localhost:8987。下の「ログインを設定する」）。
+用意するもの: Node.js 26 以上と、pnpm（`npm install -g pnpm`）。このアプリは、ログインを自分では持たず、プラットフォーム（my-platform。共通のログインと課金）に聞きます。**先に、プラットフォームも手元で起こしておきます**（画面 http://localhost:3200・サーバ http://localhost:8987。下の「ログインを設定する」）。
 
 ```bash
 pnpm install

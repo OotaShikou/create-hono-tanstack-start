@@ -12,7 +12,7 @@ pnpm モノレポ。手順は README.md。
 
 ## 見本（メモ）を自分の機能に置き換えるとき、触る所
 
-見本のメモとあいさつ（Hello World）は、次のファイルに散らばっている。ログインのつなぎ（`apps/api/src/platform.ts`・`apps/api/src/user.ts`・`apps/api/src/container.ts` の `platform`・`apps/api/src/routes/me.ts`）と、スコープを開いて閉じるつなぎ（`apps/api/src/scope.ts`）は、見本ではないので残す。
+見本のメモは、次のファイルに散らばっている。ログインのつなぎ（`apps/api/src/platform.ts`・`apps/api/src/user.ts`・`apps/api/src/container.ts` の `platform`・`apps/api/src/routes/me.ts`）と、スコープを開いて閉じるつなぎ（`apps/api/src/scope.ts`）と、サーバが起きたかを見る道（`apps/api/src/routes/health.ts`）は、見本ではないので残す。
 
 - 表: `apps/api/src/db/schema/notes.ts`、`apps/api/src/db/relations.ts` の `notes`（直したら `pnpm db:generate`。まだ公開していなければ、`apps/api/migrations/` を消して `pnpm db:generate` で作り直してよい。手元の DB も、まっさらに戻す（DB の節に戻し方がある。古い migration が当たったままだと、新しい migration が落ちる）。公開したあとは、古い migration は消さず、新しく足す）
 - サーバ: `apps/api/src/models/note.ts`・`apps/api/src/resources/note.ts`・`apps/api/src/routes/notes.ts`、`apps/api/src/container.ts` の `notes`、`apps/api/src/index.ts` の `.route('/api/notes', …)`、`apps/api/src/limits.ts` の `NOTE_BODY_MAX`・`NOTE_ERRORS`・`NOTE_LIMITS`（プランごとの上限。`apps/api/src/resources/me.ts` の `noteLimit` も）
@@ -20,7 +20,6 @@ pnpm モノレポ。手順は README.md。
 - フック: `packages/rpc/src/features/notes/`（`addNote.ts` のプラン上限の案内も）、`packages/rpc/src/index.ts` の export
 - 画面: `apps/web/src/components/notes.tsx`、`apps/web/src/routes/_app/notes.tsx`（`<Notes />` を置く所と、`head` の題。ログインのあとに着くページ。`apps/web/src/lib/platform.ts` の `AFTER_LOGIN_PATH`）
 - 文言: `packages/i18n/src/locales/ja/notes.ts`・`packages/i18n/src/locales/en/notes.ts`（と、それぞれの `index.ts` の `notes`）、`packages/i18n/src/locales/ja/plan.ts`・`packages/i18n/src/locales/en/plan.ts` の `noteLimit`、`packages/i18n/src/locales/ja/rpc.ts`・`packages/i18n/src/locales/en/rpc.ts` の `noteNotFound` と `actions` のメモの分、`packages/i18n/src/locales/ja/home.ts`・`packages/i18n/src/locales/en/home.ts` の `description`（紹介のページ以外のページの、検索や共有に出る、アプリの説明）
-- あいさつ（Hello World。ホーム画面の見本の名残）: `apps/api/src/routes/hello.ts`、`apps/api/src/index.ts` の `.route('/api/hello', …)`、`packages/rpc/src/features/hello/useHello.ts`、`apps/web/src/routes/_app/notes.tsx` の `Greeting`、`rpc.ts` の `fetchHello`
 - 紹介のページ（`/`。サーバで本文を描く）: `apps/web/src/routes/index.tsx`（`head` の題・説明・OGP）・`apps/web/src/components/landing-page.tsx`（と、同じ `landing-` で始まる部品。料金は `landing-pricing.tsx`、値段を読む先は `apps/api/src/plans.ts`・`apps/api/src/routes/plans.ts`・`packages/rpc/src/features/plans/`）、文は `packages/i18n/src/locales/ja/landing.ts`・`packages/i18n/src/locales/en/landing.ts`（作る人が、自分のアプリの言葉に書き換える短い見本。`pricing`・`footer` も）
 - 文書: `README.md` の「入っているもの」「できること」「作り足すとき」、この `CLAUDE.md` のメモの言及
 
@@ -50,7 +49,7 @@ pnpm モノレポ。手順は README.md。
 pnpm --filter @app/api dev:env
 pnpm --filter @app/api db:migrate:local
 pnpm --filter @app/api exec hono routes --plain
-pnpm --filter @app/api exec hono request /api/hello --compact
+pnpm --filter @app/api exec hono request /api/health --compact
 pnpm --filter @app/api exec hono request /api/notes --compact
 ```
 

@@ -29,9 +29,9 @@ export function Notes() {
 
   return (
     <section className="flex w-full flex-col gap-4" data-testid="notes">
-      <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">
+      <h1 ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">
         {t('notes.title')}
-      </h2>
+      </h1>
       <NoteForm />
       <NoteList onDeleted={() => heading.current?.focus()} />
     </section>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { NOTE_BODY_MAX, useAddNote, useNoteList } from '@app/rpc'
+import { NOTE_BODY_MAX, useAddNote, useDeleteNote, useNotes } from '@app/rpc'
 import { colors } from '../lib/theme'
 import { Button } from './button'
 import { Loading } from './center-screen'
@@ -39,8 +39,8 @@ function NoteForm({ addNote }: { addNote: ReturnType<typeof useAddNote> }) {
         onChangeText={setBody}
         onSubmitEditing={submit}
         maxLength={NOTE_BODY_MAX}
-        placeholder={t('notes.placeholder')}
-        accessibilityLabel={t('notes.placeholder')}
+        placeholder={t('notes.label')}
+        accessibilityLabel={t('notes.label')}
         returnKeyType="done"
         testID="notes-input"
       />
@@ -51,27 +51,29 @@ function NoteForm({ addNote }: { addNote: ReturnType<typeof useAddNote> }) {
 
 function NoteList({ addError }: { addError?: string }) {
   const { t } = useTranslation()
-  const list = useNoteList(addError)
+  const { notes, error, isLoading, isEmpty } = useNotes()
+  const remove = useDeleteNote()
+  const failure = addError ?? remove.error?.message ?? error
 
   return (
     <>
-      {list.failure && <ErrorText testID="notes-error">{list.failure}</ErrorText>}
-      {list.isLoading && <Loading label={t('common.loading')} />}
-      {list.isEmpty && (
+      {failure && <ErrorText testID="notes-error">{failure}</ErrorText>}
+      {isLoading && <Loading label={t('common.loading')} />}
+      {isEmpty && (
         <Text style={styles.empty} testID="notes-empty">
           {t('notes.empty')}
         </Text>
       )}
-      {list.notes.length > 0 && (
+      {notes.length > 0 && (
         <View testID="notes-list">
-          {list.notes.map((note) => (
+          {notes.map((note) => (
             <View key={note.id} style={styles.row} testID="notes-row">
               <Text style={styles.body}>{note.body}</Text>
               <Button
                 label={t('notes.delete')}
                 outline
-                disabled={list.removing}
-                onPress={() => list.remove(note.id)}
+                disabled={remove.isPending}
+                onPress={() => remove.mutate(note.id)}
                 testID="notes-delete"
               />
             </View>

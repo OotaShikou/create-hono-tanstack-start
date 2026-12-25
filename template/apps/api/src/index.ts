@@ -5,7 +5,7 @@ import { limitRequestBody } from './bodyLimit'
 import type { DiEnv } from './container'
 import { logFailure } from './log'
 import { allowedOrigin } from './origins'
-import { helloRoute } from './routes/hello'
+import { healthRoute } from './routes/health'
 import { notesRoute } from './routes/notes'
 import { signInOptionsRoute } from './routes/signInOptions'
 import { withScope } from './scope'
@@ -37,7 +37,7 @@ const createApp = () => {
   app.on(['GET', 'POST'], '/api/auth/*', (c) => c.var.di.get('auth').handler(c.req.raw))
 
   return app
-    .route('/api/hello', helloRoute)
+    .route('/api/health', healthRoute)
     .route('/api/sign-in-options', signInOptionsRoute)
     .route('/api/notes', notesRoute)
 }

@@ -5,7 +5,7 @@ import { limitRequestBody } from './bodyLimit'
 import type { DiEnv } from './container'
 import { logFailure } from './log'
 import { allowedOrigin } from './origins'
-import { helloRoute } from './routes/hello'
+import { healthRoute } from './routes/health'
 import { meRoute } from './routes/me'
 import { notesRoute } from './routes/notes'
 import { plansRoute } from './routes/plans'
@@ -36,7 +36,7 @@ const createApp = () => {
   })
 
   return app
-    .route('/api/hello', helloRoute)
+    .route('/api/health', healthRoute)
     .route('/api/me', meRoute)
     .route('/api/notes', notesRoute)
     .route('/api/plans', plansRoute)

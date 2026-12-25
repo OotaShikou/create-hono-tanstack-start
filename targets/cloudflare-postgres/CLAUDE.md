@@ -13,7 +13,7 @@ export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54320/postgres
 pnpm --filter @app/api dev:env
 pnpm --filter @app/api exec drizzle-kit migrate
 pnpm --filter @app/api exec hono routes --plain -e pg
-pnpm --filter @app/api exec hono request /api/hello --compact
+pnpm --filter @app/api exec hono request /api/health --compact
 pnpm --filter @app/api exec hono batch --compact -H 'origin: http://localhost:3000' - <<EOF
 {"method":"POST","path":"/api/auth/sign-up/email","body":{"name":"t","email":"t$(date +%s)@example.com","password":"password-1234"},"expect":{"status":200}}
 {"path":"/api/notes","expect":{"status":200,"body":{"notes":[]}}}
@@ -25,8 +25,8 @@ pnpm --filter @app/api exec hono batch --compact -H 'origin: http://localhost:30
 EOF
 ```
 
-- **手元の DB は、上を流す前に起こしておく。** `pnpm --filter @app/api db` を、バックグラウンドで流す（PGlite は、起こしたコマンドが終わらない。確かめ終わったら、その `pnpm` に `kill` を送って止める）。`pnpm dev` を動かしているときは、DB が起きているので、これは流さず、止めない。`--docker-db` のときの `db` は、Docker の PostgreSQL を起こして終わる（こちらは確かめていない）。`db:run` は、ここでは使わない（コマンドが終わっても止まらず、`<<EOF` も `&&` も使えない）。
-- **前準備は 3 つ。** `DATABASE_URL` は、`hono` を流すたびに要る（無いと、`/api/hello` でも `Hyperdrive binding "HYPERDRIVE" must define dev.connectionString for local development.` で止まる。別々のシェルで流すときは、行ごとに頭へ付ける）。`dev:env` は、`apps/api/.dev.vars` が無ければ作る（無いと、ログインに触れる道が 500 になる）。`drizzle-kit migrate` は、初回と、migration を足したあとに流す。
+- **手元の DB は、上を流す前に起こしておく。** `pnpm --filter @app/api db` を、バックグラウンドで流す（PGlite は、起こしたコマンドが終わらない。確かめ終わったら、その `pnpm` に `kill` を送って止める）。`pnpm dev` を動かしているときは、DB が起きているので、これは流さず、止めない。`db:run` は、ここでは使わない（コマンドが終わっても止まらず、`<<EOF` も `&&` も使えない）。
+- **前準備は 3 つ。** `DATABASE_URL` は、`hono` を流すたびに要る（無いと、`/api/health` でも `Hyperdrive binding "HYPERDRIVE" must define dev.connectionString for local development.` で止まる。別々のシェルで流すときは、行ごとに頭へ付ける）。`dev:env` は、`apps/api/.dev.vars` が無ければ作る（無いと、ログインに触れる道が 500 になる）。`drizzle-kit migrate` は、初回と、migration を足したあとに流す。
 - **`routes` には、`-e pg` が要る。** `pg` を束ねられず、`Dynamic require of "events" is not supported` で止まる。`request` と `batch` は、Vite を通るので、要らない。
 - **流れは、1 回の `hono batch` で流す。** 上から順に、1 回の起動で流し、Cookie を引き継ぐ（登録のあとの行は、ログインした形で通る）。`save` は答えの値を持ち越し（`{{id}}` で使う）、`--compact` は、`expect` が合わなかった行と合計（`summary`）だけを出す。`failed` が 0 になるまで直す。`hono request` は、流すたびに Vite を起こすので、続けて何本も流さない。
 - **`/api/auth/*` への POST には、`origin` のヘッダーが要る。** `-H 'origin: http://localhost:3000'` を付ける（付けないと `403 Missing or null Origin`）。`http://localhost:` で始まれば、番号はどれでもよい。
