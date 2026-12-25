@@ -14,23 +14,24 @@ export function AppHeader({ user }: { user: SessionUser }) {
   return (
     <header className="border-b" data-testid="header">
       <div className={cn(PAGE_WIDTH, 'px-4')}>
-        <div className="flex h-12 items-center justify-between gap-3">
-          <AppBrand />
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-sm text-muted-foreground" data-testid="header-user">
-              {user.name}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={out.pending}
-              onClick={() => out.signOut()}
-              data-testid="header-sign-out"
-            >
-              <LogOutIcon />
-              {t('auth.signOut')}
-            </Button>
-          </div>
+        <div className="flex h-12 items-center gap-2">
+          <AppBrand className="min-w-0" />
+          <span
+            className="min-w-0 flex-1 truncate text-right text-sm text-muted-foreground"
+            data-testid="header-user"
+          >
+            {user.name}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={out.pending}
+            onClick={() => out.signOut()}
+            data-testid="header-sign-out"
+          >
+            <LogOutIcon />
+            {t('auth.signOut')}
+          </Button>
         </div>
         {out.error && (
           <ErrorText className="justify-end pb-2" testId="header-error">

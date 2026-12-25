@@ -9,7 +9,7 @@ export function LandingHeader() {
   return (
     <header className="border-b px-4 sm:px-6" data-testid="landing-header">
       <div className="mx-auto flex h-12 w-full max-w-5xl items-center justify-between gap-3">
-        <AppBrand />
+        <AppBrand className="min-w-0" />
         <Button asChild variant="ghost" size="sm">
           <a href={login} data-testid="landing-header-login">
             {t('landing.header.login')}

@@ -89,7 +89,7 @@ The sample screens are built without decoration whose only purpose is to show th
 - **Do not write unit tests. When you add or change behavior, add or fix an E2E that goes through it.** For the web app, it is `e2e/web/` (Playwright; `pnpm e2e:web`; the samples and how to run them are in "Checking behavior (E2E)" in the README).
 - **For the mobile app (`apps/mobile`), it is `apps/mobile/.maestro/` (Maestro; `pnpm e2e:mobile`).** Find components with `id:` (`testID`) and wait with `extendedWaitUntil`. The only place that finds something by text is the step that dismisses iOS's "Save Password?" prompt (what to prepare and how to run it are in `apps/mobile/README.md`).
 - **An E2E finds components by ID, never by text** (text breaks when the language or the wording changes). Use `getByTestId` for the web app. Wait for the state of the screen, not for a fixed number of seconds (`expect(…).toBeVisible()`).
-- **Create the data for a check with random names** (there is no way to delete an account, so the accounts an E2E creates stay in the local database; the E2E deletes the notes itself).
+- **Create the data for a check with random names** (the email address comes from `newEmail()` in `e2e/web/shared.ts`, and the server URL and the password are imported from the same file; there is no way to delete an account, so the accounts an E2E creates stay in the local database; the E2E deletes the notes itself).
 - **`pnpm e2e:web` uses the server and the web app if they are already running, and starts them if not** (if another app runs on the same port, it connects to that app). **E2Es take time, so they do not run in the check before a push or in CI.**
 
 ## Checks

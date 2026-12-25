@@ -182,7 +182,7 @@ const requirePasswordToDelete = createAuthMiddleware(async (ctx) => {
 
 ## 見本（メモ）を自分の機能に置き換えるとき、触る所
 
-見本のメモは、次のファイルに散らばっています。ログインと `apps/api/src/scope.ts`・`apps/api/src/routes/health.ts`・`e2e/web/auth-surface.spec.ts` は、見本ではないので残します。
+見本のメモは、次のファイルに散らばっています。ログインと `apps/api/src/scope.ts`・`apps/api/src/routes/health.ts`・`e2e/web/auth-surface.spec.ts`・`e2e/web/shared.ts` は、見本ではないので残します。
 
 - 表: `apps/api/src/db/schema/notes.ts`、`apps/api/src/db/relations.ts` の `notes`（直したら `pnpm db:generate`。まだ公開していなければ、`apps/api/migrations/` を消して `pnpm db:generate` で作り直してよい。手元の DB も、まっさらに戻す〔戻し方は、上の「手元で動かす」の、「DB の手元での動き方は」で始まる行が指す所。古い migration が当たったままだと、新しい migration が落ちる〕。公開したあとは、古い migration は消さず、新しく足す）
 - サーバ: `apps/api/src/models/note.ts`・`apps/api/src/resources/note.ts`・`apps/api/src/routes/notes.ts`、`apps/api/src/container.ts` の `notes`、`apps/api/src/index.ts` の `.route('/api/notes', …)`、`apps/api/src/limits.ts` の `NOTE_BODY_MAX`・`NOTE_ERRORS`
@@ -225,7 +225,7 @@ const requirePasswordToDelete = createAuthMiddleware(async (ctx) => {
 - **`useDiscardGuard`・`DiscardConfirm`**（`lib/discard.ts`・`components/discard-confirm.tsx`）: 打った内容があるあいだ（`useMarkDirty`）、やめる・Escape・ほかのページへ・戻る・再読み込みで、捨てる前に確かめ、閉じたら直前の欄に戻ります（`useFieldFocus`）。テスト ID は `ConfirmBox` と同じ `<testId>-confirm`・`-yes`・`-no`
 - **`EmptyState`**（`components/empty-state.tsx`）: 0 件のときの 1 行の説明だけで、枠・丸いアイコン・「…を書く」のようなボタンは付けません。次の操作が見えていないときだけ、ボタンを子に渡します
 - **`RowsPlaceholder`**（`components/skeleton.tsx`）: 読み込み中の骨組み。本物の 1 行と同じ高さにして、行の作りを変えたら、骨組みも合わせます
-- **`AppBrand`・`APP_MARK_HREF`**（`components/app-brand.tsx`・`lib/app-mark.ts`）: ヘッダーとタブの印（アプリ名の頭文字を `MARK_COLOR` の四角に乗せた SVG）。自分の印にするときは、`lib/app-mark.ts` だけを直します
+- **`AppBrand`・`APP_MARK_HREF`**（`components/app-brand.tsx`・`lib/app-mark.ts`）: ヘッダーとタブの印（アプリ名の頭文字を `MARK_COLOR` の四角に乗せた SVG）。自分の印にするときは、`lib/app-mark.ts` だけを直します。`AppBrand` を flex の行に置くときは、`className="min-w-0"` を渡します（幅が足りないとき、アプリ名が折れずに「…」で切れます）
 - **`ErrorText`・`LoadError`・`Loading`**（`components/error-text.tsx`・`load-error.tsx`・`center-screen.tsx`）: 失敗の表示（`role="alert"`）・取得の失敗（再試行つき）・待ち
 - **`pressed`**（`lib/keys.ts`）: Enter・Escape は `pressed(event, 'Enter' | 'Escape')` で見て、`event.key` を直に比べません（日本語の変換を確定する Enter と、Safari の keyCode 229 では false）
 - **`titleMeta`・`useDocumentTitle`**（`lib/app-title.ts`・`lib/document-title.ts`）: 画面ごとの題（「<画面の名前> | <アプリ名>」）。ルートの `head` に `titleMeta(match.context.i18n.t('…'))`、データが要る題と 404 は `useDocumentTitle`。画面を足したら、題も付けます

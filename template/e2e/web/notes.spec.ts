@@ -1,9 +1,8 @@
 import { expect, test } from '@playwright/test'
-
-const PASSWORD = 'e2e-password-1'
+import { PASSWORD, newEmail } from './shared'
 
 test('アカウントを作り、ログインし直して、メモを足して消す', async ({ page }) => {
-  const email = `e2e-${crypto.randomUUID()}@example.com`
+  const email = newEmail()
   const body = `e2e ${crypto.randomUUID()}`
 
   await page.goto('/login?mode=signup')
