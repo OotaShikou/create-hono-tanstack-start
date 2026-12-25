@@ -116,9 +116,9 @@ export const MESSAGES = {
       'アプリの名前は「{name}」にしました（フォルダの名前「{folder}」のままでは、アプリの名前に使えないため）。',
     next: '次に:',
     openCloudflare:
-      '画面は http://localhost:{web} 、サーバは http://localhost:{api}/api/hello で開きます。',
+      '画面は http://localhost:{web} 、サーバは http://localhost:{api}/api/health で開きます。',
     openServer:
-      '画面も API も http://localhost:{web} で開きます（API の確認は http://localhost:{web}/api/hello）。',
+      '画面も API も http://localhost:{web} で開きます（API の確認は http://localhost:{web}/api/health）。',
     mobileHint: 'スマホアプリ（Expo）は別のターミナルで pnpm dev:mobile を実行します。',
     dbPostgres:
       'DB は PostgreSQL です。手元では、何も入れずに動く PostgreSQL（PGlite）が pnpm dev と一緒に起きます。',
@@ -246,9 +246,9 @@ export const MESSAGES = {
       'The app name is "{name}" (the folder name "{folder}" cannot be used as an app name).',
     next: 'Next:',
     openCloudflare:
-      'Open the web app at http://localhost:{web} and the server at http://localhost:{api}/api/hello.',
+      'Open the web app at http://localhost:{web} and the server at http://localhost:{api}/api/health.',
     openServer:
-      'The web app and the API both open at http://localhost:{web} (to check the API, open http://localhost:{web}/api/hello).',
+      'The web app and the API both open at http://localhost:{web} (to check the API, open http://localhost:{web}/api/health).',
     mobileHint: 'Run pnpm dev:mobile in another terminal for the mobile app (Expo).',
     dbPostgres:
       'The database is PostgreSQL. Locally, a PostgreSQL that needs no install (PGlite) starts together with pnpm dev.',

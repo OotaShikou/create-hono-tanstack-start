@@ -1,0 +1,1 @@
+- **Node.js のサーバの `pnpm start` も、手元の DB を起こすのに、`db:run` を通す**（`apps/server/package.json` の `start`）。

@@ -1,6 +1,6 @@
 ## Run locally
 
-Prerequisites: Node.js 26.12 or later (the `cf` command requires it) and pnpm (`npm install -g pnpm`). This app has no sign-in of its own; it asks the platform (my-platform, which provides the shared sign-in and billing). **Start the platform locally first** (web app at http://localhost:3200, server at http://localhost:8987; see "Set up sign-in" below).
+Prerequisites: Node.js 26 or later and pnpm (`npm install -g pnpm`). This app has no sign-in of its own; it asks the platform (my-platform, which provides the shared sign-in and billing). **Start the platform locally first** (web app at http://localhost:3200, server at http://localhost:8987; see "Set up sign-in" below).
 
 ```bash
 pnpm install

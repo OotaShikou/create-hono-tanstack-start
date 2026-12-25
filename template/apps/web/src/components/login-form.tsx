@@ -31,7 +31,7 @@ export function LoginForm({ callbackError, signup }: { callbackError?: string; s
   const navigate = useNavigate()
   const { data: session } = authClient.useSession()
   const { options, error: optionsError, refetch } = useSignInOptions()
-  const form = useSignInForm(authClient)
+  const form = useSignInForm()
 
   useEffect(() => {
     if (session) navigate({ to: '/', replace: true })

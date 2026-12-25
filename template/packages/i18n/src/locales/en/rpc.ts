@@ -5,7 +5,6 @@ export const rpc = {
   failed: '{{action}} failed. Please wait a moment and try again',
   noteNotFound: 'Note not found',
   actions: {
-    fetchHello: 'Fetching the greeting',
     fetchSignInOptions: 'Checking the sign-in options',
     fetchNotes: 'Fetching the notes',
     addNote: 'Adding the note',

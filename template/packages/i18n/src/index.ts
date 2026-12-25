@@ -53,18 +53,22 @@ export const i18nOfRequest = (acceptLanguage: string | null | undefined) =>
     lng: resolveLocale(null, acceptLanguage ? languagesOf(acceptLanguage) : []),
   })
 
+const report = (error: unknown) => console.error(error)
+
 export const initI18n = (lng: Locale) => {
   if (i18next.isInitialized) {
-    void i18next.changeLanguage(lng)
+    i18next.changeLanguage(lng).catch(report)
     return
   }
-  void i18next.init({
-    lng,
-    fallbackLng: 'ja',
-    resources,
-    returnNull: false,
-    interpolation: { escapeValue: false },
-  })
+  i18next
+    .init({
+      lng,
+      fallbackLng: 'ja',
+      resources,
+      returnNull: false,
+      interpolation: { escapeValue: false },
+    })
+    .catch(report)
 }
 
 export const t = i18next.t.bind(i18next)

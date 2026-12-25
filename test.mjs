@@ -84,7 +84,6 @@ const COMMIT_IDENTITY = ['user.name=t', 'user.email=t@example.com', 'commit.gpgs
 const NODE_MAJOR = readFileSync(join(HERE, 'index.mjs'), 'utf8').match(
   /^const NODE_MAJOR = (\d+)$/m,
 )[1]
-const CLOUDFLARE_NODE = `${NODE_MAJOR}.12`
 const TAGGED_LINE = /^(- )?\[([a-z-]+)\] /
 const TEMPLATE_LIMITS = readFileSync(join(HERE, 'template', LIMITS), 'utf8')
 const PORTS = Object.fromEntries(
@@ -122,7 +121,7 @@ const COMMON_FILES = [
   '.gitignore',
   '.prettierignore',
   'apps/api/src/log.ts',
-  'apps/api/src/routes/hello.ts',
+  'apps/api/src/routes/health.ts',
   'apps/api/src/scope.ts',
   'apps/web/src/routeTree.gen.ts',
   'packages/i18n/src/locales/en/home.ts',
@@ -744,6 +743,7 @@ const checkE2e = (dir, { expo }) => {
   const config = readText(dir, 'e2e/web/playwright.config.ts')
   assert.match(config, /from '@app\/api\/limits'/)
   assert.match(config, /gracefulShutdown: \{ signal: 'SIGTERM'/)
+  assert.ok(config.includes('${API_PORT}/api/health`'), 'サーバが起きるのを、/api/health で待つ')
   for (const spec of E2E_SPECS)
     assert.doesNotMatch(readText(dir, 'e2e/web', spec), SEARCH_BY_TEXT, `${spec}: ID で探す`)
   checkAuthSurface(dir, { expo })
@@ -911,8 +911,8 @@ const checkReadmeVariants = (readme, { deploy, db }) => {
     assert.equal(readme.includes(text), applies({ deploy, db }), `${where}: README の ${text}`)
   assert.deepEqual(
     nodeVersionsIn(readme),
-    [deploy === 'cloudflare' ? CLOUDFLARE_NODE : NODE_MAJOR],
-    `${where}: README の Node.js の版は、1 つだけで、公開先に合う`,
+    [NODE_MAJOR],
+    `${where}: README の Node.js の版は、どの公開先でも、1 つだけで、NODE_MAJOR と同じ`,
   )
   assert.ok(
     !readme.split('\n').some((line) => TAGGED_LINE.test(line)),
@@ -1351,6 +1351,7 @@ const checkProject = (
   const localD1 = deploy === 'cloudflare' && db === 'sqlite'
   assert.doesNotMatch(text, /my-app/)
   assert.doesNotMatch(text, /\bcdk\b|cloudformation/i, 'CDK の語が無い')
+  assert.doesNotMatch(text, /hello/i, '見本のあいさつ（hello）は無い')
   assert.doesNotMatch(text, /[a-z0-9-]\.workers\.dev/i)
   assert.doesNotMatch(localD1 ? idText.replaceAll(LOCAL_D1_ID, '') : idText, ID_LIKE)
   assert.doesNotMatch(text, /メモの上/)
@@ -1374,6 +1375,9 @@ const checkProject = (
   else checkNoCloudflare(dir, files)
   assert.match(readText(dir, 'apps/web/vite.config.ts'), /VITE_API_URL/)
   checkReadme(dir, deploy, name, db)
+  const claude = readText(dir, 'CLAUDE.md')
+  assert.equal(claude.includes('--docker-db'), dockerDb, 'CLAUDE.md の --docker-db の話')
+  assert.equal(claude.includes('pnpm start'), deploy === 'node', 'CLAUDE.md の pnpm start の話')
   const web = readJson(dir, 'apps/web/package.json')
   assert.ok(web.devDependencies.shadcn && !web.dependencies.shadcn)
   assert.match(readJson(dir, 'packages/rpc/package.json').peerDependencies.react, /^\^19/)
@@ -1393,7 +1397,22 @@ const checkProject = (
     assert.ok(!existsSync(join(dir, 'apps/mobile')))
     assert.ok(!('@better-auth/expo' in readJson(dir, 'apps/api/package.json').dependencies))
     assert.doesNotMatch(text, /\bexpo\b|expo_|mobile|スマホ/i)
-    assert.match(readText(dir, 'packages/rpc/src/index.ts'), /^export /m)
+    const namesIn = (source, pattern) =>
+      [...source.matchAll(pattern)].flatMap(([, list]) =>
+        list
+          .split(',')
+          .map((item) => item.trim().replace(/^type /, ''))
+          .filter(Boolean),
+      )
+    const rpcImports = new Set(
+      files
+        .filter((file) => /\.tsx?$/.test(file) && !relative(dir, file).startsWith('packages/rpc/'))
+        .flatMap((file) =>
+          namesIn(readText(file), /import\s*(?:type\s*)?\{([^}]*)\}\s*from '@app\/rpc'/g),
+        ),
+    )
+    for (const name of namesIn(readText(dir, 'packages/rpc/src/index.ts'), /export\s*\{([^}]*)\}/g))
+      assert.ok(rpcImports.has(name), `スマホなしで、@app/rpc の ${name} を使う所が無い`)
     for (const file of ['extensions', 'settings'])
       assert.doesNotThrow(() => readJson(dir, `.vscode/${file}.json`), file)
     assert.deepEqual(
@@ -2020,8 +2039,8 @@ const checkOverlayRules = () => {
     assert.ok(
       built.stdout.includes(
         deploy === 'cloudflare'
-          ? 'http://localhost:9234/api/hello'
-          : 'http://localhost:4123/api/hello',
+          ? 'http://localhost:9234/api/health'
+          : 'http://localhost:4123/api/health',
       ),
       `${name} の案内の番号は、limits.ts から読む`,
     )
@@ -2566,8 +2585,8 @@ const checkEnglishDocs = (dir, { deploy, db, expo }) => {
         [...readme.matchAll(/Node\.js (\d+(?:\.\d+)?) or later/g)].map(([, version]) => version),
       ),
     ],
-    [deploy === 'cloudflare' ? CLOUDFLARE_NODE : NODE_MAJOR],
-    `${where}: README: one Node.js version, matching the deploy target`,
+    [NODE_MAJOR],
+    `${where}: README: one Node.js version, the same for every deploy target`,
   )
   assert.ok(
     !readme.split('\n').some((line) => TAGGED_LINE.test(line)),
@@ -2867,7 +2886,7 @@ try {
         ['apps/api/.env.deploy', deploy === 'cloudflare'],
         ['手元用の秘密を .env に', deploy !== 'cloudflare'],
         ['DATABASE_URL に', deploy === 'cloudflare' && db === 'postgres'],
-        [`http://localhost:${PORTS.api}/api/hello`, deploy === 'cloudflare'],
+        [`http://localhost:${PORTS.api}/api/health`, deploy === 'cloudflare'],
         [`画面も API も http://localhost:${PORTS.web} で開きます`, deploy !== 'cloudflare'],
         ['pnpm db:studio', true],
       ])

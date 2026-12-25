@@ -14,7 +14,7 @@ The `hono` command (`@hono/cli`) lists the routes of `apps/api` and sends reques
 pnpm --filter @app/api dev:env
 pnpm --filter @app/api db:migrate:local
 pnpm --filter @app/api exec hono routes --plain
-pnpm --filter @app/api exec hono request /api/hello --compact
+pnpm --filter @app/api exec hono request /api/health --compact
 pnpm --filter @app/api exec hono batch --compact -H 'origin: http://localhost:3000' - <<EOF
 {"method":"POST","path":"/api/auth/sign-up/email","body":{"name":"t","email":"t$(date +%s)@example.com","password":"password-1234"},"expect":{"status":200}}
 {"path":"/api/notes","expect":{"status":200,"body":{"notes":[]}}}

@@ -1,7 +1,11 @@
+const messageOf = ({ cause, message }: Error) => {
+  if (cause === undefined) return message
+  return cause instanceof Error ? cause.message : ''
+}
+
 const detailsOf = (error: unknown) => {
   if (error === undefined) return []
-  const cause = error instanceof Error && error.cause instanceof Error ? error.cause.message : ''
-  return [error instanceof Error ? error.name : typeof error, cause]
+  return error instanceof Error ? [error.name, messageOf(error)] : [typeof error]
 }
 
 export const logFailure = (label: string, error?: unknown) => {

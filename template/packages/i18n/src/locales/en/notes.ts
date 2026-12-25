@@ -1,7 +1,6 @@
 export const notes = {
   title: 'Notes',
   label: 'New note',
-  placeholder: 'Write a note',
   add: 'Add',
   cancel: 'Cancel',
   adding: 'Adding…',

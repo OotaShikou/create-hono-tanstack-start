@@ -1,6 +1,6 @@
 ## Running on Cloudflare
 
-Both local development and deployment run on the official `cf` command. Node.js 26.12 or later is required (the `cf` command requires it).
+Both local development and deployment run on the official `cf` command.
 
 | Location                       | Contents                                                                                                                                                                                                                                                              |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -13,7 +13,7 @@ Both local development and deployment run on the official `cf` command. Node.js 
 
 ### Local development
 
-- Server: http://localhost:8787/api/hello (the web app and server ports are `WEB_PORT` and `API_PORT` in `apps/api/src/limits.ts`; both Vite configs read them from there)
+- Server: http://localhost:8787/api/health (the web app and server ports are `WEB_PORT` and `API_PORT` in `apps/api/src/limits.ts`; both Vite configs read them from there)
 - Local secrets are in `apps/api/.dev.vars` (created automatically when the project is generated, and not tracked by git). Because it is not tracked by git, the file does not exist right after you clone from GitHub, but if it is missing, `pnpm dev` creates it with a random `BETTER_AUTH_SECRET` (it prints one line saying so). To write it yourself, copy `apps/api/.dev.vars.example` to `apps/api/.dev.vars` and set `BETTER_AUTH_SECRET` to a random string of at least 32 characters
 - After you change `apps/api/.dev.vars`, restart `pnpm dev`
 - The server entry file (`apps/api/src/worker.ts`) tells the server, through `CLIENT_IP_HEADER`, to read the user's IP from the `cf-connecting-ip` header that Cloudflare adds (as the better-auth guide describes). This makes the sign-in attempt rate limit count per user IP (without it, everyone shares one count). The local `cf dev` does not add `X-Forwarded-For`; it sets `cf-connecting-ip` to `127.0.0.1`

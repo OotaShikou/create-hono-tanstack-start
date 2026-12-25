@@ -1,0 +1,1 @@
+- **`pnpm start` on the Node.js server also goes through `db:run` to start the local database** (`start` in `apps/server/package.json`).

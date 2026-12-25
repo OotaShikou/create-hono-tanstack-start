@@ -1,7 +1,6 @@
-import { useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { useTranslation } from 'react-i18next'
-import { signOut } from '@app/rpc'
+import { useSignOut } from '@app/rpc'
 import { authClient, type SessionUser } from '../lib/auth-client'
 import { colors } from '../lib/theme'
 import { Button } from './button'
@@ -9,7 +8,7 @@ import { ErrorText } from './error-text'
 
 export function AppHeader({ user }: { user: SessionUser }) {
   const { t } = useTranslation()
-  const [error, setError] = useState<string | null>(null)
+  const out = useSignOut(authClient)
   return (
     <View style={styles.header} testID="header">
       <View style={styles.row}>
@@ -19,11 +18,12 @@ export function AppHeader({ user }: { user: SessionUser }) {
         <Button
           label={t('auth.signOut')}
           outline
-          onPress={async () => setError(await signOut(authClient))}
+          disabled={out.pending}
+          onPress={() => out.signOut()}
           testID="header-sign-out"
         />
       </View>
-      {error && <ErrorText testID="header-error">{error}</ErrorText>}
+      {out.error && <ErrorText testID="header-error">{out.error}</ErrorText>}
     </View>
   )
 }

@@ -1,7 +1,6 @@
 export const notes = {
   title: 'メモ',
   label: '新しいメモ',
-  placeholder: 'メモを入力',
   add: '追加',
   cancel: 'やめる',
   adding: '追加しています…',

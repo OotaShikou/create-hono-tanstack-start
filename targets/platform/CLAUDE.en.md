@@ -12,7 +12,7 @@ A pnpm monorepo. Procedures are in README.md.
 
 ## Files to touch when replacing the sample (notes) with your own feature
 
-The sample notes and the greeting (Hello World) are scattered across the files below. Keep the sign-in glue (`apps/api/src/platform.ts`, `apps/api/src/user.ts`, `platform` in `apps/api/src/container.ts`, `apps/api/src/routes/me.ts`) and the glue that opens and closes scopes (`apps/api/src/scope.ts`); they are not part of the sample.
+The sample notes are scattered across the files below. Keep the sign-in glue (`apps/api/src/platform.ts`, `apps/api/src/user.ts`, `platform` in `apps/api/src/container.ts`, `apps/api/src/routes/me.ts`), the glue that opens and closes scopes (`apps/api/src/scope.ts`), and the route that tells whether the server has started (`apps/api/src/routes/health.ts`); they are not part of the sample.
 
 - Table: `apps/api/src/db/schema/notes.ts` and `notes` in `apps/api/src/db/relations.ts` (run `pnpm db:generate` after changing them. If you have not deployed yet, you may delete `apps/api/migrations/` and recreate it with `pnpm db:generate`. Reset the local database too (the Database section explains how; if an old migration is still applied, the new migration fails). After you have deployed, do not delete old migrations; add new ones)
 - Server: `apps/api/src/models/note.ts`, `apps/api/src/resources/note.ts`, `apps/api/src/routes/notes.ts`, `notes` in `apps/api/src/container.ts`, `.route('/api/notes', …)` in `apps/api/src/index.ts`, and `NOTE_BODY_MAX`, `NOTE_ERRORS`, and `NOTE_LIMITS` in `apps/api/src/limits.ts` (the per-plan limits; also `noteLimit` in `apps/api/src/resources/me.ts`)
@@ -20,7 +20,6 @@ The sample notes and the greeting (Hello World) are scattered across the files b
 - Hooks: `packages/rpc/src/features/notes/` (including the plan-limit message in `addNote.ts`) and the export in `packages/rpc/src/index.ts`
 - Web app: `apps/web/src/components/notes.tsx` and `apps/web/src/routes/_app/notes.tsx` (where `<Notes />` is placed, and the title in `head`; this is the page people land on after sign-in; see `AFTER_LOGIN_PATH` in `apps/web/src/lib/platform.ts`)
 - UI text: `packages/i18n/src/locales/ja/notes.ts` and `packages/i18n/src/locales/en/notes.ts` (and `notes` in each `index.ts`), `noteLimit` in `packages/i18n/src/locales/ja/plan.ts` and `packages/i18n/src/locales/en/plan.ts`, and `noteNotFound` and the notes entries of `actions` in `packages/i18n/src/locales/ja/rpc.ts` and `packages/i18n/src/locales/en/rpc.ts`, and `description` in `packages/i18n/src/locales/ja/home.ts` and `packages/i18n/src/locales/en/home.ts` (the description of the app for the pages other than the landing page, which appears in search results and when the page is shared)
-- Greeting (Hello World; a remnant of the home screen sample): `apps/api/src/routes/hello.ts`, `.route('/api/hello', …)` in `apps/api/src/index.ts`, `packages/rpc/src/features/hello/useHello.ts`, `Greeting` in `apps/web/src/routes/_app/notes.tsx`, and `fetchHello` in `rpc.ts`
 - Landing page (`/`, with the body rendered on the server): `apps/web/src/routes/index.tsx` (the title, description, and OGP in `head`) and `apps/web/src/components/landing-page.tsx` (plus the components whose names also start with `landing-`; pricing is `landing-pricing.tsx`, and the places that read the prices are `apps/api/src/plans.ts`, `apps/api/src/routes/plans.ts`, and `packages/rpc/src/features/plans/`), and the text in `packages/i18n/src/locales/ja/landing.ts` and `packages/i18n/src/locales/en/landing.ts` (a short sample that the person building the app rewrites in their own app's words; including `pricing` and `footer`)
 - Documents: "What's included", "What it does", and "Adding features" in `README.md`, and the mentions of notes in this `CLAUDE.md`
 
@@ -50,7 +49,7 @@ The `hono` command (`@hono/cli`) lists the routes of `apps/api` and sends reques
 pnpm --filter @app/api dev:env
 pnpm --filter @app/api db:migrate:local
 pnpm --filter @app/api exec hono routes --plain
-pnpm --filter @app/api exec hono request /api/hello --compact
+pnpm --filter @app/api exec hono request /api/health --compact
 pnpm --filter @app/api exec hono request /api/notes --compact
 ```
 

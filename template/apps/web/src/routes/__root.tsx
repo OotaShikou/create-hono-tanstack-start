@@ -9,7 +9,6 @@ import {
 import { useTranslation } from 'react-i18next'
 import type { I18n } from '@app/i18n'
 import geistCss from '@fontsource-variable/geist/index.css?url'
-import geistMonoCss from '@fontsource-variable/geist-mono/index.css?url'
 import appCss from '@/styles/globals.css?url'
 import { API_URL } from '@/lib/api-url'
 import { APP_MARK_HREF } from '@/lib/app-mark'
@@ -59,7 +58,6 @@ export const Route = createRootRouteWithContext<{ i18n: I18n }>()({
     ],
     links: [
       { rel: 'stylesheet', href: geistCss },
-      { rel: 'stylesheet', href: geistMonoCss },
       { rel: 'stylesheet', href: appCss },
       { rel: 'icon', type: 'image/svg+xml', href: APP_MARK_HREF },
     ],

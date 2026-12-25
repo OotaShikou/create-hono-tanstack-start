@@ -13,7 +13,7 @@ export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54320/postgres
 pnpm --filter @app/api dev:env
 pnpm --filter @app/api exec drizzle-kit migrate
 pnpm --filter @app/api exec hono routes --plain -e pg
-pnpm --filter @app/api exec hono request /api/hello --compact
+pnpm --filter @app/api exec hono request /api/health --compact
 pnpm --filter @app/api exec hono batch --compact -H 'origin: http://localhost:3000' - <<EOF
 {"method":"POST","path":"/api/auth/sign-up/email","body":{"name":"t","email":"t$(date +%s)@example.com","password":"password-1234"},"expect":{"status":200}}
 {"path":"/api/notes","expect":{"status":200,"body":{"notes":[]}}}
@@ -25,8 +25,8 @@ pnpm --filter @app/api exec hono batch --compact -H 'origin: http://localhost:30
 EOF
 ```
 
-- **Start the local database before you run the above.** Run `pnpm --filter @app/api db` in the background (PGlite does not return after you start it; when you are done, stop it by sending `kill` to that `pnpm` process). While `pnpm dev` is running, the database is already up, so do not run this and do not stop it. With `--docker-db`, `db` starts the Docker PostgreSQL and returns (this one is not checked). Do not use `db:run` here (it does not stop after the command ends, and it cannot take `<<EOF` or `&&`).
-- **There are three preparations.** `DATABASE_URL` is needed every time you run `hono` (without it, even `/api/hello` stops with `Hyperdrive binding "HYPERDRIVE" must define dev.connectionString for local development.`; if you run the lines in separate shells, put it at the start of each line). `dev:env` creates `apps/api/.dev.vars` if it does not exist (without it, any route that touches sign-in returns 500). Run `drizzle-kit migrate` the first time and after you add a migration.
+- **Start the local database before you run the above.** Run `pnpm --filter @app/api db` in the background (PGlite does not return after you start it; when you are done, stop it by sending `kill` to that `pnpm` process). While `pnpm dev` is running, the database is already up, so do not run this and do not stop it. Do not use `db:run` here (it does not stop after the command ends, and it cannot take `<<EOF` or `&&`).
+- **There are three preparations.** `DATABASE_URL` is needed every time you run `hono` (without it, even `/api/health` stops with `Hyperdrive binding "HYPERDRIVE" must define dev.connectionString for local development.`; if you run the lines in separate shells, put it at the start of each line). `dev:env` creates `apps/api/.dev.vars` if it does not exist (without it, any route that touches sign-in returns 500). Run `drizzle-kit migrate` the first time and after you add a migration.
 - **`routes` needs `-e pg`.** `pg` cannot be bundled, and it stops with `Dynamic require of "events" is not supported`. `request` and `batch` go through Vite, so they do not need it.
 - **Send a flow in one `hono batch`.** It runs the lines in order in a single start and carries cookies over (the lines after the sign-up run signed in). `save` keeps a value from an answer (use it as `{{id}}`), and `--compact` prints only the lines whose `expect` did not match, plus the total (`summary`). Fix the code until `failed` is 0. `hono request` starts Vite every time, so do not run it many times in a row.
 - **A POST to `/api/auth/*` needs an `origin` header.** Add `-H 'origin: http://localhost:3000'` (without it you get `403 Missing or null Origin`). Any number works as long as it starts with `http://localhost:`.

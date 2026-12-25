@@ -1,6 +1,6 @@
 ## Cloudflare で動かす
 
-手元の開発も公開も、公式の `cf` コマンドで動きます。Node.js は 26.12 以上が要ります（`cf` コマンドが求めます）。
+手元の開発も公開も、公式の `cf` コマンドで動きます。
 
 | 場所                           | 中身                                                                                                                                                                                                               |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -13,7 +13,7 @@
 
 ### 手元で動かすとき
 
-- サーバ: http://localhost:8787/api/hello（画面とサーバの番号は、`apps/api/src/limits.ts` の `WEB_PORT` と `API_PORT` です。両方の Vite の設定が、ここから読みます）
+- サーバ: http://localhost:8787/api/health（画面とサーバの番号は、`apps/api/src/limits.ts` の `WEB_PORT` と `API_PORT` です。両方の Vite の設定が、ここから読みます）
 - 手元用の秘密の値は `apps/api/.dev.vars` にあります（作るときに自動で入り、git には入りません）。git に入らないので、GitHub から取ってきた直後には無いのですが、無ければ `pnpm dev` が、でたらめな `BETTER_AUTH_SECRET` で作ります（作ったことは 1 行で出ます）。自分で書くなら、`apps/api/.dev.vars.example` を `apps/api/.dev.vars` に写して、`BETTER_AUTH_SECRET` に 32 文字以上のでたらめな文字列を入れます
 - `apps/api/.dev.vars` を変えたら、`pnpm dev` を立ち上げ直します
 - サーバの入口（`apps/api/src/worker.ts`）は、Cloudflare が付ける `cf-connecting-ip` を、利用者の IP として `CLIENT_IP_HEADER` で渡します（better-auth の手引きどおりです）。これで、ログインの試行の回数の制限が、利用者の IP ごとに数えられます（渡さないと、全員で 1 つになります）。手元の `cf dev` には `X-Forwarded-For` は付かず、`cf-connecting-ip` に `127.0.0.1` が付きます

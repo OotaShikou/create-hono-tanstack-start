@@ -4,8 +4,7 @@
 
 ## Run locally
 
-[cloudflare] Prerequisites: Node.js 26.12 or later (the `cf` command requires it) and pnpm (`npm install -g pnpm`).
-[server] Prerequisites: Node.js 26 or later and pnpm (`npm install -g pnpm`).
+Prerequisites: Node.js 26 or later and pnpm (`npm install -g pnpm`).
 
 ```bash
 pnpm install
@@ -50,7 +49,6 @@ After the AI makes changes, you can verify them with `pnpm check` and `pnpm scor
 
 - You can create an account and sign in with an email address and a password (the Google and GitHub buttons appear only when you add their settings; see "Set up sign-in" below)
 - A signed-in user can add and delete their own notes (this is a sample; build on it from here. See "Adding features" below)
-- The "Hello World" at the top of the home screen is a value that arrives from the API (`GET /api/hello`) and is fetched with `useHello` from `@app/rpc`. It is a sample of a typed call (remove it when you replace the screen with your own)
 - The web app uses shared components to handle all of these the same way: no double submit on a double press, a waiting indicator while sending, errors next to the fields (all fields at once), success notices, confirmation before deleting, confirmation before discarding unsaved input, loading skeletons, and empty states (see "Shared UI components" below)
 - The web app's text is in Japanese and English and follows the browser's language
 - Failure messages do not mention HTTP statuses or server logs (they are written for the people who use the app). For clues, look at the Network tab of the browser's developer tools and at the server log in the `pnpm dev` output
@@ -139,7 +137,7 @@ Command to generate a secret: `node -e "console.log(require('node:crypto').rando
 
 ## Adding features
 
-The files to touch when you replace the sample notes and greeting with your own feature are listed under "Files to touch when replacing the sample (notes) with your own feature" in `CLAUDE.md`.
+The files to touch when you replace the sample notes with your own feature are listed under "Files to touch when replacing the sample (notes) with your own feature" in `CLAUDE.md`.
 
 **Add an API**
 
