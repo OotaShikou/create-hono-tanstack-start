@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, writeFileSync } from 'node:fs'
 import process from 'node:process'
+import { die, run, spawn } from './run.mjs'
 
 const COMPOSE = ['compose', '-f', 'compose.aws.yaml']
 const ENV_FILE = '.env.aws.local'
@@ -9,7 +10,6 @@ const STATE_BUCKET = 'terraform-state'
 const FLOCI_LABEL = 'label=floci_namespace=my-app'
 const FLOCI_ENDPOINT = 'http://localhost.floci.io:4566'
 const SERVER_PORT = 4566
-const EC2_PORT = 2203
 
 const DOCKER_MISSING =
   'Docker が見つかりません。Docker Desktop などを入れてから、もう一度流してください'
@@ -20,28 +20,6 @@ const FLOCI_HINT =
 const NOT_DEPLOYED =
   '手元の AWS に、まだ何も載っていません。先に pnpm deploy:aws:local を流してください'
 const USAGE = '使い方: node tools/aws-local.mjs deploy | destroy | e2e'
-
-const die = (message) => {
-  process.stderr.write(`${message}\n`)
-  process.exit(1)
-}
-
-const spawn = (command, args, { quiet = false, capture = false, env = process.env } = {}) => {
-  const result = spawnSync(command, args, {
-    stdio: quiet ? 'ignore' : ['inherit', capture ? 'pipe' : 'inherit', 'inherit'],
-    encoding: 'utf8',
-    env,
-  })
-  if (result.error) throw result.error
-  return result
-}
-
-const run = (command, args, { hint, env } = {}) => {
-  const { status } = spawn(command, args, { env })
-  if (status === 0) return
-  if (hint) process.stderr.write(`${hint}\n`)
-  process.exit(status ?? 1)
-}
 
 const toolArgs = (...args) => [...COMPOSE, 'run', '--rm', '-T', ...args]
 
@@ -104,13 +82,15 @@ const destroy = () => {
 const e2e = () => {
   const found = outputs()
   const hostEnv = Object.entries(process.env).filter(([name]) => !name.startsWith('AWS_'))
+  const outputEnv = Object.entries(found).map(([name, { value }]) => [
+    `E2E_${name.toUpperCase()}`,
+    value,
+  ])
   run('pnpm', ['--filter', '@app/e2e-aws', 'e2e'], {
     env: {
-      ...Object.fromEntries(hostEnv),
+      ...Object.fromEntries([...hostEnv, ...outputEnv]),
       E2E_SERVER_URL: serverUrl(found),
       E2E_FLOCI_ENDPOINT: FLOCI_ENDPOINT,
-      E2E_NOTES_BUCKET: found.notes_bucket.value,
-      E2E_EC2_URL: `http://127.0.0.1:${EC2_PORT}`,
     },
   })
 }

@@ -143,6 +143,7 @@ const DEPLOY_FILES = {
     'infra',
     'tools/aws-local.mjs',
     'tools/aws-deploy.mjs',
+    'tools/run.mjs',
     'e2e/aws',
   ],
   node: ['apps/server', 'apps/api/src/dev.ts'],
@@ -788,6 +789,7 @@ const checkGates = (dir) => {
   assert.match(preCommit, /^if ! pnpm typecheck; then\n {2}echo "型のエラーがあります/m)
   assert.match(preCommit, /pnpm --filter @app\/api db:generate/)
   assert.match(preCommit, /No schema changes/)
+  assert.match(preCommit, /AKIA\[0-9A-Z\]\{16\}/)
   const eslint = readText(dir, 'eslint.config.mjs')
   for (const word of ['no-restricted-imports', 'hono/client', 'drizzle-orm'])
     assert.ok(eslint.includes(word), `eslint.config.mjs に ${word}`)
@@ -807,8 +809,13 @@ const checkTerraform = (dir) => {
   )
   assert.match(
     readText(dir, 'apps/server/build.aws.mjs'),
-    /src\/functions/,
-    'build.aws.mjs が、src/functions の中を入口にする',
+    /globSync\('src\/functions\/\*\.ts'\)/,
+    'build.aws.mjs が、src/functions の中の .ts だけを入口にする',
+  )
+  assert.doesNotMatch(
+    readText(dir, 'apps/server/src/lambda.ts'),
+    /NOTES_TOPIC_ARN|client-sns/,
+    '見本の流れ（SNS に出す所）は、notesEvents.ts に寄せる',
   )
 }
 

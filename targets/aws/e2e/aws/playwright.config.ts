@@ -1,12 +1,11 @@
 import { defineConfig, devices } from '@playwright/test'
 
 const ENVIRONMENT_MISSING =
-  'E2E_SERVER_URL・E2E_FLOCI_ENDPOINT・E2E_NOTES_BUCKET・E2E_EC2_URL が要ります。pnpm e2e:aws で流してください（手元の AWS に載せたものが相手です）'
+  'E2E_SERVER_URL が要ります。pnpm e2e:aws で流してください（手元の AWS に載せたものが相手です）'
 
-const { E2E_SERVER_URL, E2E_FLOCI_ENDPOINT, E2E_NOTES_BUCKET, E2E_EC2_URL } = process.env
+const { E2E_SERVER_URL } = process.env
 
-if (!E2E_SERVER_URL || !E2E_FLOCI_ENDPOINT || !E2E_NOTES_BUCKET || !E2E_EC2_URL)
-  throw new Error(ENVIRONMENT_MISSING)
+if (!E2E_SERVER_URL) throw new Error(ENVIRONMENT_MISSING)
 
 const desktop = { use: { ...devices['Desktop Chrome'] } }
 

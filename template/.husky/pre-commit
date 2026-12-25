@@ -16,7 +16,7 @@ if [ -n "$FORMATTED" ]; then
   printf '%s\n' "$FORMATTED" | xargs pnpm exec prettier --check --ignore-unknown
 fi
 
-SECRET_PATTERN='sk_live_[A-Za-z0-9]{8,}|sk-ant-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{36}|whsec_[A-Za-z0-9+/]{20,}'
+SECRET_PATTERN='sk_live_[A-Za-z0-9]{8,}|sk-ant-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{36}|whsec_[A-Za-z0-9+/]{20,}|AKIA[0-9A-Z]{16}'
 SECRET_PATTERN="$SECRET_PATTERN|"'CLOUDFLARE_API_TOKEN([[:space:]]*=[[:space:]]*["'\'']?|"[[:space:]]*:[[:space:]]*")[A-Za-z0-9]'
 
 if git diff --cached -U0 -- . ':!.husky/pre-commit' | grep -E '^\+' | grep -qE "$SECRET_PATTERN"; then

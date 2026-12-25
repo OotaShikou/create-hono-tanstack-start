@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import process from 'node:process'
 import { parseEnv } from 'node:util'
+import { die, run } from './run.mjs'
 
 const ENV_FILE = '.env.aws'
 const REQUIRED = {
@@ -17,11 +18,6 @@ const ENV_FILE_MISSING =
 const TERRAFORM_MISSING =
   'terraform が見つかりません。https://developer.hashicorp.com/terraform/install から入れて、もう一度流してください'
 
-const die = (message) => {
-  process.stderr.write(`${message}\n`)
-  process.exit(1)
-}
-
 if (!existsSync(ENV_FILE)) die(ENV_FILE_MISSING)
 
 const env = { ...parseEnv(readFileSync(ENV_FILE, 'utf8')), ...process.env }
@@ -33,14 +29,9 @@ for (const [name, meaning] of Object.entries(REQUIRED))
 
 if (spawnSync('terraform', ['version'], { stdio: 'ignore' }).error) die(TERRAFORM_MISSING)
 
-const run = (command, args) => {
-  const { status } = spawnSync(command, args, { stdio: 'inherit', env })
-  if (status !== 0) process.exit(status ?? 1)
-}
-
-run('pnpm', ['--filter', '@app/server', 'run', 'build:aws'])
-run('terraform', ['-chdir=infra', 'init', `-backend-config=bucket=${env.TF_STATE_BUCKET}`])
-run('terraform', ['-chdir=infra', 'apply'])
+run('pnpm', ['--filter', '@app/server', 'run', 'build:aws'], { env })
+run('terraform', ['-chdir=infra', 'init', `-backend-config=bucket=${env.TF_STATE_BUCKET}`], { env })
+run('terraform', ['-chdir=infra', 'apply'], { env })
 
 const { stdout } = spawnSync('terraform', ['-chdir=infra', 'output', '-raw', 'domain'], {
   encoding: 'utf8',
