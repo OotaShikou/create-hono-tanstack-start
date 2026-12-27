@@ -8,13 +8,13 @@
 
 ## サーバの URL
 
-`EXPO_PUBLIC_API_URL` で決めます。既定は、`http://localhost:` にサーバの番号（`apps/api/src/limits.ts` の `API_PORT`。既定は 8787）を付けたものです。
+`EXPO_PUBLIC_API_URL` で決めます。既定は、`http://localhost:` にサーバの番号（`apps/api/src/limits.ts` の `API_PORT`）を付けたものです。
 
 - iOS シミュレータ: 既定のまま届きます（`API_PORT` を変えたときも、追いつきます）
-- Android エミュレータ: `localhost` の代わりに `10.0.2.2`（例: `http://10.0.2.2:8787`）
-- 実機: PC の IP（例: `http://192.168.1.10:8787`）
+- Android エミュレータ: `localhost` の代わりに `10.0.2.2`（例: `http://10.0.2.2:<API_PORT の番号>`）
+- 実機: PC の IP（例: `http://192.168.1.10:<API_PORT の番号>`）
 
-変えるときは、`apps/mobile/.env` を作って、`EXPO_PUBLIC_API_URL=http://192.168.1.10:8787` のように 1 行書きます（`.env` は git に入りません）。例の 8787 は、`API_PORT` の番号に合わせます。
+変えるときは、`apps/mobile/.env` を作って、`EXPO_PUBLIC_API_URL=http://192.168.1.10:<API_PORT の番号>` のように 1 行書きます（`.env` は git に入りません）。
 
 ## ログインのしくみ
 

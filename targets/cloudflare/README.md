@@ -15,22 +15,23 @@
 
 ### 手元で動かすとき
 
-- サーバ: http://localhost:8787/api/health（画面とサーバの番号は、`apps/api/src/limits.ts` の `WEB_PORT` と `API_PORT` です。両方の Vite の設定が、ここから読みます）
+- サーバ: http://localhost:<API_PORT の番号>/api/health（画面とサーバの番号は、`apps/api/src/limits.ts` の `WEB_PORT` と `API_PORT` です。両方の Vite の設定が、ここから読みます）
 - 手元用の秘密の値は `apps/api/.dev.vars` です（作るときに自動で入り、git には入りません）。無ければ `pnpm dev` が、でたらめな `BETTER_AUTH_SECRET` で作ります（作ったことは 1 行で出ます）。自分で書くなら、`apps/api/.dev.vars.example` を写して、`BETTER_AUTH_SECRET` に 32 文字以上のでたらめな文字列を入れます
 - `apps/api/.dev.vars` を変えたら、`pnpm dev` を立ち上げ直します
 - サーバの入口（`apps/api/src/worker.ts`）は、Cloudflare が付ける `cf-connecting-ip` を、利用者の IP として `CLIENT_IP_HEADER` で渡します（better-auth の手引きどおり。渡さないと、回数の制限が全員で 1 つになります）。手元の `cf dev` には `X-Forwarded-For` は付かず、`cf-connecting-ip` に `127.0.0.1` が付きます
-- Google や GitHub でログインするときの callback URL は、手元なら `http://localhost:8787/api/auth/callback/google` と `…/github` です（8787 は `API_PORT`）
-- 画面の `preview`（`pnpm --filter @app/web preview`。本番の形のビルドを手元で見る）の番号は、`apps/api/src/limits.ts` の `CLOUDFLARE_PREVIEW_PORT`（`WEB_PORT` に 5790 を足した番号。既定は 8790。`strictPort`）です
+- Google や GitHub でログインするときの callback URL は、手元なら `http://localhost:<API_PORT の番号>/api/auth/callback/google` と `…/github` です
+- 画面の `preview`（`pnpm --filter @app/web preview`。本番の形のビルドを手元で見る）の番号は、`apps/api/src/limits.ts` の `CLOUDFLARE_PREVIEW_PORT`（`WEB_PORT` に 5790 を足した番号。`strictPort`）です
 - `WEB_ORIGIN`（画面の URL）は、画面とサーバが別の Worker なので要ります。公開のときに、`pnpm deploy:cf` が `apps/api/.env.deploy` に書き足します
 - `apps/api/cloudflare.config.ts` から、サーバの本体も読むファイル（`src/limits.ts` など）を import しません。`@cloudflare/vite-plugin` が、設定ファイルの読むファイルを開発サーバから隠す（`server.fs.deny`）ので、`pnpm dev` のサーバが `Failed to load url /src/limits.ts ... Does the file exist?` で起きず、拡張子なしで書くと、migration を当てる段で `Cannot find module` になります。設定ファイルに要る数は、直に書いて、`limits.ts` の定数とそろえます
 
 ### コマンド
 
-| コマンド                                          | すること                                                                                 |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `pnpm --filter @app/web build:local`              | サーバが `localhost`（`API_PORT`）の前提で画面をビルドする。公開はしない、手元の確かめ用 |
-| `pnpm deploy:cf`                                  | DB の用意と migration、サーバ、画面を、Cloudflare に公開する                             |
-| `pnpm --filter @app/api exec cf deploy --dry-run` | サーバの公開の空実行。Cloudflare のアカウントには触らない                                |
+| コマンド                                          | すること                                                                                                                                           |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm build`                                      | 公開用の画面をビルドする。公開したサーバの URL（`VITE_API_URL`）が要るので、公開の前は、そのままでは通らない（手元の確かめは、次の `build:local`） |
+| `pnpm --filter @app/web build:local`              | サーバが `localhost`（`API_PORT`）の前提で画面をビルドする。公開はしない、手元の確かめ用                                                           |
+| `pnpm deploy:cf`                                  | DB の用意と migration、サーバ、画面を、Cloudflare に公開する                                                                                       |
+| `pnpm --filter @app/api exec cf deploy --dry-run` | サーバの公開の空実行。Cloudflare のアカウントには触らない                                                                                          |
 
 ## Cloudflare に公開する
 

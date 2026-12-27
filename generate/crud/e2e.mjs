@@ -20,21 +20,49 @@ const KINDS = {
 }
 
 const specText = ({ one, many, fields }, say) => {
-  const [first] = fields
   const page = many.kebab
+  const optional = fields.filter((field) => field.optional)
+  const required = fields.filter((field) => !field.optional)
+  const [first] = required
+  const kind = (field) => KINDS[field.type]
+  const rowId = (field) => `${page}-row-${field.kebab}`
   const put = (target, scope, field, round) =>
-    KINDS[field.type].put(
+    kind(field).put(
       target,
       `${page}-${scope}-field-${field.kebab}`,
-      KINDS[field.type].value(field, round),
+      kind(field).value(field, round),
     )
   const see = (field, round) =>
-    KINDS[field.type].see(
-      'row',
-      `${page}-row-${field.kebab}`,
-      KINDS[field.type].value(field, round),
+    kind(field).see(
+      field.optional ? `row.getByTestId('${rowId(field)}')` : 'row',
+      rowId(field),
+      kind(field).value(field, round),
     )
-  const lines = (make) => fields.map((field) => `  ${make(field)}`).join('\n')
+  const gone = (field) => `await expect(row.getByTestId('${rowId(field)}')).toHaveCount(0)`
+  const clear = (field) => TEXTUAL.put('row', `${page}-edit-field-${field.kebab}`, '')
+  const lines = (list, make) => list.map((field) => `  ${make(field)}`)
+  const change = (inside) => [
+    `  await row.getByTestId('${page}-edit').click()`,
+    ...inside,
+    `  await row.getByTestId('${page}-edit-save').click()`,
+  ]
+  const steps = [
+    ...lines(required, (field) => put('page', 'add', field, 1)),
+    `  await page.getByTestId('${page}-add').click()`,
+    `  const row = page.getByTestId('${page}-row')`,
+    ...lines(required, (field) => see(field, 1)),
+    ...lines(optional, gone),
+    '',
+    ...change([
+      `  ${put('row', 'edit', first, 2)}`,
+      ...lines(optional, (field) => put('row', 'edit', field, 1)),
+    ]),
+    `  ${see(first, 2)}`,
+    ...lines(optional, (field) => see(field, 1)),
+    ...(optional.length === 0
+      ? []
+      : ['', ...change(lines(optional, clear)), ...lines(optional, gone)]),
+  ]
   return `import { expect, test } from '@playwright/test'
 import { signUp } from './shared'
 
@@ -43,15 +71,7 @@ test('${say('genSpecName', { name: one.name })}', async ({ page }) => {
   await page.goto('/${page}')
   await expect(page.getByTestId('${page}-empty')).toBeVisible()
 
-${lines((field) => put('page', 'add', field, 1))}
-  await page.getByTestId('${page}-add').click()
-  const row = page.getByTestId('${page}-row')
-${lines((field) => see(field, 1))}
-
-  await row.getByTestId('${page}-edit').click()
-  ${put('row', 'edit', first, 2)}
-  await row.getByTestId('${page}-edit-save').click()
-  ${see(first, 2)}
+${steps.join('\n')}
 
   await row.getByTestId('${page}-delete').click()
   await row.getByTestId('${page}-delete-yes').click()

@@ -1,10 +1,15 @@
 import { KINDS, fieldsFileText } from './fields.mjs'
 import { formText } from './form.mjs'
 
-const valueText = (m, field) => `      <div>
-        <dt className="text-xs text-muted-foreground">{t('${m.many.name}.${field.name}Label')}</dt>
+const valueText = (m, field) => {
+  const { one, many } = m
+  const id = field.optional ? ` data-testid="${many.kebab}-row-${field.kebab}"` : ''
+  const block = `      <div${id}>
+        <dt className="text-xs text-muted-foreground">{t('${many.name}.${field.name}Label')}</dt>
         ${KINDS[field.type].show(field, m)}
       </div>`
+  return field.optional ? `{${one.name}.${field.name} !== null && (\n${block}\n)}` : block
+}
 
 const valuesText = (
   m,

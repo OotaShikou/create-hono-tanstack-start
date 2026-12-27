@@ -15,22 +15,23 @@ A dry run of the deploy does not touch your Cloudflare account. `.husky/pre-push
 
 ### Local development
 
-- Server: http://localhost:8787/api/health (the web app and server ports are `WEB_PORT` and `API_PORT` in `apps/api/src/limits.ts`; both Vite configs read them from there)
+- Server: http://localhost:<the API_PORT number>/api/health (the web app and server ports are `WEB_PORT` and `API_PORT` in `apps/api/src/limits.ts`; both Vite configs read them from there)
 - Local secrets are in `apps/api/.dev.vars` (created automatically when the project is generated, and not tracked by git). If it is missing, `pnpm dev` creates it with a random `BETTER_AUTH_SECRET` (it prints one line saying so). To write it yourself, copy `apps/api/.dev.vars.example` and set `BETTER_AUTH_SECRET` to a random string of at least 32 characters
 - After you change `apps/api/.dev.vars`, restart `pnpm dev`
 - The server entry file (`apps/api/src/worker.ts`) tells the server, through `CLIENT_IP_HEADER`, to read the user's IP from the `cf-connecting-ip` header that Cloudflare adds (as the better-auth guide describes; without it, the rate limit is one count for everyone). The local `cf dev` does not add `X-Forwarded-For`; it sets `cf-connecting-ip` to `127.0.0.1`
-- The callback URLs for signing in with Google or GitHub are `http://localhost:8787/api/auth/callback/google` and `…/github` locally (8787 is `API_PORT`)
-- The port of the web app's `preview` (`pnpm --filter @app/web preview`; it lets you look at a production-style build locally) is `CLOUDFLARE_PREVIEW_PORT` in `apps/api/src/limits.ts` (`WEB_PORT` plus 5790; 8790 by default; `strictPort`)
+- The callback URLs for signing in with Google or GitHub are `http://localhost:<the API_PORT number>/api/auth/callback/google` and `…/github` locally
+- The port of the web app's `preview` (`pnpm --filter @app/web preview`; it lets you look at a production-style build locally) is `CLOUDFLARE_PREVIEW_PORT` in `apps/api/src/limits.ts` (`WEB_PORT` plus 5790; `strictPort`)
 - `WEB_ORIGIN` (the web app URL) is needed because the web app and the server are separate Workers. When you deploy, `pnpm deploy:cf` appends it to `apps/api/.env.deploy`
 - Do not import files that the server code also reads, such as `src/limits.ts`, from `apps/api/cloudflare.config.ts`. `@cloudflare/vite-plugin` hides the files that the config file reads from the dev server (`server.fs.deny`), so the `pnpm dev` server fails to start with `Failed to load url /src/limits.ts ... Does the file exist?`, and without the extension it fails with `Cannot find module` at the step that applies migrations. Write the numbers the config file needs directly in it, and keep them equal to the constants in `limits.ts`
 
 ### Commands
 
-| Command                                           | What it does                                                                                                                        |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm --filter @app/web build:local`              | Builds the web app on the assumption that the server is on `localhost` (`API_PORT`). It does not deploy; it is for checking locally |
-| `pnpm deploy:cf`                                  | Prepares the database, applies migrations, and deploys the server and the web app to Cloudflare                                     |
-| `pnpm --filter @app/api exec cf deploy --dry-run` | A dry run of the server deploy. It does not touch your Cloudflare account                                                           |
+| Command                                           | What it does                                                                                                                                                                               |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm build`                                      | Builds the web app for deployment. It needs the deployed server's URL (`VITE_API_URL`), so before the first deploy it fails as it is (to check the build locally, use `build:local` below) |
+| `pnpm --filter @app/web build:local`              | Builds the web app on the assumption that the server is on `localhost` (`API_PORT`). It does not deploy; it is for checking locally                                                        |
+| `pnpm deploy:cf`                                  | Prepares the database, applies migrations, and deploys the server and the web app to Cloudflare                                                                                            |
+| `pnpm --filter @app/api exec cf deploy --dry-run` | A dry run of the server deploy. It does not touch your Cloudflare account                                                                                                                  |
 
 ## Deploy to Cloudflare
 

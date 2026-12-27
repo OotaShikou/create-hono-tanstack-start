@@ -1,10 +1,21 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MESSAGES, format, withoutLanguage } from '../language.mjs'
+import { MESSAGES, format, languageOfArgv, withoutLanguage } from '../language.mjs'
 import { apply } from './apply.mjs'
 import { crud } from './crud/index.mjs'
 
 const GENERATORS = { crud }
+
+const sayIn = (lang) => (key, params) => format(MESSAGES[lang][key], params)
+
+const appLanguageOf = (root) => {
+  try {
+    const { scripts } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+    return languageOfArgv(scripts.g.split(' '))
+  } catch {
+    return undefined
+  }
+}
 
 const DATABASES = { 'drizzle-orm/pg-core': 'postgres', 'drizzle-orm/sqlite-core': 'sqlite' }
 
@@ -24,7 +35,7 @@ const appProblem = (root, say) => {
 }
 
 export const generate = (argv, lang) => {
-  const say = (key, params) => format(MESSAGES[lang][key], params)
+  const say = sayIn(lang)
   const [name, ...args] = withoutLanguage(argv)
   const generator = GENERATORS[name]
   if (generator === undefined) {
@@ -37,7 +48,8 @@ export const generate = (argv, lang) => {
     console.error(problem)
     return 1
   }
-  const plan = generator.plan(args, { say, db: dbOf(root), root })
+  const appSay = sayIn(appLanguageOf(root) ?? lang)
+  const plan = generator.plan(args, { say, appSay, db: dbOf(root), root })
   if (plan.problem === undefined) return apply(plan, { say, root })
   console.error(plan.problem)
   return 1

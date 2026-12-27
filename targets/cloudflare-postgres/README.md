@@ -34,7 +34,7 @@ Workers から PostgreSQL へは、Cloudflare の [Hyperdrive](https://developer
 - `routes` に `-e pg` が無いと、`pg` を束ねられず、`Dynamic require of "events" is not supported` で止まります（`request` と `batch` は Vite を通るので、要りません）
 - `hono diff` が動かないのは、それが作る一時の作業フォルダから、リポジトリの一番上の `node_modules` が見えないためです（vite は入っています）。変えたあとの確かめは、次の `hono batch` でします
 
-ログインした流れ（登録 → メモを足す → 一覧 → 消す → ログアウト）は、1 回の `hono batch` で、上から順に流し、Cookie を引き継ぎます（登録のあとの行は、ログインした形で通ります）。
+ログインした流れ（登録 → メモを足す → 一覧 → 消す → ログアウト）は、1 回の `hono batch` で、上から順に流し、Cookie を引き継ぎます（登録のあとの行は、ログインした形で通ります）。`-H 'origin: …'` の番号は、`http://localhost:` で始まれば、どれでもかまいません。
 
 ```bash
 pnpm --filter @app/api exec hono batch --compact -H 'origin: http://localhost:3000' - <<EOF

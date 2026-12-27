@@ -1,4 +1,4 @@
-import { edit, importFrom } from '../code.mjs'
+import { edit, importFrom, rewrite } from '../code.mjs'
 import { tableSource } from './table.mjs'
 
 const RELATIONS = 'apps/api/src/db/relations.ts'
@@ -6,13 +6,18 @@ const CONTAINER = 'apps/api/src/container.ts'
 const INDEX = 'apps/api/src/index.ts'
 const LIMITS = 'apps/api/src/limits.ts'
 
-const zodOf = ({ one, errorsName }, { name, type, SCREAMING }) => {
+const zodOf = ({ one, errorsName }, { name, type, optional, SCREAMING }) => {
   const limit = (suffix) => `${one.SCREAMING}_${SCREAMING}_${suffix}`
   const error = (suffix) => `${errorsName}.${name}${suffix}`
   if (type === 'boolean') return 'z.boolean()'
-  if (type === 'integer')
-    return `z.int(${error('Invalid')}).min(${limit('MIN')}, ${error('Invalid')}).max(${limit('MAX')}, ${error('Invalid')})`
-  return `z.string().trim().min(1, ${error('Empty')}).max(${limit('MAX')}, ${error('TooLong')})`
+  if (type === 'integer') {
+    const integer = `z.int(${error('Invalid')}).min(${limit('MIN')}, ${error('Invalid')}).max(${limit('MAX')}, ${error('Invalid')})`
+    return optional ? `${integer}.nullable()` : integer
+  }
+  const max = `.max(${limit('MAX')}, ${error('TooLong')})`
+  return optional
+    ? `z.string().trim()${max}.transform((value) => value || null)`
+    : `z.string().trim().min(1, ${error('Empty')})${max}`
 }
 
 const modelText = ({ one, many }) => `import { and, eq } from 'drizzle-orm'
@@ -134,6 +139,12 @@ export const apiEdits = (m) => {
       "import * as … from './schema/…'",
       /^import \* as \w+ from '\.\/schema\/\w+'$/gm,
       `\nimport * as ${schema} from './schema/${many.name}'`,
+    ),
+    rewrite(
+      RELATIONS,
+      'defineRelations(authSchema, …)',
+      /defineRelations\(\s*(\w+Schema)\s*,/,
+      'defineRelations({ ...$1 },',
     ),
     edit(
       RELATIONS,

@@ -190,11 +190,12 @@ export const MESSAGES = {
 
 作れるもの:
   crud   一覧・足す・直す・消す を、表から画面と E2E まで、見本のメモと同じ形で作ります
-         pnpm g crud <名前> <項目>:<型> … [--plural <複数形>]
-         例: pnpm g crud post title:string body:text done:boolean count:integer
+         pnpm g crud <名前> <項目>:<型> … [--plural <複数形>] [--no-migrate]
+         例: pnpm g crud post title:string 'body:text?' done:boolean 'count:integer?'
          名前: 単数形の英語で、小文字ではじまる camelCase（post・blogPost）
-         型: string（1 行の文字）・text（長い文字）・integer（整数）・boolean（はい・いいえ）。項目は、全部、必須です
+         型: string（1 行の文字）・text（長い文字）・integer（整数）・boolean（はい・いいえ）。型の後ろに ? を付けると、任意の項目です（'body:text?'。? はシェルが先に読むので、'…' で囲みます。boolean には付けられません）。付けない項目は必須で、必須の項目が 1 つ以上要ります
          複数形: 規則（s・ies・es）に合わないときは、--plural で渡します
+         --no-migrate: migration を作りません（表を直してから、自分で pnpm db:generate を流すとき）
 
 オプション:
   --lang ja|en  この道具の文の言語。初めは、アプリを作ったときの言語です（package.json の g に入っています）。あとに付けたほうを使います`,
@@ -204,7 +205,8 @@ export const MESSAGES = {
       '自前のログインを持つアプリにだけ使えます（--platform で作ったアプリは、ログインがプラットフォームにあるので、使えません）',
     genUnknownDb:
       'DB の種類が分かりません。apps/api/src/db/schema/columns.ts が、drizzle-orm/pg-core か drizzle-orm/sqlite-core を読んでいる必要があります',
-    genBadArgs: '引数の形が違います。使えるオプションは --plural <複数形> と --lang だけです',
+    genBadArgs:
+      '引数の形が違います。使えるオプションは --plural <複数形>・--no-migrate・--lang だけです',
     genBadName: '名前は、小文字ではじまる英数字の camelCase にしてください（post・blogPost）',
     genBadPlural:
       '複数形 {plural} は、単数形と違う、小文字ではじまる英数字にしてください（--plural で渡せます）',
@@ -214,8 +216,13 @@ export const MESSAGES = {
     genTakenField:
       '{name} は、項目の名前に使えません（予約語か、もう列がある id・createdBy・createdAt です）',
     genBadType: '{type} は知らない型です。string・text・integer・boolean のどれかにしてください',
+    genOptionalBoolean:
+      '{name}: boolean は、任意にできません（はじめが「いいえ」で、空にならないため）',
+    genAllOptional:
+      '必須の項目を 1 つ以上入れてください（? を付けない項目。全部が任意だと、空の行ができるため）',
     genTwiceField: '項目 {name} が 2 回あります',
     genExists: '{path} は、すでにあります',
+    genExistsHint: '置きかえるなら、そのファイルを消してから、流し直します',
     genNoPlace:
       '{path} に、足す場所（{find}）が見つかりません。手で足すなら、{find} の最後の次に、次を足します:\n{text}',
     genStopped: '何も書かずに止まりました',
@@ -224,12 +231,15 @@ export const MESSAGES = {
     genFailed:
       'うまくいかなかったもの（ファイルは書いてあります。直してから、もう一度流してください）:',
     genNext: '次にすること:',
-    genNextOpen: '  1. pnpm dev を動かして、画面の /{page} を開きます',
+    genNextMigrate:
+      'migration は、まだ作っていません。表（apps/api/src/db/schema/{name}.ts）を直す場合は、直してから pnpm db:generate を流します（流す前は、pnpm dev を動かしても表がありません）',
+    genNextOpen: 'pnpm dev を動かして、画面の /{page} を開きます',
     genNextText:
-      '  2. 画面の文言は、名前と項目の名前をそのまま使った仮の文です。packages/i18n/src/locales/ja/{name}.ts と en/{name}.ts を直します',
+      '画面の文言は、名前と項目の名前をそのまま使った仮の文です。packages/i18n/src/locales/ja/{name}.ts と en/{name}.ts を直します',
     genNextNav:
-      '  3. ヘッダーのナビには足していません。リンクが要るときは、apps/web/src/components/app-header.tsx に足します',
-    genNextMobile: '  4. スマホ（apps/mobile）の画面は作っていません',
+      'ヘッダーのナビには足していません。リンクが要るときは、apps/web/src/components/app-header.tsx に足します',
+    genNextOwnNav: 'ナビには足していません。ナビに足すなら、自分のナビの部品に足します',
+    genNextMobile: 'スマホ（apps/mobile）の画面は作っていません',
     genSpecName: '{name} を足して、見て、直して、消す',
   },
   en: {
@@ -374,11 +384,12 @@ To add a feature inside an app you created, run create-hono-tanstack-start g cru
 
 What it can generate:
   crud   Creates list, add, edit and delete, from the table to the screen and the E2E test, in the same shape as the sample notes
-         pnpm g crud <name> <field>:<type> … [--plural <plural>]
-         Example: pnpm g crud post title:string body:text done:boolean count:integer
+         pnpm g crud <name> <field>:<type> … [--plural <plural>] [--no-migrate]
+         Example: pnpm g crud post title:string 'body:text?' done:boolean 'count:integer?'
          name: singular, in English, camelCase starting with a lowercase letter (post, blogPost)
-         type: string (one line of text), text (long text), integer (whole number) or boolean (yes or no). Every field is required
+         type: string (one line of text), text (long text), integer (whole number) or boolean (yes or no). A ? after the type makes the field optional ('body:text?'; put it in quotes, because the shell reads ? itself. It cannot be used on boolean). A field without ? is required, and at least one required field is needed
          plural: when the rule (s, ies, es) does not fit, pass it with --plural
+         --no-migrate: does not create the migration (use it when you edit the table first and run pnpm db:generate yourself)
 
 Options:
   --lang ja|en  The language of this tool's messages. It starts as the language the app was created in (it is in g in package.json). The later one wins`,
@@ -389,7 +400,7 @@ Options:
     genUnknownDb:
       'Cannot tell which database the app uses. apps/api/src/db/schema/columns.ts must import drizzle-orm/pg-core or drizzle-orm/sqlite-core',
     genBadArgs:
-      'The arguments are not in the right form. The only options are --plural <plural> and --lang',
+      'The arguments are not in the right form. The only options are --plural <plural>, --no-migrate and --lang',
     genBadName:
       'The name must be camelCase: lowercase letters and digits, starting with a lowercase letter (post, blogPost)',
     genBadPlural:
@@ -401,8 +412,13 @@ Options:
     genTakenField:
       '{name} cannot be used as a field name (a reserved word, or a column that already exists: id, createdBy, createdAt)',
     genBadType: '{type} is not a known type. Use string, text, integer or boolean',
+    genOptionalBoolean:
+      '{name}: boolean cannot be optional (it starts as "no", so it is never empty)',
+    genAllOptional:
+      'Include at least one required field (a field without ?). If every field is optional, a row can be empty',
     genTwiceField: 'The field {name} appears twice',
     genExists: '{path} already exists',
+    genExistsHint: 'To replace it, delete that file, then run this again',
     genNoPlace:
       '{path}: cannot find where to add ({find}). To add it by hand, add the following after the last {find}:\n{text}',
     genStopped: 'Stopped without writing anything',
@@ -410,12 +426,16 @@ Options:
     genChanged: 'Changed:',
     genFailed: 'These failed (the files are already written; fix the cause, then run them again):',
     genNext: 'Next:',
-    genNextOpen: '  1. Run pnpm dev and open /{page} in the web app',
+    genNextMigrate:
+      'The migration is not created yet. Edit the table (apps/api/src/db/schema/{name}.ts) first if you need to, then run pnpm db:generate (until then, pnpm dev has no table)',
+    genNextOpen: 'Run pnpm dev and open /{page} in the web app',
     genNextText:
-      '  2. The screen text is a placeholder that reuses the name and the field names as they are. Fix packages/i18n/src/locales/ja/{name}.ts and en/{name}.ts',
+      'The screen text is a placeholder that reuses the name and the field names as they are. Fix packages/i18n/src/locales/ja/{name}.ts and en/{name}.ts',
     genNextNav:
-      '  3. It is not added to the header navigation. When you need a link, add it in apps/web/src/components/app-header.tsx',
-    genNextMobile: '  4. No screen is created for the mobile app (apps/mobile)',
+      'It is not added to the header navigation. When you need a link, add it in apps/web/src/components/app-header.tsx',
+    genNextOwnNav:
+      'It is not added to the navigation. To add a link, edit your own navigation component',
+    genNextMobile: 'No screen is created for the mobile app (apps/mobile)',
     genSpecName: '{name}: add, view, edit and delete',
   },
 }

@@ -18,7 +18,7 @@ import { basename, delimiter, dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as prettier from 'prettier'
 import ts from 'typescript'
-import { LANGUAGES, MESSAGES, sortedTable, translated } from './language.mjs'
+import { LANGUAGES, MESSAGES, format, sortedTable, translated } from './language.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PACKAGE_FIELDS = ['scripts', 'dependencies', 'devDependencies']
@@ -880,12 +880,14 @@ const checkE2e = (dir, { expo, deploy }) => {
     )
 }
 
-const GENERATE = ['crud', 'post', 'title:string', 'body:text', 'done:boolean', 'count:integer']
+const GENERATE = ['crud', 'post', 'title:string', 'body:text?', 'done:boolean', 'count:integer?']
 
 const REFUSED = [
   ['crud', 'comment', 'title:blob'],
   ['crud', 'comment'],
   ['crud', 'comment', 'id:string'],
+  ['crud', 'comment', 'title:string', 'done:boolean?'],
+  ['crud', 'comment', 'body:text?'],
 ]
 
 const generateIn = (cwd, ...args) => {
@@ -903,6 +905,60 @@ const syntaxErrorsOf = (path, text) =>
     reportDiagnostics: true,
     compilerOptions: { jsx: ts.JsxEmit.Preserve },
   }).diagnostics
+
+let rulesChecked = false
+
+const specTitleOf = (words, name) => format(words.genSpecName, { name })
+
+const relationsOf = (copy) => join(copy, 'apps/api/src/db/relations.ts')
+
+const checkGenerateRules = (dir) => {
+  const copy = join(root, `generate-rules-${basename(dir)}`)
+  cpSync(dir, copy, { recursive: true })
+  const calls = () => pnpmCalls().map((call) => call.slice(copy.length + 1).split(' ')[0])
+  const quiet = generateIn(copy, 'crud', 'memo', 'title:string', '--no-migrate')
+  assert.equal(quiet.status, 0, quiet.stdout + quiet.stderr)
+  assert.deepEqual(calls(), ['exec', 'exec', 'routes'], '--no-migrate は、migration を作らない')
+  assert.match(quiet.stdout, /pnpm db:generate/, '--no-migrate は、あとで db:generate を案内する')
+  assert.doesNotMatch(
+    readText(copy, 'apps/web/src/components/memo-fields.tsx'),
+    /inputOf/,
+    '写すだけなら、inputOf を出さない',
+  )
+  assert.match(
+    readText(copy, 'apps/web/src/components/memo-form.tsx'),
+    /add\.mutate\(form\.draft,/,
+    '写すだけなら、下書きをそのまま送る',
+  )
+  const english = generateIn(copy, 'crud', 'item', 'title:string', '--no-migrate', '--lang', 'en')
+  assert.match(english.stdout, /^Next:/m, '--lang en は、道具の文を英語にする')
+  assert.ok(
+    readText(copy, 'e2e/web/items.spec.ts').includes(specTitleOf(MESSAGES.ja, 'item')),
+    '通し検証の題は、--lang でなく、アプリを作ったときの言語',
+  )
+  rmSync(join(copy, 'apps/web/src/components/app-header.tsx'))
+  const bare = generateIn(copy, 'crud', 'tag', 'title:string', '--no-migrate')
+  assert.ok(bare.stdout.includes(MESSAGES.ja.genNextOwnNav), 'app-header.tsx が無いアプリの案内')
+  rmSync(copy, { recursive: true, force: true })
+  const plain = join(root, `generate-plain-${basename(dir)}`)
+  cpSync(dir, plain, { recursive: true })
+  const original = readFileSync(relationsOf(plain), 'utf8')
+  const rewriteRelations = (to) =>
+    writeFileSync(relationsOf(plain), original.replace('{ ...authSchema, ...notesSchema }', to))
+  rewriteRelations('schemas')
+  const odd = snapshot(plain)
+  assert.equal(generateIn(plain, ...GENERATE).status, 1, '受けられない defineRelations の形')
+  assert.deepEqual(snapshot(plain), odd, '受けられない形では、何も書かずに止まる')
+  rewriteRelations('authSchema')
+  const bareRelations = generateIn(plain, ...GENERATE)
+  assert.equal(bareRelations.status, 0, bareRelations.stdout + bareRelations.stderr)
+  assert.match(
+    readFileSync(relationsOf(plain), 'utf8'),
+    /defineRelations\(\{ \.\.\.authSchema, \.\.\.postsSchema \}, /,
+    'defineRelations(authSchema, …) は、{ ...authSchema, … } に直して足す',
+  )
+  rmSync(plain, { recursive: true, force: true })
+}
 
 const checkGenerate = (dir, { db }) => {
   const copy = join(root, `generate-${basename(dir)}`)
@@ -924,6 +980,17 @@ const checkGenerate = (dir, { db }) => {
     assert.deepEqual(syntaxErrorsOf(path, after[path]), [], path)
   const table = after['apps/api/src/db/schema/posts.ts']
   assert.ok(table.includes(db === 'sqlite' ? 'sqliteTable' : 'pgTable'), '表は、選んだ DB のもの')
+  assert.match(table, /^\s+body: text\(\),$/m, '任意の項目は、DB が null を許す')
+  assert.match(table, /^\s+title: text\(\)\.notNull\(\),$/m, '必須の項目は、DB が null を許さない')
+  assert.match(
+    after['apps/api/src/routes/posts.ts'],
+    /\.transform\(\(value\) => value \|\| null\)/,
+    '任意の項目は、サーバが空の文字を null にする',
+  )
+  assert.ok(
+    after['e2e/web/posts.spec.ts'].includes(specTitleOf(MESSAGES.ja, 'post')),
+    '通し検証の題は、アプリの言語',
+  )
   for (const [cwd, args] of [
     [copy, GENERATE],
     [join(copy, 'apps'), GENERATE],
@@ -932,8 +999,30 @@ const checkGenerate = (dir, { db }) => {
     assert.equal(generateIn(cwd, ...args).status, 1, args.join(' '))
     assert.deepEqual(snapshot(copy), after, `${args.join(' ')}: 何も書かずに止まる`)
   }
+  assert.ok(
+    generateIn(copy, ...GENERATE).stderr.includes(MESSAGES.ja.genExistsHint),
+    '同じ名前のファイルで止まるときは、消してから流し直すと言う',
+  )
   writeFileSync(join(copy, 'apps/api/src/db/schema/columns.ts'), '')
   assert.equal(generateIn(copy, 'crud', 'comment', 'title:string').status, 1, 'DB が分からない')
+  rmSync(copy, { recursive: true, force: true })
+  if (!rulesChecked) {
+    rulesChecked = true
+    checkGenerateRules(dir)
+  }
+}
+
+let englishTitleChecked = false
+
+const checkEnglishSpecTitle = (dir) => {
+  const copy = join(root, 'generate-english')
+  cpSync(dir, copy, { recursive: true })
+  const generated = generateIn(copy, 'crud', 'post', 'title:string')
+  assert.equal(generated.status, 0, generated.stdout + generated.stderr)
+  assert.ok(
+    readText(copy, 'e2e/web/posts.spec.ts').includes(specTitleOf(MESSAGES.en, 'post')),
+    '英語のアプリの通し検証の題は、--lang ja を付けても英語',
+  )
   rmSync(copy, { recursive: true, force: true })
 }
 
@@ -2996,6 +3085,10 @@ const checkEnglishBuilds = async () => {
       const en = englishApp('en', combo, expo)
       checkGeneratorPackage(ja, 'ja')
       checkGeneratorPackage(en, 'en')
+      if (!combo.platform && !englishTitleChecked) {
+        englishTitleChecked = true
+        checkEnglishSpecTitle(en)
+      }
       const jaFiles = filesOf(ja).map((file) => relative(ja, file))
       const enFiles = filesOf(en).map((file) => relative(en, file))
       assert.deepEqual(

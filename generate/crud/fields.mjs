@@ -4,8 +4,7 @@ export const KINDS = {
   string: {
     ui: 'Input',
     initial: "''",
-    toDraft: (value) => value,
-    toInput: (value) => value,
+    toDraft: (value, optional) => (optional ? `${value} ?? ''` : value),
     wrong: (value) => `${value}.trim() === ''`,
     control: ({ name, consts }) =>
       `<Input {...props} {...form.text('${name}')} maxLength={${consts[0][0]}} />`,
@@ -14,8 +13,7 @@ export const KINDS = {
   text: {
     ui: 'Textarea',
     initial: "''",
-    toDraft: (value) => value,
-    toInput: (value) => value,
+    toDraft: (value, optional) => (optional ? `${value} ?? ''` : value),
     wrong: (value) => `${value}.trim() === ''`,
     control: ({ name, consts }) =>
       `<Textarea {...props} {...form.text('${name}')} maxLength={${consts[0][0]}} />`,
@@ -24,9 +22,14 @@ export const KINDS = {
   integer: {
     ui: 'Input',
     initial: "''",
-    toDraft: (value) => `String(${value})`,
-    toInput: (value) => `Number(${value})`,
-    wrong: (value) => `${value}.trim() === '' || !Number.isInteger(Number(${value}))`,
+    toDraft: (value, optional) =>
+      optional ? `${value} === null ? '' : String(${value})` : `String(${value})`,
+    toInput: (value, optional) =>
+      optional ? `${value}.trim() === '' ? null : Number(${value})` : `Number(${value})`,
+    wrong: (value, optional) =>
+      optional
+        ? `${value}.trim() !== '' && !Number.isInteger(Number(${value}))`
+        : `${value}.trim() === '' || !Number.isInteger(Number(${value}))`,
     control: ({ name, consts }) =>
       `<Input {...props} {...form.text('${name}')} type="number" inputMode="numeric" step={1} min={${consts[0][0]}} max={${consts[1][0]}} />`,
     show: ({ name }, { one }) => `<dd>{${one.name}.${name}}</dd>`,
@@ -35,7 +38,6 @@ export const KINDS = {
     ui: 'Checkbox',
     initial: 'false',
     toDraft: (value) => value,
-    toInput: (value) => value,
     wrong: () => null,
     control: ({ name }) => `<Checkbox {...props} {...form.check('${name}')} />`,
     show: ({ name, kebab }, { one, many }) =>
@@ -43,7 +45,10 @@ export const KINDS = {
   },
 }
 
-export const checkedFields = ({ fields }) => fields.filter(({ errors }) => errors.length > 0)
+export const checkedFields = ({ fields }) =>
+  fields.filter(({ errors }) => errors.some(([key]) => !key.endsWith('TooLong')))
+
+export const needsInput = ({ fields }) => fields.some(({ type }) => 'toInput' in KINDS[type])
 
 const importsText = (m) => {
   const ui = [...new Set(m.fields.map(({ type }) => KINDS[type].ui))].sort()
@@ -56,7 +61,19 @@ ${ui.map((name) => `import { ${name} } from '@/components/ui/${name.toLowerCase(
 `
 }
 
-const helpersText = ({ one, many, fields }) => {
+const inputText = ({ one, fields }) => `
+export const inputOf${one.Pascal} = (draft: ${one.Pascal}Draft) => ({
+${fields
+  .map(
+    ({ type, name, optional }) =>
+      `  ${name}: ${KINDS[type].toInput?.(`draft.${name}`, optional) ?? `draft.${name}`},`,
+  )
+  .join('\n')}
+})
+`
+
+const helpersText = (m) => {
+  const { one, many, fields } = m
   const each = (make) => fields.map((field) => `  ${field.name}: ${make(field)},`).join('\n')
   return `export type ${one.Pascal} = ReturnType<typeof use${many.Pascal}>['${many.name}'][number]
 
@@ -67,19 +84,15 @@ ${each(({ type }) => KINDS[type].initial)}
 type ${one.Pascal}Draft = typeof EMPTY_${one.SCREAMING}
 
 export const draftOf${one.Pascal} = (${one.name}: ${one.Pascal}): ${one.Pascal}Draft => ({
-${each(({ type, name }) => KINDS[type].toDraft(`${one.name}.${name}`))}
+${each(({ type, name, optional }) => KINDS[type].toDraft(`${one.name}.${name}`, optional))}
 })
-
-export const inputOf${one.Pascal} = (draft: ${one.Pascal}Draft) => ({
-${each(({ type, name }) => KINDS[type].toInput(`draft.${name}`))}
-})
-`
+${needsInput(m) ? inputText(m) : ''}`
 }
 
 const problemsText = (m) => {
   const checks = checkedFields(m).map(
-    ({ name, type, errors }) =>
-      `  ...(${KINDS[type].wrong(`draft.${name}`)} ? [{ field: '${name}', message: t('${m.many.name}.${errors[0][0]}') }] : []),`,
+    ({ name, type, optional, errors }) =>
+      `  ...(${KINDS[type].wrong(`draft.${name}`, optional)} ? [{ field: '${name}', message: t('${m.many.name}.${errors[0][0]}') }] : []),`,
   )
   return checks.length === 0
     ? ''

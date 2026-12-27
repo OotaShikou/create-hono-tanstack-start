@@ -9,7 +9,7 @@ pnpm build:node
 pnpm start
 ```
 
-http://localhost:3000 で、画面も API も同じ場所から返ります（番号は、環境変数 `PORT`、なければ `apps/api/src/limits.ts` の `WEB_PORT` です）。手元用の値は、リポジトリの一番上の `.env` にあります（作るときに自動で入り、git には入りません。`pnpm dev` も同じ `.env` を読みます）。`pnpm dev` も同じ `WEB_PORT` の番号を使うので、同時には動かせません（`PORT=3001 pnpm start` のように、番号を変えられます）。
+http://localhost:<番号> で、画面も API も同じ場所から返ります（番号は、環境変数 `PORT`、なければ `apps/api/src/limits.ts` の `WEB_PORT` です）。手元用の値は、リポジトリの一番上の `.env` にあります（作るときに自動で入り、git には入りません。`pnpm dev` も同じ `.env` を読みます）。`pnpm dev` も同じ `WEB_PORT` の番号を使うので、同時には動かせません（`PORT=3001 pnpm start` のように、番号を変えられます）。
 
 Docker のイメージを作る:
 

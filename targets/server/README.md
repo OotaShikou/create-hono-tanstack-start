@@ -16,13 +16,13 @@
 
 `pnpm dev` が、手元の DB と API と画面を起こします。
 
-- 画面も API も http://localhost:3000 で開きます（API の確認は http://localhost:3000/api/health）。API は 8787 番で動いていて、画面の `/api` がそこへ回ります。番号は `apps/api/src/limits.ts` の `WEB_PORT`（画面。既定 3000）と `API_PORT`（API。既定 8787）で、画面の Vite の設定（`apps/web/vite.config.ts`）と API の入口（`apps/api/src/dev.ts`）が、ここから読みます。画面の番号が使われているときは、黙ってずれずに、分かる文を出して止まります
+- 画面も API も http://localhost:<WEB_PORT の番号> で開きます（API の確認は http://localhost:<WEB_PORT の番号>/api/health）。API は `API_PORT` の番号で動いていて、画面の `/api` がそこへ回ります。番号は `apps/api/src/limits.ts` の `WEB_PORT`（画面）と `API_PORT`（API）で、画面の Vite の設定（`apps/web/vite.config.ts`）と API の入口（`apps/api/src/dev.ts`）が、ここから読みます。画面の番号が使われているときは、黙ってずれずに、分かる文を出して止まります
 - API のファイルを直すと、API だけが自動で入れ替わります（起こし直す必要はありません）
-- 8787 番がほかで使われているときは、`apps/api/src/limits.ts` の `API_PORT` を変えるか、一度だけなら `API_PORT=8788 pnpm dev` のように番号を付けます（環境変数のほうが先に効き、画面の回し先も一緒に変わります）。`.env` には書かないでください（画面の設定は `.env` を読みません）
+- `API_PORT` の番号がほかで使われているときは、`apps/api/src/limits.ts` の `API_PORT` を変えるか、一度だけなら `API_PORT=<別の番号> pnpm dev` のように番号を付けます（環境変数のほうが先に効き、画面の回し先も一緒に変わります）。`.env` には書かないでください（画面の設定は `.env` を読みません）
 - 手元用の秘密の値は、リポジトリの一番上の `.env` にあります（作るときに自動で入り、git には入りません）。GitHub から取ってきた直後のように無いときは、`pnpm dev` が、でたらめな `BETTER_AUTH_SECRET` と `BETTER_AUTH_URL` で作ります（作ったことは 1 行で出ます）。自分で書くなら、`.env.example` を `.env` に写して、`BETTER_AUTH_SECRET` に 32 文字以上のでたらめな文字列を入れます
 - `.env` を変えたら、`pnpm dev` を立ち上げ直します
-- `.env` の `BETTER_AUTH_URL` は、画面を開く URL で、手元では `http://localhost:3000` が入っています（上の「サーバが読む値」の表の、入れないと `http://localhost:8787` になる既定は、これで上書きされます）。公開するときは、公開した URL に変えます。`.env` は `limits.ts` を読まないので、`WEB_PORT` を変えても、この行の番号は自動では変わりません。合わせなくても、メールアドレスとパスワードの登録とログインは動きます（手元では、`http://localhost` のどの番号の画面からも受けるため）が、Google と GitHub のログインの戻り先（`<BETTER_AUTH_URL>/api/auth/callback/google` と `…/github`）がずれるので、Google や GitHub でログインするときは、この行の番号も同じにします
-- Google や GitHub でログインするときの callback URL は、手元なら `http://localhost:3000/api/auth/callback/google` と `http://localhost:3000/api/auth/callback/github` です
+- `.env` の `BETTER_AUTH_URL` は、画面を開く URL で、手元では `http://localhost:<WEB_PORT の番号>` が入っています（上の「サーバが読む値」の表の、入れないと `http://localhost:<API_PORT の番号>` になる既定は、これで上書きされます）。公開するときは、公開した URL に変えます。`.env` は `limits.ts` を読まないので、`WEB_PORT` を変えても、この行の番号は自動では変わりません。合わせなくても、メールアドレスとパスワードの登録とログインは動きます（手元では、`http://localhost` のどの番号の画面からも受けるため）が、Google と GitHub のログインの戻り先（`<BETTER_AUTH_URL>/api/auth/callback/google` と `…/github`）がずれるので、Google や GitHub でログインするときは、この行の番号も同じにします
+- Google や GitHub でログインするときの callback URL は、手元なら `http://localhost:<WEB_PORT の番号>/api/auth/callback/google` と `http://localhost:<WEB_PORT の番号>/api/auth/callback/github` です
 
 知っておくこと:
 

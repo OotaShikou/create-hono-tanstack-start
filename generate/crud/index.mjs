@@ -7,27 +7,29 @@ import { rpcEdits, rpcFiles } from './rpc.mjs'
 import { webFiles } from './web.mjs'
 import { wordEdits, wordFiles } from './words.mjs'
 
-const plan = (args, { say, db, root }) => {
+const plan = (args, { say, appSay, db, root }) => {
   const { problem, model } = parse(args, say)
   if (problem) return { problem }
-  const { many } = model
+  const { many, migrate } = model
+  const hasHeader = existsSync(join(root, 'apps', 'web', 'src', 'components', 'app-header.tsx'))
+  const steps = [
+    ...(migrate ? [] : [say('genNextMigrate', { name: many.name })]),
+    say('genNextOpen', { page: many.kebab }),
+    say('genNextText', { name: many.name }),
+    say(hasHeader ? 'genNextNav' : 'genNextOwnNav'),
+    ...(existsSync(join(root, 'apps', 'mobile')) ? [say('genNextMobile')] : []),
+  ]
   return {
     files: [
       ...apiFiles(model, db),
       ...rpcFiles(model),
       ...wordFiles(model),
       ...webFiles(model),
-      ...e2eFiles(model, say),
+      ...e2eFiles(model, appSay),
     ],
     edits: [...apiEdits(model), ...rpcEdits(model), ...wordEdits(model), ...e2eEdits(model)],
-    scripts: ['db:generate', 'routes'],
-    next: [
-      say('genNext'),
-      say('genNextOpen', { page: many.kebab }),
-      say('genNextText', { name: many.name }),
-      say('genNextNav'),
-      ...(existsSync(join(root, 'apps', 'mobile')) ? [say('genNextMobile')] : []),
-    ],
+    scripts: migrate ? ['db:generate', 'routes'] : ['routes'],
+    next: [say('genNext'), ...steps.map((step, at) => `  ${at + 1}. ${step}`)],
   }
 }
 

@@ -1,7 +1,7 @@
 const COMMON = {
-  string: { uses: 'text', define: (column) => `text(${column}).notNull()` },
-  text: { uses: 'text', define: (column) => `text(${column}).notNull()` },
-  integer: { uses: 'integer', define: (column) => `integer(${column}).notNull()` },
+  string: { uses: 'text', define: (column) => `text(${column})` },
+  text: { uses: 'text', define: (column) => `text(${column})` },
+  integer: { uses: 'integer', define: (column) => `integer(${column})` },
 }
 
 const DIALECTS = {
@@ -12,14 +12,14 @@ const DIALECTS = {
     boolean: {
       uses: 'integer',
       define: (column) =>
-        `integer(${column ? `${column}, ` : ''}{ mode: 'boolean' }).default(false).notNull()`,
+        `integer(${column ? `${column}, ` : ''}{ mode: 'boolean' }).default(false)`,
     },
   },
   postgres: {
     from: 'drizzle-orm/pg-core',
     table: 'pgTable',
     id: 'text().primaryKey()',
-    boolean: { uses: 'boolean', define: (column) => `boolean(${column}).default(false).notNull()` },
+    boolean: { uses: 'boolean', define: (column) => `boolean(${column}).default(false)` },
   },
 }
 
@@ -28,7 +28,8 @@ export const tableSource = (db, { many, fields }) => {
   const columns = { ...COMMON, boolean }
   const uses = ['text', 'index', ...fields.map(({ type }) => columns[type].uses)]
   const lines = fields.map(
-    ({ name, type, column }) => `    ${name}: ${columns[type].define(column)},`,
+    ({ name, type, column, optional }) =>
+      `    ${name}: ${columns[type].define(column)}${optional ? '' : '.notNull()'},`,
   )
   return `import { ${table} as table, ${[...new Set(uses)].sort().join(', ')} } from '${from}'
 import { createdAt } from './columns'

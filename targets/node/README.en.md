@@ -9,7 +9,7 @@ pnpm build:node
 pnpm start
 ```
 
-The web app and the API are both served from http://localhost:3000 (the port is the environment variable `PORT`, or else `WEB_PORT` in `apps/api/src/limits.ts`). The local values are in `.env` at the top of the repository (created automatically when the project is generated, and not tracked by git; `pnpm dev` reads the same `.env`). `pnpm dev` uses the same `WEB_PORT` port, so you cannot run both at the same time (you can change the port, as in `PORT=3001 pnpm start`).
+The web app and the API are both served from http://localhost:<port> (the port is the environment variable `PORT`, or else `WEB_PORT` in `apps/api/src/limits.ts`). The local values are in `.env` at the top of the repository (created automatically when the project is generated, and not tracked by git; `pnpm dev` reads the same `.env`). `pnpm dev` uses the same `WEB_PORT` port, so you cannot run both at the same time (you can change the port, as in `PORT=3001 pnpm start`).
 
 Build the Docker image:
 

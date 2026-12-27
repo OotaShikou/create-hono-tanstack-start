@@ -8,7 +8,7 @@ Cloudflare では D1 を使います。
 
 - データは `apps/api/.cloudflare/state` に入ります（git には入りません）。このフォルダを消すと、まっさらに戻ります
 - 中を見たいときは、`pnpm db:studio` を流します。[Drizzle Studio](https://orm.drizzle.team/drizzle-studio/overview) が起き、案内に出る `https://local.drizzle.studio` をブラウザで開くと、表と行を見たり直したりできます（手元の 4983 番につなぎます。別の番号にするなら `pnpm db:studio --port <番号>`）。先に migration を当てるので、`pnpm dev` を止めていても使えます。ブラウザに「ローカルネットワークへのアクセス」が止められていると出たときは、その案内に従って許可します
-- `pnpm dev` を動かしたまま、http://localhost:8787/cdn-cgi/local/explorer を開いても見られます（8787 は `API_PORT` の番号です）
+- `pnpm dev` を動かしたまま、http://localhost:<API_PORT の番号>/cdn-cgi/local/explorer を開いても見られます
 - `sqlite3` で読むときは、`apps/api/.cloudflare/state/v3/d1/miniflare-D1DatabaseObject/` の、`metadata.sqlite` ではないほうの `.sqlite`（WAL の SQLite）を、`-wal` と `-shm` と一緒に別の場所へ写し、写しを `-readonly` なしで開きます（直に開くと、`-readonly` では `unable to open database file` で落ち、なしでは元のフォルダに `-shm` と `-wal` を作ります。`pnpm dev` が動いている間は、新しい書き込みが `-wal` にあります）
 
 ### D1 に migration を当てる
@@ -34,7 +34,7 @@ Cloudflare では D1 を使います。
 - `apps/api/.dev.vars`（`dev:env` が作る）が無いと、ログインに触れる道が 500 になります。`db:migrate:local` は、手元の D1（`apps/api/.cloudflare/state`。`pnpm dev` と同じもの）に migration を当てます（初回と、migration を足したあと。`pnpm dev` を動かしたままでも流せます）
 - `hono diff` が動かないのは、それが作る一時の作業フォルダから、リポジトリの一番上の `node_modules` が見えないためです（vite は入っています）。変えたあとの確かめは、次の `hono batch` でします
 
-ログインした流れ（登録 → メモを足す → 一覧 → 消す → ログアウト）は、1 回の `hono batch` で、上から順に流し、Cookie を引き継ぎます（登録のあとの行は、ログインした形で通ります）。
+ログインした流れ（登録 → メモを足す → 一覧 → 消す → ログアウト）は、1 回の `hono batch` で、上から順に流し、Cookie を引き継ぎます（登録のあとの行は、ログインした形で通ります）。`-H 'origin: …'` の番号は、`http://localhost:` で始まれば、どれでもかまいません。
 
 ```bash
 pnpm --filter @app/api exec hono batch --compact -H 'origin: http://localhost:3000' - <<EOF
