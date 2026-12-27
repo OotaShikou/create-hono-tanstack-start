@@ -1,20 +1,22 @@
 import { importFrom } from '../code.mjs'
 
+const TYPED = {
+  initial: "''",
+  toDraft: (value, optional) => (optional ? `${value} ?? ''` : value),
+  wrong: (value, optional) => (optional ? null : `${value}.trim() === ''`),
+}
+
 export const KINDS = {
   string: {
+    ...TYPED,
     ui: 'Input',
-    initial: "''",
-    toDraft: (value, optional) => (optional ? `${value} ?? ''` : value),
-    wrong: (value) => `${value}.trim() === ''`,
     control: ({ name, consts }) =>
       `<Input {...props} {...form.text('${name}')} maxLength={${consts[0][0]}} />`,
     show: ({ name }, { one }) => `<dd>{${one.name}.${name}}</dd>`,
   },
   text: {
+    ...TYPED,
     ui: 'Textarea',
-    initial: "''",
-    toDraft: (value, optional) => (optional ? `${value} ?? ''` : value),
-    wrong: (value) => `${value}.trim() === ''`,
     control: ({ name, consts }) =>
       `<Textarea {...props} {...form.text('${name}')} maxLength={${consts[0][0]}} />`,
     show: ({ name }, { one }) => `<dd className="whitespace-pre-wrap">{${one.name}.${name}}</dd>`,
@@ -34,6 +36,14 @@ export const KINDS = {
       `<Input {...props} {...form.text('${name}')} type="number" inputMode="numeric" step={1} min={${consts[0][0]}} max={${consts[1][0]}} />`,
     show: ({ name }, { one }) => `<dd>{${one.name}.${name}}</dd>`,
   },
+  date: {
+    ...TYPED,
+    ui: 'Input',
+    toInput: (value, optional) =>
+      optional ? `${value}.trim() === '' ? null : ${value}` : undefined,
+    control: ({ name }) => `<Input {...props} {...form.text('${name}')} type="date" />`,
+    show: ({ name }, { one }) => `<dd>{${one.name}.${name}}</dd>`,
+  },
   boolean: {
     ui: 'Checkbox',
     initial: 'false',
@@ -45,10 +55,13 @@ export const KINDS = {
   },
 }
 
-export const checkedFields = ({ fields }) =>
-  fields.filter(({ errors }) => errors.some(([key]) => !key.endsWith('TooLong')))
+const wrongOf = ({ type, name, optional }) => KINDS[type].wrong(`draft.${name}`, optional)
 
-export const needsInput = ({ fields }) => fields.some(({ type }) => 'toInput' in KINDS[type])
+const inputOf = ({ type, name, optional }) => KINDS[type].toInput?.(`draft.${name}`, optional)
+
+export const checkedFields = ({ fields }) => fields.filter((field) => wrongOf(field) !== null)
+
+export const needsInput = ({ fields }) => fields.some((field) => inputOf(field) !== undefined)
 
 const importsText = (m) => {
   const ui = [...new Set(m.fields.map(({ type }) => KINDS[type].ui))].sort()
@@ -63,12 +76,7 @@ ${ui.map((name) => `import { ${name} } from '@/components/ui/${name.toLowerCase(
 
 const inputText = ({ one, fields }) => `
 export const inputOf${one.Pascal} = (draft: ${one.Pascal}Draft) => ({
-${fields
-  .map(
-    ({ type, name, optional }) =>
-      `  ${name}: ${KINDS[type].toInput?.(`draft.${name}`, optional) ?? `draft.${name}`},`,
-  )
-  .join('\n')}
+${fields.map((field) => `  ${field.name}: ${inputOf(field) ?? `draft.${field.name}`},`).join('\n')}
 })
 `
 
@@ -91,8 +99,8 @@ ${needsInput(m) ? inputText(m) : ''}`
 
 const problemsText = (m) => {
   const checks = checkedFields(m).map(
-    ({ name, type, optional, errors }) =>
-      `  ...(${KINDS[type].wrong(`draft.${name}`, optional)} ? [{ field: '${name}', message: t('${m.many.name}.${errors[0][0]}') }] : []),`,
+    (field) =>
+      `  ...(${wrongOf(field)} ? [{ field: '${field.name}', message: t('${m.many.name}.${field.errors[0][0]}') }] : []),`,
   )
   return checks.length === 0
     ? ''

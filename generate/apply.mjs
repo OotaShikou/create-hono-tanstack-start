@@ -42,6 +42,17 @@ const write = (results, root) => {
   }
 }
 
+const run = (args, root) => {
+  const quiet = args[0] === 'routes'
+  const done = spawnSync('pnpm', args, {
+    cwd: root,
+    stdio: quiet ? 'pipe' : 'inherit',
+    encoding: 'utf8',
+  })
+  if (quiet && done.status !== 0) process.stderr.write(`${done.stdout}${done.stderr}`)
+  return done.status === 0
+}
+
 const tidy = (paths, scripts, root) => {
   const sources = paths.filter((path) => SOURCE.test(path))
   const steps = [
@@ -54,8 +65,7 @@ const tidy = (paths, scripts, root) => {
     ...scripts.map((script) => [script]),
   ]
   const failed = []
-  for (const args of steps)
-    if (spawnSync('pnpm', args, { cwd: root, stdio: 'inherit' }).status !== 0) failed.push(args)
+  for (const args of steps) if (!run(args, root)) failed.push(args)
   return failed
 }
 

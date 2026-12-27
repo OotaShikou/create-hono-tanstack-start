@@ -11,7 +11,7 @@ pnpm install
 pnpm dev
 ```
 
-- 画面: http://localhost:3000 （ログインの画面が出ます。はじめてのときは、ボタンの下の「アカウントを作る」のリンクを押してから、メールアドレスとパスワードを入れて、「アカウントを作る」のボタンを押すと、入れます）
+- 画面: http://localhost:3000 （番号は `apps/api/src/limits.ts` の `WEB_PORT`。ログインの画面が出ます。はじめてのときは、ボタンの下の「アカウントを作る」のリンクを押してから、メールアドレスとパスワードを入れて、「アカウントを作る」のボタンを押すと、入れます）
 - 止めるときは、`pnpm dev` を動かしているターミナルで Ctrl+C を押します
 - GitHub から取ってきたあとも、この 2 行で動きます。手元用の秘密の値を入れたファイルは git に入らず、取ってきた直後には無いので、無ければ `pnpm dev` が作ります（公開先の節の「手元で動かすとき」）
 - 同じ PC の別のアプリと番号が重なるときは、`apps/api/src/limits.ts` の `WEB_PORT`（画面）と `API_PORT`（サーバ）を変えます。画面とサーバの番号と、サーバの URL の既定は、この 2 つから決まります。使われている番号のときは、黙ってずれずに、分かる文を出して止まります
@@ -153,7 +153,7 @@ const closeSignUp = (env: Bindings) =>
 - `hooks.before` は 1 つしか渡せません。上の「アカウントを消す機能」の例と一緒に使うときは、1 つのミドルウェアの中で、`ctx.path` で分けます
 - 公開したら、すぐ自分が最初の 1 人になります（先に別の人が登録すると、その人が持ち主になります）。Google・GitHub のログインの設定を入れたときは、そのボタンから作られる利用者は、この断りを通らないので、絞るなら `databaseHooks.user.create.before` でも同じ判定をします
 - **通し検証は、そのままでは落ちます。** `e2e/web/shared.ts` の `signUp` が、毎回新しいメールアドレスで登録する前提なので、1 人目のあとの登録（`pnpm g crud` が出した通し検証など）が断られ、開発用の DB に別のアカウントがあっても、登録もログインもできません。次の 2 つを直します
-- 1 つ目: `signUp` を、決まったアカウントで登録し、断られたら、同じアカウントでログインする形にします（`auth-surface.spec.ts` の登録も同じ形にします。見本のメモの `notes.spec.ts` は、メモを外すときに消します）
+- 1 つ目: `signUp` を、決まったアカウントで登録し、断られたら、同じアカウントでログインする形にします（`auth-surface.spec.ts` と、ログインの流れを確かめる `notes.spec.ts` の登録も、同じ形にします。`notes.spec.ts` は、メモを外すときも、メモの所だけ置きかえて残します）
 - 2 つ目: 通し検証の DB を、開発用の DB と分けて、流すたびにまっさらに起こします。分け方は、公開先と DB ごとに違います
 - [node-sqlite] 2 つ目の、Node.js + SQLite での形: `apps/api/src/dev.ts` と `apps/api/drizzle.config.ts` が、環境変数 `DB_FILE` があればそのファイルを使うようにし、`e2e/web/playwright.config.ts` の API の `webServer` を、`command: 'node ../../tools/reset-e2e-db.mjs && pnpm --filter @app/api dev'`・`env: { DB_FILE: 'file:../../data/e2e.db' }`・`reuseExistingServer: false` にします（動いている開発サーバを使い回しません。`pnpm dev` を動かしたままだと、ポートが使われていて、`pnpm e2e:web` が止まります）。`tools/reset-e2e-db.mjs` は、`data/e2e.db`（と `-wal`・`-shm`・`-journal`）を消すだけです
 
@@ -177,8 +177,9 @@ const closeSignUp = (env: Bindings) =>
 **一覧・足す・直す・消すを、まとめて足す**: `pnpm g crud <名前> <項目>:<型> …` を流すと、表（Drizzle）・migration・model・resource・route・フック・画面・E2E を、見本のメモと同じ形で出します（例: `pnpm g crud post title:string body:text done:boolean count:integer`。画面は `/posts`）。`pnpm g` だけで使い方が出ます。道具の本体は、このアプリの中でなく、`create-hono-tanstack-start` のパッケージの中にあります。アプリに入っているのは、`package.json` の `g` のスクリプト（`create-hono-tanstack-start g --lang ja` のように、アプリを作ったときの言語が付いています）と、`devDependencies` の `create-hono-tanstack-start`（作ったときの版が、`^` なしで書いてあります）の 2 行だけです。道具の文（作ったファイルの一覧・次にすること・止まるわけ）は、`g` に付いた言語で出ます。`pnpm g crud … --lang en` のように、あとに付けたほうを使います。出す通し検証の題だけは、アプリのコードに入るので、`--lang` に関わらず、`g` に付いた言語（アプリを作ったときの言語）で出ます。道具の版を上げると、出すコードの形が変わることがあります（出した分は、変わりません）。
 
 - 名前は、単数形の英語で、小文字ではじまる camelCase（`post`・`blogPost`）。複数形は規則（`s`・`ies`・`es`）で作り、合わないときは `--plural <複数形>` で渡します。表の名前は snake_case の複数形、URL は kebab-case の複数形（`/api/blog-posts`・`/blog-posts`）です
-- 型は 4 つ: `string`（1 行の文字。200 字まで）・`text`（長い文字。5000 字まで）・`integer`（整数。範囲は、32 ビット整数の全部〔-2147483648 から 2147483647〕で出ます。狭めるなら、`apps/api/src/limits.ts` の `<名前>_<項目>_MIN`・`_MAX`〔例: `POST_COUNT_MIN`〕を直し、画面の確かめ〔`apps/web/src/components/<名前>-fields.tsx` の `problemsOf…`〕にも、範囲の確かめを足します）・`boolean`（はい・いいえ。初めは いいえ）。ほかの型は、出たコードを直します
-- 型の後ろに `?` を付けると、任意の項目です（`'body:text?'`。`?` は、シェルが先に読むので、`'…'` で囲みます）。`boolean` には付けられません（初めが いいえ で、空にならないため）。任意の項目は、DB が null を許し、サーバが、空の文字を null にし、画面が、空欄を確かめず、一覧が、空なら項目ごと出しません（出す通し検証が、空のまま足す・入れて直す・空に戻す、を通します）。付けない項目は必須で、必須の項目が 1 つ以上要ります
+- 型は 5 つ: `string`（1 行の文字。200 字まで）・`text`（長い文字。5000 字まで）・`integer`（整数。範囲は、32 ビット整数の全部〔-2147483648 から 2147483647〕で出ます。狭めるなら、`apps/api/src/limits.ts` の `<名前>_<項目>_MIN`・`_MAX`〔例: `POST_COUNT_MIN`〕を直し、画面の確かめ〔`apps/web/src/components/<名前>-fields.tsx` の `problemsOf…`〕にも、範囲の確かめを足します）・`date`（日付。`2026-01-31` の形の文字。入力欄は `type="date"` で、足すときの初めは空。一覧には、値のまま出します）・`boolean`（はい・いいえ。初めは いいえ）。ほかの型は、出たコードを直します
+- 型の後ろに `?` を付けると、任意の項目です（`'body:text?'`。`?` は、シェルが先に読むので、`'…'` で囲みます）。`boolean` には付けられません（初めが いいえ で、空にならないため）。任意の項目は、DB が null を許し、空の文字は null になり（`string`・`text` はサーバが、`integer`・`date` は画面が、null にします）、画面が、空欄を確かめず、一覧が、空なら項目ごと出しません（出す通し検証が、空のまま足す・入れて直す・空に戻す、を通します）。付けない項目は必須で、必須の項目が 1 つ以上要ります
+- 最後に、画面のルートの一覧（`apps/web/src/routeTree.gen.ts`）を作り直すため、画面のビルド（`pnpm routes`）を流します（時間がかかります。うまくいったときは、ビルドの出力を出さず、失敗したときだけ、そのまま出します。作ったファイルの一覧と、次にすることは、出力の最後に出ます）
 - `--no-migrate` を付けると、migration を作りません。出た表を直してから、自分で `pnpm db:generate` を流すときに使います（先に作ると、直したあとに migration が 2 つになります）。終わりの案内にも、そう出ます
 - どの行も、作った人のものです。一覧・直す・消すは自分のものだけで、ほかの人のものは、あることを知らせずに 404 を返します（見本と同じ）
 - 書くファイルと、足す場所を、先に全部確かめます。同じ名前のファイルがある・足す場所が見つからない（見本を大きく変えたあとなど）・名前や型が使えないときは、何も書かずに、わけと、手で足すものを出して止まります。同じ名前のファイルが原因なら（よくあるのは、先に作っておいた空のページ `apps/web/src/routes/_app/<複数形>.tsx`）、置きかえるなら、そのファイルを消してから、流し直します（上書きするオプションは、ありません）
@@ -211,6 +212,14 @@ const closeSignUp = (env: Bindings) =>
 
 **表を足す・変える**: `apps/api/src/db/schema/` を直して `pnpm db:generate` を流すと、`apps/api/migrations/` に migration ができます（作らずにコミットすると、コミットの前の確かめが止めます）。当て方は、下の「DB」の節から、たどれます。
 
+**一覧に、並び順・絞り込みを足す**（`pnpm g crud` で出した一覧に。1 つの項目 `<項目>` で絞る形。出した並びは、作った新しい順です）
+
+1. model（`apps/api/src/models/<name>.ts`）: `list` の `orderBy` に並べる項目を足します（`{ <項目>: 'desc', createdAt: 'desc', id: 'desc' }`。同じ値のあとの順も決めます）。絞り込みは、`list` に引数を足し、`where` に `{ createdBy: userId, <項目>: 値 ?? EmptyFilter }` と書きます（`undefined` を渡すと実行時に落ちるので、`drizzle-orm` の `EmptyFilter` で飛ばします）
+2. route（`apps/api/src/routes/<plural>.ts`）: `.get('/', zValidator('query', z.object({ <項目>: z.coerce.number().int().optional() }), badInput), …)` にして、`c.req.valid('query').<項目>` を model に渡します（query の値は文字で届くので、数は `z.coerce.number()` で数にします）
+3. フック（`packages/rpc/src/features/<plural>/` の `use<Plural>`）: `use<Plural>(値?)` にして、`queryKey` に値を入れます（`[...KEY, 値 ?? 'all']`）。`invalidate…` は `KEY` だけを渡す前方一致なので、そのままで、どの絞り込みの結果も更新されます
+4. 呼ぶ側: `$get({ query: 値 === undefined ? {} : { <項目>: String(値) } })`（`query` の値は文字です。数のまま渡すと、型で落ちます）
+5. 画面: 絞り込みの値を `useState` で持って、`use<Plural>(値)` に渡します。絞り込み中に 0 件のときの文は、何も無いときの文と分けます（`EmptyState` の `message`）
+
 **文言を足す**: 画面の文字はコードに書かず、`packages/i18n/src/locales/ja/<section>.ts` にキーを足して `t('section.key')` で引きます。`en` にも同じ形で足します（`en/index.ts` の `satisfies Shape<typeof ja>` で、足りないと型チェックで落ちます）。節（`<section>.ts`）が 9 つ以上になると、`ja/index.ts` と `en/index.ts` の import の並びが、`pnpm score` の重複に数えられる（8 つまでは数えられない）ので、そのときは、いくつかの節を 1 つのファイルにまとめます。
 
 **言語の決め方**: サーバは、リクエストの `Accept-Language` で言語を決め（`ja` と `en` だけ。合うものが無ければ `ja`。`packages/i18n/src/index.ts` の `i18nOfRequest`）、`<html lang>` と `<head>` の説明に出します（`Vary: Accept-Language` は `routes/__root.tsx` の `headers`）。ブラウザは、その `<html lang>` で始めます（`apps/web/src/lib/i18n.ts`。無いときだけ `navigator.languages`）。今のページは、どれも `ssr: false` なので、サーバが決めた言語で出るのは、この 2 つだけです。サーバで本文を描くページを足すときは、次の 2 つを守ります。
@@ -234,7 +243,7 @@ const closeSignUp = (env: Bindings) =>
 - 画面: `apps/web/src/components/notes.tsx`、`apps/web/src/routes/_app/index.tsx`（`<Notes />` を置く所と、`head` の題）、`e2e/web/notes.spec.ts`（アカウントを作る → ログアウト → ログインし直す、という、ログインの画面の確かめは、これだけが持っています。メモを足して消す所だけを自分の機能に置きかえ、ログインの流れは残します）、`e2e/web/guard.spec.ts`（中で `/api/notes` が 401 を返すことを見ていて、外したあとは落ちるので、自分の API の道に書きかえるか、消す。`pnpm g crud` で最初の API を足すなら、道具が、足した道の確かめを足すので、見本の確かめは、そのあとで消す）
 - スマホ: `apps/mobile/components/notes.tsx`、`apps/mobile/App.tsx` の `<Notes />`、`apps/mobile/.maestro/notes.yaml`（スマホの画面も、見本のメモと同じ形なので、見本を外すと壊れます。自分の機能に置きかえます。`pnpm g crud` は、スマホの画面を出しません。スマホを使わないなら、作るときに `--no-expo` を付けます。作ったあとで外す手順は、用意していません。`apps/mobile/README.md` にも、メモの言及があります）
 - 文言: `packages/i18n/src/locales/ja/notes.ts`・`packages/i18n/src/locales/en/notes.ts`（と、それぞれの `index.ts` の `notes`）、`packages/i18n/src/locales/ja/rpc.ts`・`packages/i18n/src/locales/en/rpc.ts` の `noteNotFound` と `actions` のメモの分、`packages/i18n/src/locales/ja/home.ts`・`packages/i18n/src/locales/en/home.ts` の `description`（検索や共有に出る、アプリの説明）
-- 文書: この README の「入っているもの」「できること」「作り足すとき」、`docs/rules.md` と `AGENTS.md` のメモの言及（`AGENTS.md` の、見本のメモを前提にした行は、見本を外したあと、書きかえます）。外したあとは、`メモ`・`note` を、この README・`docs/rules.md`・`AGENTS.md` の全体で探して（`grep -n`）、直し残しを無くします（ここの一覧も、見本が無くなると意味が変わるので、消します）
+- 文書: この README の「入っているもの」「できること」「作り足すとき」、`docs/rules.md`・`docs/playbook.md`・`AGENTS.md` のメモの言及（`AGENTS.md` の、見本のメモを前提にした行は、見本を外したあと、書きかえます）。外したあとは、`メモ`・`note` を、この README・`docs/rules.md`・`docs/playbook.md`・`AGENTS.md` の全体で探して（`grep -n`）、直し残しを無くします。この節のはじめの段落と、「表」から「文書」までの箇条書き（AWS の段落も）は、見本が無くなると意味が変わるので消し、下の「`pnpm g crud` が頼りにしている形」は、`pnpm g crud` が使い続けるので残します
 
 [aws] AWS のアプリは、見本の仕事（メモを作ると、S3 に控えが入る）も、見本です。この一覧には入っていません。外し方は、下の「AWS に公開する」の節の「見本を外すとき」にあります（置きかえるときは、同じ節の「仕事を足すとき」も、続けて読みます）。外したあとは、その節の一覧も、見本が無くなると意味が変わるので、消します。
 
@@ -296,7 +305,7 @@ const closeSignUp = (env: Bindings) =>
 
 ## GitHub に上げる
 
-`pnpm install` のあとで最初のコミットを作り、このフォルダを GitHub のリポジトリにします。`pnpm install` でできる `pnpm-lock.yaml` も一緒にコミットします。GitHub の CI も、公開先のビルドも、この lockfile を見て依存を入れます。
+`pnpm install` のあとで最初のコミットを作り、このフォルダを GitHub のリポジトリにします。`pnpm install` でできる `pnpm-lock.yaml` も一緒にコミットします。GitHub の CI も、公開先のビルドも、この lockfile を見て依存を入れます。`gh repo create` は、持ち主の GitHub のアカウントにリポジトリを足す操作なので、AI が流すときは、先に、リポジトリの名前と、非公開（`--private`）でよいかを、持ち主に確かめます。
 
 ```bash
 git add -A && git commit -m "はじめのコミット"
@@ -307,4 +316,4 @@ gh repo create my-app --private --source . --push
 
 GitHub で空のリポジトリを先に作って、`git clone` したフォルダ（`origin` が設定済み）にこのアプリを作ったときは、`gh repo create` の代わりに `git push -u origin main` で上げます（最初のブランチ名は `main` です）。
 
-上げたあと、公開までに人がすること（公開先の秘密の登録など）は、`pnpm deploy:ready` で、済みとまだを見られます。`gh` で、登録してある名前だけを見ます（値は読みません）。まだのものには、何をどこでするかが出て、AI が代わりに入れてよいものは、コマンドが 1 行で出ます。
+上げたあと、公開までに人がすること（公開先の秘密の登録など）は、`pnpm deploy:ready` で、済みとまだを見られます。`gh` で、登録してある名前だけを見ます（値は読みません）。まだのものには、何をどこでするかが出て、AI が代わりにできるものは、コマンドが 1 行で出ます（GitHub のリポジトリは、持ち主がよいと言ったら）。出力の終わりには、この一覧が、GitHub Actions で公開する道の分であることと、手元から公開する道の節の名前が出ます。

@@ -6,7 +6,7 @@
 
 ## サーバを起こさずに確かめる
 
-`hono` コマンド（`@hono/cli`）で、サーバを起こさずに API を確かめる（リポジトリの一番上で。`pnpm dev` と同じ手元の DB と `apps/api/.dev.vars` を使う）。`pnpm dev` を動かしていないときは、先に `pnpm --filter @app/api db` をバックグラウンドで起こし、終わったら止める（`db:run` は使わない）。
+`hono` コマンド（`@hono/cli`）で、サーバを起こさずに API を確かめる（リポジトリの一番上で。`pnpm dev` と同じ手元の DB と `apps/api/.dev.vars` を使う）。`pnpm dev` を動かしていないときは、先に `pnpm --filter @app/api db` をバックグラウンドで起こし、終わったら止める（`db:run` は使わない）。`DATABASE_URL` の 54320 は、手元の DB の番号なので、変えたら、同じ番号に合わせる。
 
 ```bash
 export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54320/postgres
@@ -15,4 +15,4 @@ pnpm --filter @app/api exec hono routes --plain -e pg
 pnpm --filter @app/api exec hono request /api/health --compact
 ```
 
-ログインした流れは、`hono batch` で 1 回に流す（Cookie を引き継ぐ。`/api/auth/*` への POST には `-H 'origin: http://localhost:3000'` が要る）。流れの例と、つまずく所は README の「サーバを起こさずに確かめる」。`hono diff` は、このテンプレートでは動かない（`vite is not installed in this project` と出るが、入れ直さない）。
+ログインした流れは、`hono batch` で 1 回に流す（Cookie を引き継ぐ。`/api/auth/*` への POST には `-H 'origin: http://localhost:3000'` が要る。`http://localhost:` で始まれば、番号は何でもよい）。流れの例と、つまずく所は README の「サーバを起こさずに確かめる」。`hono diff` は、このテンプレートでは動かない（`vite is not installed in this project` と出るが、入れ直さない）。

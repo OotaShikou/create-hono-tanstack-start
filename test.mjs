@@ -731,11 +731,17 @@ const checkAwsWorkflow = (dir) => {
 const checkDeployReady = (dir) => {
   const workflow = readText(dir, '.github/workflows/deploy.yml')
   const readme = readText(dir, 'README.md')
-  const steps = filesOf(join(dir, 'tools/deploy-ready'))
+  const entries = filesOf(join(dir, 'tools/deploy-ready'))
     .filter((file) => file.endsWith('.json'))
     .flatMap((file) => readJson(file))
+  const steps = entries.filter(({ note }) => note === undefined)
+  const notes = entries.flatMap(({ note }) => (note === undefined ? [] : [note]))
   assert.ok(steps.length > 0, 'deploy:ready が見る項目')
-  for (const { kind, names, command, how } of steps) {
+  assert.ok(
+    notes.some((note) => note.includes('GitHub Actions')),
+    'deploy:ready は、この一覧がどの道の分かを言う',
+  )
+  for (const { kind, names, command } of steps) {
     assert.ok(READY_KINDS[kind], `deploy:ready の kind: ${kind}`)
     for (const name of names)
       assert.ok(
@@ -744,9 +750,10 @@ const checkDeployReady = (dir) => {
       )
     if (command)
       assert.equal(command.split(' | ').at(-1), `gh secret set ${names[0]}`, 'AI が代わりに入れる')
-    for (const [, section] of how.matchAll(/「([^」]+)」/g))
-      assert.ok(readme.includes(section), `deploy:ready が指す節が README に無い: ${section}`)
   }
+  for (const text of [...steps.map(({ how }) => how), ...notes])
+    for (const [, section] of text.matchAll(/「([^」]+)」/g))
+      assert.ok(readme.includes(section), `deploy:ready が指す節が README に無い: ${section}`)
   assert.deepEqual(
     [...readText(dir, 'tools/deploy-ready.mjs').matchAll(/\bgh\(([^)]*)\)/g)]
       .map(([, args]) => args)
@@ -881,7 +888,16 @@ const checkE2e = (dir, { expo, deploy }) => {
     )
 }
 
-const GENERATE = ['crud', 'post', 'title:string', 'body:text?', 'done:boolean', 'count:integer?']
+const GENERATE = [
+  'crud',
+  'post',
+  'title:string',
+  'body:text?',
+  'done:boolean',
+  'count:integer?',
+  'startedOn:date',
+  'endedOn:date?',
+]
 
 const REFUSED = [
   ['crud', 'comment', 'title:blob'],
@@ -922,6 +938,17 @@ const checkGenerateRules = (dir) => {
   assert.equal(quiet.status, 0, quiet.stdout + quiet.stderr)
   assert.deepEqual(calls(), ['exec', 'exec', 'routes'], '--no-migrate は、migration を作らない')
   assert.match(quiet.stdout, /pnpm db:generate/, '--no-migrate は、あとで db:generate を案内する')
+  assert.doesNotMatch(
+    quiet.stdout,
+    /fake-pnpm routes/,
+    '画面のビルドの出力は、うまくいったときは出さない',
+  )
+  const loud = spawnSync(
+    process.execPath,
+    [join(published, 'index.mjs'), 'g', '--lang', 'ja', 'crud', 'loud', 'title:string'],
+    { cwd: copy, env: { ...env, FAKE_PNPM_EXIT: '1' }, encoding: 'utf8' },
+  )
+  assert.match(loud.stderr, /fake-pnpm routes/, '失敗したときは、ビルドの出力をそのまま出す')
   assert.doesNotMatch(
     readText(copy, 'apps/web/src/components/memo-fields.tsx'),
     /inputOf/,
@@ -1002,6 +1029,23 @@ const checkGenerate = (dir, { db }) => {
   assert.ok(table.includes(db === 'sqlite' ? 'sqliteTable' : 'pgTable'), '表は、選んだ DB のもの')
   assert.match(table, /^\s+body: text\(\),$/m, '任意の項目は、DB が null を許す')
   assert.match(table, /^\s+title: text\(\)\.notNull\(\),$/m, '必須の項目は、DB が null を許さない')
+  assert.match(
+    table,
+    db === 'sqlite'
+      ? /^\s+startedOn: text\('started_on'\)\.notNull\(\),$/m
+      : /^\s+startedOn: date\('started_on', \{ mode: 'string' \}\)\.notNull\(\),$/m,
+    '日付の列は、PostgreSQL では date、SQLite では text',
+  )
+  assert.match(
+    after['apps/api/src/routes/posts.ts'],
+    /endedOn: z\.iso\.date\(\w+\.endedOnNotDate\)\.nullable\(\)/,
+    '任意の日付は、サーバが null を許す',
+  )
+  assert.match(
+    after['apps/web/src/components/post-fields.tsx'],
+    /form\.text\('startedOn'\)\} type="date"/,
+    '日付の入力欄は type="date"',
+  )
   assert.match(
     after['apps/api/src/routes/posts.ts'],
     /\.transform\(\(value\) => value \|\| null\)/,

@@ -15,4 +15,4 @@ pnpm --filter @app/api exec hono routes --plain
 pnpm --filter @app/api exec hono request /api/health --compact
 ```
 
-ログインした流れは、`hono batch` で 1 回に流す（Cookie を引き継ぐ。`/api/auth/*` への POST には `-H 'origin: http://localhost:3000'` が要る）。流れの例と、つまずく所は README の「サーバを起こさずに確かめる」。`hono diff` は、このテンプレートでは動かない（`vite is not installed in this project` と出るが、入れ直さない）。
+ログインした流れは、`hono batch` で 1 回に流す（Cookie を引き継ぐ。`/api/auth/*` への POST には `-H 'origin: http://localhost:3000'` が要る。`http://localhost:` で始まれば、番号は何でもよい）。流れの例と、つまずく所は README の「サーバを起こさずに確かめる」。`hono diff` は、このテンプレートでは動かない（`vite is not installed in this project` と出るが、入れ直さない）。

@@ -11,7 +11,7 @@ The database is PostgreSQL, accessed with [Drizzle](https://orm.drizzle.team/). 
 - [db-postgres-pglite] To connect with `psql` or a similar tool, keep `pnpm dev` running and connect to `postgresql://postgres:postgres@127.0.0.1:54320/postgres`
 - [db-postgres-pglite] To use your own PostgreSQL, start only the server with `DATABASE_URL='<connection string>' pnpm --filter @app/api dev:app`. `DATABASE_URL='<connection string>' pnpm db:studio` opens that database in Studio
 - [db-postgres-pglite] PGlite is a small implementation that runs in a single process. For features that need extensions, and for load testing, use a real PostgreSQL
-- [db-postgres-pglite] The port is 54320. If it collides with another project on the same computer, change the number in `db` in `apps/api/package.json` and the `54320` in `apps/api/drizzle.config.ts` to the same new value
+- [db-postgres-pglite] The port is 54320. Unlike `WEB_PORT` and `API_PORT`, it is not read from `limits.ts`; the number is written in these places: `db` in `apps/api/package.json` (`--port=54320`), the default connection string in `apps/api/drizzle.config.ts`, the `psql` example above, and the `DATABASE_URL` example in `docs/rules.md` (if there is one). If it collides with another project on the same computer, change the two places that run the database (`package.json` and `drizzle.config.ts`) to the same free number (match the `psql` and `docs/rules.md` examples when you copy and run them)
 
 ### Changing tables
 

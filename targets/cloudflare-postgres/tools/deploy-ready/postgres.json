@@ -4,5 +4,8 @@
     "kind": "secret",
     "names": ["DATABASE_URL"],
     "how": "公開先の PostgreSQL の接続文字列を登録します（README.md の「GitHub Actions で、main に入るたびに公開する」）"
+  },
+  {
+    "note": "はじめて公開する前に、Hyperdrive の名前（apps/api/deploy.mjs の HYPERDRIVE_NAME）が、Cloudflare のアカウントの中で、ほかのプロジェクトと重なっていないかを、cf hyperdrive list で確かめます。道具では確かめられないので、「済み」「まだ」の数には入りません（README.md の「Cloudflare の DB（PostgreSQL）」）"
   }
 ]

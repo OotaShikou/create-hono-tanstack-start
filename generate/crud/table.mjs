@@ -14,18 +14,23 @@ const DIALECTS = {
       define: (column) =>
         `integer(${column ? `${column}, ` : ''}{ mode: 'boolean' }).default(false)`,
     },
+    date: COMMON.text,
   },
   postgres: {
     from: 'drizzle-orm/pg-core',
     table: 'pgTable',
     id: 'text().primaryKey()',
     boolean: { uses: 'boolean', define: (column) => `boolean(${column}).default(false)` },
+    date: {
+      uses: 'date',
+      define: (column) => `date(${column ? `${column}, ` : ''}{ mode: 'string' })`,
+    },
   },
 }
 
 export const tableSource = (db, { many, fields }) => {
-  const { from, table, id, boolean } = DIALECTS[db]
-  const columns = { ...COMMON, boolean }
+  const { from, table, id, boolean, date } = DIALECTS[db]
+  const columns = { ...COMMON, boolean, date }
   const uses = ['text', 'index', ...fields.map(({ type }) => columns[type].uses)]
   const lines = fields.map(
     ({ name, type, column, optional }) =>

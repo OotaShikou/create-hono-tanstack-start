@@ -115,11 +115,12 @@
   "公開までに、人がすること": "What a person still has to do before deploying",
   "'人がする'": "'A person does this'",
   "'AI でもできる'": "'An AI can do this too'",
+  "'AI でもできる（持ち主がよいと言ったら）'": "'An AI can do this too (once the owner says yes)'",
   "'足りない'": "'Missing'",
   "登録の有無は、確かめられませんでした（gh が使えないか、リポジトリが GitHub にありません）": "Could not check whether they are registered (gh is not usable, or the repository is not on GitHub)",
   "この公開先には、GitHub から公開する道がありません。公開のしかたは README.md の公開の節にあります": "This deploy target has no way to deploy from GitHub. How to deploy is in the deploy section of README.md",
   "GitHub のリポジトリ（origin）": "GitHub repository (origin)",
-  "GitHub にリポジトリを作り、このフォルダの origin にします（README.md の「GitHub に上げる」）": "Create a repository on GitHub and make it origin of this folder (\"Push to GitHub\" in README.md)",
+  "持ち主のアカウントにリポジトリを足す操作なので、先に、名前と、非公開でよいかを確かめます（README.md の「GitHub に上げる」）": "This adds a repository to the account of the owner, so first confirm the name and that a private repository is fine (\"Push to GitHub\" in README.md)",
   "gh コマンド（GitHub の CLI）が使える": "gh (the GitHub CLI) is usable",
   "gh を入れて、gh auth login でログインします。登録の有無を確かめるのに使います（README.md の「GitHub に上げる」）": "Install gh and sign in with gh auth login. It is used to check what is registered (\"Push to GitHub\" in README.md)",
   "GitHub の main から AWS に公開するための用意（状態のバケット・GitHub の OIDC の入口・公開用の役割）": "Setup for deploying to AWS from main on GitHub (the state bucket, the GitHub OIDC provider and the deploy role)",
@@ -149,5 +150,8 @@
   "プラットフォームと同じ合言葉": "The same passphrase as the platform",
   "プラットフォームの PLATFORM_SECRET と同じ値を登録します（README.md の「持ち主の作業」の 2）": "Register the same value as PLATFORM_SECRET of the platform (step 2 of \\\"Owner tasks\\\" in README.md)",
   "const SETTINGS = '登録する場所: GitHub のリポジトリの Settings → Secrets and variables → Actions'": "const SETTINGS =\n  'Where to register them: Settings → Secrets and variables → Actions of the GitHub repository'",
-  "自分の AWS で infra/bootstrap.yaml を 1 回だけ流して、状態のバケットと GitHub の OIDC の入口と公開用の役割を作り、出た 3 つの値を登録します（README.md の「はじめの 1 回（用意）」）": "Run infra/bootstrap.yaml once in your own AWS to create the state bucket, the GitHub OIDC provider and the deploy role, and register the 3 values it outputs (\\\"One-time setup\\\" in README.md)"
+  "自分の AWS で infra/bootstrap.yaml を 1 回だけ流して、状態のバケットと GitHub の OIDC の入口と公開用の役割を作り、出た 3 つの値を登録します（README.md の「はじめの 1 回（用意）」）": "Run infra/bootstrap.yaml once in your own AWS to create the state bucket, the GitHub OIDC provider and the deploy role, and register the 3 values it outputs (\\\"One-time setup\\\" in README.md)",
+  "この一覧は、GitHub Actions で、main に入るたびに公開する道の分です。手元から公開する道は、README.md の「Cloudflare に公開する」にあります": "This list covers the route that deploys every time something is merged to main with GitHub Actions. To deploy from your computer, see \\\"Deploy to Cloudflare\\\" in README.md",
+  "この一覧は、GitHub Actions で、main に入るたびに公開する道の分です。手元から公開する道は、README.md の「AWS に公開する」にあります": "This list covers the route that deploys every time something is merged to main with GitHub Actions. To deploy from your computer, see \\\"Deploy to AWS\\\" in README.md",
+  "はじめて公開する前に、Hyperdrive の名前（apps/api/deploy.mjs の HYPERDRIVE_NAME）が、Cloudflare のアカウントの中で、ほかのプロジェクトと重なっていないかを、cf hyperdrive list で確かめます。道具では確かめられないので、「済み」「まだ」の数には入りません（README.md の「Cloudflare の DB（PostgreSQL）」）": "Before the first deploy, check with cf hyperdrive list that the name of the Hyperdrive (HYPERDRIVE_NAME in apps/api/deploy.mjs) does not collide with another project in your Cloudflare account. A tool cannot check this, so it is not counted in \\\"Done\\\" or \\\"Left\\\" (\\\"Cloudflare database (PostgreSQL)\\\" in README.md)"
 }

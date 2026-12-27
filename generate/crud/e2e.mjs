@@ -11,6 +11,7 @@ const KINDS = {
   string: { ...TEXTUAL, value: ({ name }, round) => `${name} ${round}` },
   text: { ...TEXTUAL, value: ({ name }, round) => `${name} ${round}` },
   integer: { ...TEXTUAL, value: (_field, round) => String(2 + round) },
+  date: { ...TEXTUAL, value: (_field, round) => `2026-01-0${round}` },
   boolean: {
     value: (_field, round) => round === 1,
     put: (target, id) => `await ${target}.getByTestId('${id}').click()`,

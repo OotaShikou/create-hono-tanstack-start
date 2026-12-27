@@ -11,5 +11,8 @@
     "names": ["BETTER_AUTH_SECRET"],
     "command": "sed -n 's/^TF_VAR_better_auth_secret=//p' .env.aws | gh secret set BETTER_AUTH_SECRET",
     "how": ".env.aws の値を、そのまま登録します（別の値にすると、ログインしている人が全員外れます）"
+  },
+  {
+    "note": "この一覧は、GitHub Actions で、main に入るたびに公開する道の分です。手元から公開する道は、README.md の「AWS に公開する」にあります"
   }
 ]

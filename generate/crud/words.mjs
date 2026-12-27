@@ -29,11 +29,13 @@ const FIELD = {
     empty: (name) => `${name} を入力してください`,
     tooLong: (name) => `${name} は {{max}} 字までです`,
     invalid: (name) => `${name} は、整数で入力してください`,
+    notDate: (name) => `${name} は、日付で入力してください`,
   },
   en: {
     empty: (name) => `Enter ${name}`,
     tooLong: (name) => `${name} can be up to {{max}} characters`,
     invalid: (name) => `${name} must be a whole number`,
+    notDate: (name) => `${name} must be a date`,
   },
 }
 

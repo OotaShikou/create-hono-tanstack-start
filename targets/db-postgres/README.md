@@ -11,7 +11,7 @@ DB は PostgreSQL で、[Drizzle](https://orm.drizzle.team/) で読み書きし�
 - [db-postgres-pglite] `psql` などでつなぐなら、`pnpm dev` を動かしたまま、`postgresql://postgres:postgres@127.0.0.1:54320/postgres` につなぎます
 - [db-postgres-pglite] 自分の PostgreSQL を使うときは、`DATABASE_URL='<接続文字列>' pnpm --filter @app/api dev:app` でサーバだけを起こします。`DATABASE_URL='<接続文字列>' pnpm db:studio` なら、その DB を Studio で開きます
 - [db-postgres-pglite] PGlite は 1 つのプロセスで動く小さな実装です。拡張の要る機能や、負荷をかける確かめには、本物の PostgreSQL を使ってください
-- [db-postgres-pglite] ポートは 54320 です。同じ PC でほかのプロジェクトと重なるときは、`apps/api/package.json` の `db` の番号と、`apps/api/drizzle.config.ts` の `54320` を、同じ値に変えます
+- [db-postgres-pglite] ポートは 54320 です。`WEB_PORT`・`API_PORT` と違って、`limits.ts` からは読まず、番号は次の所に書いてあります: `apps/api/package.json` の `db`（`--port=54320`）・`apps/api/drizzle.config.ts` の既定の接続先・上の `psql` の例・`docs/rules.md` の `DATABASE_URL` の例（あれば）。同じ PC でほかのプロジェクトと重なるときは、DB を動かす 2 か所（`package.json` と `drizzle.config.ts`）を、同じ空き番号に変えます（`psql` と `docs/rules.md` の例は、写して流すときに合わせます）
 
 ### 表を変えたとき
 
