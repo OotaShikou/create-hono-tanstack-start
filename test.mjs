@@ -1102,10 +1102,24 @@ const PLAN_HEADINGS = {
 }
 const PLAYBOOK_QUOTES = { ja: (heading) => `「${heading}」`, en: (heading) => `"${heading}"` }
 const PLAYBOOK_WORDS = { cloudflare: /Cloudflare/, aws: /AWS/, node: /Node\.js (のサーバ|server)/ }
-const PLAYBOOK_SAMPLES = {
-  ja: '見本（メモ）を自分の機能に置き換えるとき、触る所',
-  en: 'Files to touch when replacing the sample (notes) with your own feature',
+const PLAYBOOK_SECTIONS = {
+  ja: ['作り足すとき', '見本（メモ）を自分の機能に置き換えるとき、触る所', '動きの確かめ（E2E）'],
+  en: [
+    'Adding features',
+    'Files to touch when replacing the sample (notes) with your own feature',
+    'Checking behavior (E2E)',
+  ],
 }
+const AWS_SECTIONS = {
+  ja: { job: '仕事を足すとき', remove: '見本を外すとき' },
+  en: { job: 'When you add a job', remove: 'Removing the samples' },
+}
+const titlesOf = (readme) =>
+  new Set(
+    [...readme.matchAll(/^#{2,4} (.+)$/gm), ...readme.matchAll(/^\*\*(.+?)\*\*:/gm)].map(
+      ([, title]) => title,
+    ),
+  )
 const EVERYWHERE = { ja: '## どこでも\n', en: '## Everywhere\n' }
 
 const checkPlan = (dir, { deploy, db, expo, login = 'own' }) => {
@@ -1172,16 +1186,20 @@ const checkEnglishPlan = (dir) => {
 const checkPlaybook = (dir, deploy, language = 'ja') => {
   const playbook = readText(dir, 'docs/playbook.md')
   const lines = playbook.split('\n')
-  assert.ok(lines.length <= 60, `docs/playbook.md は 60 行まで（いま ${lines.length} 行）`)
-  const readmeTitles = readText(dir, 'README.md')
-    .split('\n')
-    .filter((line) => /^#{2,4} /.test(line))
-    .map((line) => line.replace(/^#+ /, ''))
+  assert.ok(lines.length <= 30, `docs/playbook.md は 30 行くらいまで（いま ${lines.length} 行）`)
+  const readmeTitles = titlesOf(readText(dir, 'README.md'))
   const deploys = language === 'ja' ? DEPLOY_SECTIONS : ENGLISH_DEPLOY_SECTIONS
-  for (const title of [PLAYBOOK_SAMPLES[language], deploys[deploy]]) {
+  const aws = AWS_SECTIONS[language]
+  for (const title of [
+    ...PLAYBOOK_SECTIONS[language],
+    deploys[deploy],
+    ...(deploy === 'aws' ? [aws.job] : []),
+  ]) {
     assert.ok(playbook.includes(title), `docs/playbook.md が README の「${title}」を指す`)
-    assert.ok(readmeTitles.includes(title), `docs/playbook.md が指す README の「${title}」`)
+    assert.ok(readmeTitles.has(title), `docs/playbook.md が指す README の「${title}」`)
   }
+  if (deploy === 'aws')
+    assert.ok(readmeTitles.has(aws.remove), `README の見本の節が指す「${aws.remove}」`)
   const everywhere = readText(dir, RULES).split(EVERYWHERE[language])[1]?.split('\n## ')[0] ?? ''
   assert.ok(
     everywhere
@@ -1425,6 +1443,9 @@ const README_VARIANTS = [
     '下の「Node.js のサーバで公開する」の節の「Node.js のサーバでの DB」にあります',
     ({ deploy, db }) => deploy === 'node' && db === 'sqlite',
   ],
+  ['http://localhost:<API_PORT の番号>/api/health', ({ deploy }) => deploy === 'cloudflare'],
+  ['http://localhost:<WEB_PORT の番号>/api/health', ({ deploy }) => deploy !== 'cloudflare'],
+  ['下の「AWS に公開する」の節の「見本を外すとき」にあります', ({ deploy }) => deploy === 'aws'],
 ]
 
 const OTHER_DB_WORDS = { postgres: /SQLite|libSQL|\bD1\b/, sqlite: /PostgreSQL|Hyperdrive/ }
@@ -1457,11 +1478,7 @@ const checkReadmeVariants = (readme, { deploy, db }) => {
   assert.ok(
     readme.includes('止めるときは、`pnpm dev` を動かしているターミナルで Ctrl+C を押します'),
   )
-  const titles = new Set(
-    [...readme.matchAll(/^#{2,4} (.+)$/gm), ...readme.matchAll(/^\*\*(.+?)\*\*:/gm)].map(
-      ([, title]) => title,
-    ),
-  )
+  const titles = titlesOf(readme)
   const pointer = readme.split('\n').find((line) => line.startsWith('- DB の手元での動き方は、'))
   assert.ok(pointer, `${where}: README に、手元の DB への指し先が無い`)
   for (const [, section] of pointer.matchAll(/「([^」]+)」/g))
@@ -3247,11 +3264,7 @@ const checkEnglishDocs = (dir, { deploy, db, expo }) => {
     `${where}: README: no row tags left`,
   )
   assert.match(readme, /Ctrl\+C/, `${where}: README: how to stop pnpm dev`)
-  const titles = new Set(
-    [...readme.matchAll(/^#{2,4} (.+)$/gm), ...readme.matchAll(/^\*\*(.+?)\*\*:/gm)].map(
-      ([, title]) => title,
-    ),
-  )
+  const titles = titlesOf(readme)
   const pointer = readme
     .split('\n')
     .find((line) => line.startsWith('- How the database runs locally'))

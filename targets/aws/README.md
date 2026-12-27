@@ -13,7 +13,7 @@ AWS では、画面と API をまとめたサーバ（Lambda 1 つ）の前に�
 - `pnpm dev` で動くのは、画面と API だけです。メモを作ると、API が手元の SNS に仕事を頼み、Floci の Lambda が動かして、S3 に控えを置きます（`pnpm dev` のあいだも、AWS の部品が手元にあります）。仕事の中身（`apps/api/src/jobs/`）と、Lambda に載っている側（`apps/server/src` と `infra/`）を変えたときは、`pnpm deploy:aws:local` で載せ直します（仕事は Floci の Lambda が動かすので、`pnpm dev` を起こしたままでは変わりません）
 - Floci を用意できないとき（Docker が動いていない・番号がほかで使われている）は、分かる文を出して止まります。直したら、もう一度 `pnpm dev` を流します
 
-**手元で試す（Floci）**: Lambda に載せた形（CloudFront → API Gateway → Lambda）を手元で確かめるときは、`pnpm deploy:aws:local` を使います。[Floci](https://floci.io/floci/) は、AWS の代わりを手元で動かす道具です（無料で、登録は要りません）。本番と同じ `infra/` を、そのまま手元に載せられます。用意するものは、Docker（Docker Desktop など）だけで、`terraform` も `aws` のコマンドも、PC には入れず、Docker の中のものを使います（AI が、手元の Docker の中だけで、インフラを作って・直して・確かめられるようにするための形です）。
+**手元で試す（Floci）**: Lambda に載せた形（CloudFront → API Gateway → Lambda）を手元で確かめるときは、`pnpm deploy:aws:local` を使います。[Floci](https://floci.io/floci/) は、AWS の代わりを手元で動かす道具です（無料で、登録は要りません）。本番と同じ `infra/` を、そのまま手元に載せられます。用意するものは、Docker（Docker Desktop など）だけで、`terraform` も `aws` のコマンドも、PC には入れず、Docker の中のものを使います（AI が、手元の Docker の中だけで、インフラを作って・直して・確かめられるようにするための形です）。手元の AWS を用意するとき、外から取るものが 2 つあります。Docker のイメージ（Floci・Terraform・AWS CLI。手元に無いとき）と、`terraform init` が取る Terraform のプロバイダ（`infra/versions.tf` の `aws`・`archive`・`random`。HashiCorp の配布元の `registry.terraform.io` から。取ったものは、Docker のボリュームに残ります）です。外につながらない環境では、これが取れるまで、手元の AWS は用意できません。
 
 1. `pnpm deploy:aws:local` を流します。Floci を起こし、画面とサーバのビルド → Terraform で公開、の順に進みます
 2. 終わりに `手元の AWS に載せました: http://….cloudfront.localhost.floci.io:4566` と出ます。この URL をブラウザで開き、ログインの画面の「はじめての方は、アカウントを作る」から、メールアドレスとパスワードでアカウントを作って入ります（押す順は、上の「手元で動かす」と同じです）
