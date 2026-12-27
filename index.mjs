@@ -82,8 +82,9 @@ const LEFTOVERS = ['.git', '.DS_Store']
 const PERSONAL_DIRS = ['Desktop', 'Documents', 'Downloads']
 const TAGGED_LINE = /^(- )?\[([a-z-]+)\] /
 const APPENDED = ['_gitignore', '.dockerignore', '.env.example', '.prettierignore']
-const MERGED_FIELDS = ['scripts', 'dependencies', 'devDependencies']
+const MERGED_FIELDS = ['scripts', 'dependencies', 'devDependencies', 'exports']
 const SORTED_FIELDS = ['dependencies', 'devDependencies']
+const REPLACEABLE = { aws: [join('apps', 'api', 'src', 'routes', 'notes.ts')] }
 const DEPLOYS = ['cloudflare', 'aws', 'node']
 const DBS = ['postgres', 'sqlite']
 const ENGLISH_DOC = /\.en\.md$/
@@ -404,7 +405,7 @@ const withSections = (base, extra) => {
   return `${[...sections, ...added].join('').replace(/\n+$/, '')}\n`
 }
 
-const overlay = (source, target, replacing = false) => {
+const overlay = (source, target, replacing = false, replaceable = []) => {
   for (const entry of readdirSync(source, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue
     const from = join(entry.parentPath, entry.name)
@@ -418,7 +419,7 @@ const overlay = (source, target, replacing = false) => {
     else if (entry.name.endsWith('.md'))
       writeFileSync(to, (replacing ? withSections : appended)(read(to), read(from)))
     else if (APPENDED.includes(entry.name)) writeFileSync(to, appended(read(to), read(from)))
-    else if (replacing) copyFileSync(from, to)
+    else if (replacing || replaceable.includes(relative(source, from))) copyFileSync(from, to)
     else throw new Error(say('templateConflict', { path: relative(HERE, from) }))
   }
 }
@@ -515,7 +516,12 @@ const scaffold = ({ target, name, deploy, db, dockerDb, expo, platform }) => {
   const table = lang === 'en' ? sortedTable(JSON.parse(read(join(HERE, 'translations.json')))) : []
   cpSync(TEMPLATE, target, { recursive: true })
   for (const targetName of targets)
-    overlay(join(TARGETS, targetName), target, targetName === PLATFORM_TARGET)
+    overlay(
+      join(TARGETS, targetName),
+      target,
+      targetName === PLATFORM_TARGET,
+      REPLACEABLE[targetName],
+    )
   settleDocs(target)
   renameSync(join(target, '_gitignore'), join(target, '.gitignore'))
   if (expo) withWebReactOfExpo(target)
