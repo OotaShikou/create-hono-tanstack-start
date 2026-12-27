@@ -19,6 +19,12 @@ const STATE_BUCKET = 'terraform-state'
 const FLOCI_LABEL = 'label=floci_namespace=my-app'
 const FLOCI_ENDPOINT = 'http://localhost.floci.io:4566'
 const SERVER_PORT = 4566
+const LOCAL_AWS = {
+  AWS_ENDPOINT_URL: FLOCI_ENDPOINT,
+  AWS_ACCESS_KEY_ID: 'test',
+  AWS_SECRET_ACCESS_KEY: 'test',
+  AWS_REGION: 'us-east-1',
+}
 const DATABASE_WAIT_SECONDS = 30
 const DATABASE_PROBE_TIMEOUT_MS = 2000
 const POSTGRES_SSL_REQUEST = Buffer.from([0, 0, 0, 8, 4, 210, 22, 47])
@@ -43,6 +49,9 @@ const USAGE = '使い方: node tools/aws-local.mjs deploy | destroy | e2e | with
 const toolArgs = (...args) => [...COMPOSE, 'run', '--rm', '-T', ...args]
 
 const hostEnv = () => Object.entries(process.env).filter(([name]) => !name.startsWith('AWS_'))
+
+const outputEnv = (found, prefix = '') =>
+  Object.entries(found).map(([name, { value }]) => [`${prefix}${name.toUpperCase()}`, value])
 
 const idsOf = (kind, flag) =>
   spawn('docker', [kind, 'ls', flag, '--filter', FLOCI_LABEL], { capture: true })
@@ -174,13 +183,9 @@ const destroy = () => {
 
 const e2e = () => {
   const found = outputs()
-  const outputEnv = Object.entries(found).map(([name, { value }]) => [
-    `E2E_${name.toUpperCase()}`,
-    value,
-  ])
   run('pnpm', ['--filter', '@app/e2e-aws', 'e2e'], {
     env: {
-      ...Object.fromEntries([...hostEnv(), ...outputEnv]),
+      ...Object.fromEntries([...hostEnv(), ...outputEnv(found, 'E2E_')]),
       E2E_SERVER_URL: serverUrl(found),
       E2E_FLOCI_ENDPOINT: FLOCI_ENDPOINT,
     },
@@ -189,9 +194,15 @@ const e2e = () => {
 
 const withDatabase = async (command) => {
   startFloci()
-  const database = readDatabase(preparedOutputs().server_secret.value)
+  const found = preparedOutputs()
+  const database = readDatabase(found.server_secret.value)
   await waitForDatabase(database)
-  const env = Object.fromEntries([...hostEnv(), ['DATABASE_URL', databaseUrl(database)]])
+  const env = Object.fromEntries([
+    ...hostEnv(),
+    ...outputEnv(found),
+    ...Object.entries(LOCAL_AWS),
+    ['DATABASE_URL', databaseUrl(database)],
+  ])
   process.exitCode = await flow(command, env)
 }
 

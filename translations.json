@@ -91,7 +91,7 @@
   "Maestro が入っていません。入れ方: https://docs.maestro.dev/getting-started/installing-maestro": "Maestro is not installed. How to install it: https://docs.maestro.dev/getting-started/installing-maestro",
   "今はしない|Not Now": "Not Now",
   "SERVER_SECRET_ARN が要ります。公開は pnpm deploy:aws（手元で試すときは pnpm deploy:aws:local）で、Terraform が渡します（手順は README.md）": "SERVER_SECRET_ARN is required. pnpm deploy:aws (or pnpm deploy:aws:local to try it locally) passes it through Terraform (see README.md)",
-  "NOTES_TOPIC_ARN が要ります。公開は pnpm deploy:aws（手元で試すときは pnpm deploy:aws:local）で、Terraform が渡します（手順は README.md）": "NOTES_TOPIC_ARN is required. pnpm deploy:aws (or pnpm deploy:aws:local to try it locally) passes it through Terraform (see README.md)",
+  "JOBS_TOPIC_ARN が要ります。公開は pnpm deploy:aws（手元で試すときは pnpm deploy:aws:local）で、Terraform が渡します（手順は README.md）": "JOBS_TOPIC_ARN is required. pnpm deploy:aws (or pnpm deploy:aws:local to try it locally) passes it through Terraform (see README.md)",
   "NOTES_BUCKET が要ります。公開は pnpm deploy:aws（手元で試すときは pnpm deploy:aws:local）で、Terraform が渡します（手順は README.md）": "NOTES_BUCKET is required. pnpm deploy:aws (or pnpm deploy:aws:local to try it locally) passes it through Terraform (see README.md)",
   "EC2 の見本が、8080 で決めた文を返す": "The EC2 sample returns the agreed text on port 8080",
   "メモを足すと、控えが S3 に入る": "Adding a note stores a copy in S3",

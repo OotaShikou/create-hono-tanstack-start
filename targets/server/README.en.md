@@ -2,7 +2,7 @@
 
 Both local development and deployment run on Node.js. Locally, the web app (Vite) and the API (Node.js) start separately, and the web app's `/api` is routed to the API.
 [node] When you deploy, `apps/server` becomes a single Node.js server that combines the web app and the API.
-[aws] When you deploy, `apps/server` becomes a single server that combines the web app and the API, and it runs as one Lambda function (the entry file is `apps/server/src/lambda.ts`; see "Deploy to AWS" below).
+[aws] When you deploy, `apps/server` becomes a single server that combines the web app and the API, and it runs as one Lambda function (the entry file is `apps/server/src/lambda/server.ts`; see "Deploy to AWS" below).
 Because the web app and the API run in the same place, you need neither CORS settings nor `VITE_API_URL`.
 
 | Location                  | Contents                                                                                                                                          |

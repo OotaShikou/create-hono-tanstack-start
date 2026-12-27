@@ -143,6 +143,7 @@ const DEPLOY_FILES = {
   aws: [
     'apps/server',
     'apps/api/src/dev.ts',
+    'apps/api/src/jobs',
     'compose.aws.yaml',
     'infra',
     'tools/aws-local.mjs',
@@ -914,27 +915,45 @@ const checkTerraform = (dir) => {
     /skip_(credentials|metadata|region|requesting)|use_path_style|\bendpoints\s*\{/,
     '.tf に、手元だけの設定を書かない',
   )
-  assert.match(
-    readText(dir, 'infra/server.tf'),
-    /excludes\s*=\s*\["functions\/\*\*"\]/,
-    'サーバの zip から functions/ を外す（Lambda を足しても、サーバが作りかわらないように）',
-  )
+  for (const name of ['server', 'jobs'])
+    assert.match(
+      readText(dir, `infra/${name}.tf`),
+      new RegExp(`source_dir\\s*=\\s*"[^"]*/dist/aws/lambda/${name}"`),
+      `infra/${name}.tf の zip は、dist/aws/lambda/${name} の 1 フォルダだけ（Lambda を足しても、サーバが作りかわらないように）`,
+    )
   assert.match(
     readText(dir, 'apps/server/build.aws.mjs'),
-    /globSync\('src\/functions\/\*\.ts'\)/,
-    'build.aws.mjs が、src/functions の中の .ts だけを入口にする',
+    /globSync\('src\/lambda\/\*\.ts'\)/,
+    'build.aws.mjs が、src/lambda の中の .ts を入口にする',
   )
   assert.doesNotMatch(
-    readText(dir, 'apps/server/src/lambda.ts'),
-    /NOTES_TOPIC_ARN|client-sns/,
-    '見本の流れ（SNS に出す所）は、notesEvents.ts に寄せる',
+    readText(dir, 'apps/server/src/lambda/server.ts'),
+    /JOBS_TOPIC_ARN|client-sns/,
+    '仕事を頼む所（SNS に出す所）は、apps/api/src/jobs/client.ts に寄せる',
   )
-  for (const name of ['domain', 'server_secret'])
+  for (const name of ['domain', 'jobs_topic_arn', 'server_secret'])
     assert.match(
       readText(dir, 'infra/outputs.tf'),
       new RegExp(`^output "${name}" \\{$`, 'm'),
-      `infra/outputs.tf の ${name}（tools/aws-local.mjs が、手元の AWS の判定と DB の接続に読む）`,
+      `infra/outputs.tf の ${name}（tools/aws-local.mjs が、手元の AWS の判定・DB の接続・pnpm dev の環境変数に読む）`,
     )
+}
+
+const JOB_LINES = /jobs|\$post|\.catch|logFailure/
+
+const checkJobs = (dir) => {
+  assert.deepEqual(
+    Object.keys(readJson(dir, 'apps/api/package.json').exports),
+    ['.', './auth', './db', './limits', './jobs'],
+    'apps/api/package.json の exports に ./jobs が足される（元の口は残る）',
+  )
+  const notes = readText(dir, 'apps/api/src/routes/notes.ts')
+  assert.match(notes, /jobs\.notes\.archive\s*\.\$post\(/, 'routes/notes.ts が、仕事を頼む')
+  assert.deepEqual(
+    notes.split('\n').filter((line) => !JOB_LINES.test(line)),
+    readText(HERE, 'template/apps/api/src/routes/notes.ts').split('\n'),
+    'AWS の routes/notes.ts は、template の notes.ts に、仕事を頼む行を足しただけ',
+  )
 }
 
 const checkDeployFiles = (dir, deploy) => {
@@ -1629,7 +1648,10 @@ const checkProject = (
   checkDbWords(files, db)
   checkTargets(dir, name, { deploy, db, dockerDb, expo })
   checkLocalEnv(dir, { deploy, db })
-  if (deploy === 'aws') checkTerraform(dir)
+  if (deploy === 'aws') {
+    checkTerraform(dir)
+    checkJobs(dir)
+  }
   checkComposeEnv(dir)
   if (dockerDb) checkDockerDb(dir)
   checkLocalDb(dir, { deploy, db, dockerDb })
