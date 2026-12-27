@@ -9,11 +9,13 @@ const LIMITS = 'apps/api/src/limits.ts'
 const zodOf = ({ one, errorsName }, { name, type, optional, SCREAMING }) => {
   const limit = (suffix) => `${one.SCREAMING}_${SCREAMING}_${suffix}`
   const error = (suffix) => `${errorsName}.${name}${suffix}`
+  const nullable = (schema) => (optional ? `${schema}.nullable()` : schema)
   if (type === 'boolean') return 'z.boolean()'
-  if (type === 'integer') {
-    const integer = `z.int(${error('Invalid')}).min(${limit('MIN')}, ${error('Invalid')}).max(${limit('MAX')}, ${error('Invalid')})`
-    return optional ? `${integer}.nullable()` : integer
-  }
+  if (type === 'integer')
+    return nullable(
+      `z.int(${error('Invalid')}).min(${limit('MIN')}, ${error('Invalid')}).max(${limit('MAX')}, ${error('Invalid')})`,
+    )
+  if (type === 'date') return nullable(`z.iso.date(${error('NotDate')})`)
   const max = `.max(${limit('MAX')}, ${error('TooLong')})`
   return optional
     ? `z.string().trim()${max}.transform((value) => value || null)`

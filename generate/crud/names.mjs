@@ -1,6 +1,6 @@
 import { readArgs } from '../args.mjs'
 
-const TYPES = ['string', 'text', 'integer', 'boolean']
+const TYPES = ['string', 'text', 'integer', 'date', 'boolean']
 
 const SIZES = { string: 200, text: 5000 }
 
@@ -51,6 +51,7 @@ const limitsOf = (owner, { name, type, optional, SCREAMING }) => {
       ],
       errors: [[`${name}Invalid`, `${prefix}_INVALID`]],
     }
+  if (type === 'date') return { consts: [], errors: [[`${name}NotDate`, `${prefix}_NOT_DATE`]] }
   return { consts: [], errors: [] }
 }
 

@@ -15,4 +15,4 @@ pnpm --filter @app/api exec hono routes --plain
 pnpm --filter @app/api exec hono request /api/health --compact
 ```
 
-Send a signed-in flow in one `hono batch` (it carries cookies over; a POST to `/api/auth/*` needs `-H 'origin: http://localhost:3000'`). An example flow and the pitfalls are in "Check without starting the server" in the README. `hono diff` does not work in this template (it says `vite is not installed in this project`, but do not install it again).
+Send a signed-in flow in one `hono batch` (it carries cookies over; a POST to `/api/auth/*` needs `-H 'origin: http://localhost:3000'`; any number works as long as it starts with `http://localhost:`). An example flow and the pitfalls are in "Check without starting the server" in the README. `hono diff` does not work in this template (it says `vite is not installed in this project`, but do not install it again).

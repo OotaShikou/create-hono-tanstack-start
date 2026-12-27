@@ -7,7 +7,7 @@ pnpm install
 pnpm dev
 ```
 
-- Web app: http://localhost:3000 (the landing page appears. "Start for free" or "Sign in" takes you to the platform's web app, and when you finish there you return to `/notes`. Someone who opens `/notes` without being signed in is sent to the platform's sign-in screen and returns here after signing in)
+- Web app: http://localhost:3000 (the number is `WEB_PORT` in `apps/api/src/limits.ts`. The landing page appears. "Start for free" or "Sign in" takes you to the platform's web app, and when you finish there you return to `/notes`. Someone who opens `/notes` without being signed in is sent to the platform's sign-in screen and returns here after signing in)
 - To stop, press Ctrl+C in the terminal that is running `pnpm dev`
 - These two lines also work after you clone the repository from GitHub. The file that holds the local secrets is not tracked by git, so it does not exist right after a clone; if it is missing, `pnpm dev` creates it ("Local development" in the deploy target section; `PLATFORM_SECRET` is created empty)
 - If a port clashes with another app on the same PC, change `WEB_PORT` (web app) and `API_PORT` (server) in `apps/api/src/limits.ts`. The web app port, the server port, and the default server URL all come from these two. If a port is already in use, it does not silently move to another one; it stops with a clear message

@@ -195,7 +195,7 @@ export const MESSAGES = {
          pnpm g crud <名前> <項目>:<型> … [--plural <複数形>] [--no-migrate]
          例: pnpm g crud post title:string 'body:text?' done:boolean 'count:integer?'
          名前: 単数形の英語で、小文字ではじまる camelCase（post・blogPost）
-         型: string（1 行の文字）・text（長い文字）・integer（整数）・boolean（はい・いいえ）。型の後ろに ? を付けると、任意の項目です（'body:text?'。? はシェルが先に読むので、'…' で囲みます。boolean には付けられません）。付けない項目は必須で、必須の項目が 1 つ以上要ります
+         型: string（1 行の文字）・text（長い文字）・integer（整数）・date（日付。2026-01-31 の形）・boolean（はい・いいえ）。型の後ろに ? を付けると、任意の項目です（'body:text?'。? はシェルが先に読むので、'…' で囲みます。boolean には付けられません）。付けない項目は必須で、必須の項目が 1 つ以上要ります
          複数形: 規則（s・ies・es）に合わないときは、--plural で渡します
          --no-migrate: migration を作りません（表を直してから、自分で pnpm db:generate を流すとき）
   plan   何を作るかを渡す紙（docs/plan.md）を書きます。AI が、これと docs/playbook.md を読んで、公開まで進めます
@@ -223,7 +223,8 @@ export const MESSAGES = {
     genBadShape: '{spec} は、<名前>:<型> の形ではありません',
     genTakenField:
       '{name} は、項目の名前に使えません（予約語か、もう使っている名前の id・createdBy・createdByUser・createdAt です）',
-    genBadType: '{type} は知らない型です。string・text・integer・boolean のどれかにしてください',
+    genBadType:
+      '{type} は知らない型です。string・text・integer・date・boolean のどれかにしてください',
     genOptionalBoolean:
       '{name}: boolean は、任意にできません（はじめが「いいえ」で、空にならないため）',
     genAllOptional:
@@ -445,7 +446,7 @@ What it can generate:
          pnpm g crud <name> <field>:<type> … [--plural <plural>] [--no-migrate]
          Example: pnpm g crud post title:string 'body:text?' done:boolean 'count:integer?'
          name: singular, in English, camelCase starting with a lowercase letter (post, blogPost)
-         type: string (one line of text), text (long text), integer (whole number) or boolean (yes or no). A ? after the type makes the field optional ('body:text?'; put it in quotes, because the shell reads ? itself. It cannot be used on boolean). A field without ? is required, and at least one required field is needed
+         type: string (one line of text), text (long text), integer (whole number), date (a date, written like 2026-01-31) or boolean (yes or no). A ? after the type makes the field optional ('body:text?'; put it in quotes, because the shell reads ? itself. It cannot be used on boolean). A field without ? is required, and at least one required field is needed
          plural: when the rule (s, ies, es) does not fit, pass it with --plural
          --no-migrate: does not create the migration (use it when you edit the table first and run pnpm db:generate yourself)
   plan   Writes docs/plan.md, the sheet that says what to build. An AI reads it and docs/playbook.md and carries on until the app is deployed
@@ -475,7 +476,7 @@ Options:
     genBadShape: '{spec} is not in the form <name>:<type>',
     genTakenField:
       '{name} cannot be used as a field name (a reserved word, or a name already in use: id, createdBy, createdByUser, createdAt)',
-    genBadType: '{type} is not a known type. Use string, text, integer or boolean',
+    genBadType: '{type} is not a known type. Use string, text, integer, date or boolean',
     genOptionalBoolean:
       '{name}: boolean cannot be optional (it starts as "no", so it is never empty)',
     genAllOptional:

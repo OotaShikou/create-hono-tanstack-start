@@ -6,7 +6,7 @@
 
 ## Check without starting the server
 
-Check the API without starting the server, with the `hono` command (`@hono/cli`) (from the top of the repository; it uses the same local database and `apps/api/.dev.vars` as `pnpm dev`). When `pnpm dev` is not running, first start `pnpm --filter @app/api db` in the background, and stop it when you are done (do not use `db:run`).
+Check the API without starting the server, with the `hono` command (`@hono/cli`) (from the top of the repository; it uses the same local database and `apps/api/.dev.vars` as `pnpm dev`). When `pnpm dev` is not running, first start `pnpm --filter @app/api db` in the background, and stop it when you are done (do not use `db:run`). The 54320 in `DATABASE_URL` is the number of the local database, so if you change that, change it here too.
 
 ```bash
 export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54320/postgres
@@ -15,4 +15,4 @@ pnpm --filter @app/api exec hono routes --plain -e pg
 pnpm --filter @app/api exec hono request /api/health --compact
 ```
 
-Send a signed-in flow in one `hono batch` (it carries cookies over; a POST to `/api/auth/*` needs `-H 'origin: http://localhost:3000'`). An example flow and the pitfalls are in "Check without starting the server" in the README. `hono diff` does not work in this template (it says `vite is not installed in this project`, but do not install it again).
+Send a signed-in flow in one `hono batch` (it carries cookies over; a POST to `/api/auth/*` needs `-H 'origin: http://localhost:3000'`; any number works as long as it starts with `http://localhost:`). An example flow and the pitfalls are in "Check without starting the server" in the README. `hono diff` does not work in this template (it says `vite is not installed in this project`, but do not install it again).
