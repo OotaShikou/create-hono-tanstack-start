@@ -90,7 +90,9 @@ const TAGGED_LINE = /^(- )?\[([a-z-]+)\] /
 const APPENDED = ['_gitignore', '.dockerignore', '.env.example', '.prettierignore']
 const MERGED_FIELDS = ['scripts', 'dependencies', 'devDependencies', 'exports']
 const SORTED_FIELDS = ['dependencies', 'devDependencies']
-const REPLACEABLE = { aws: [join('apps', 'api', 'src', 'routes', 'notes.ts')] }
+const REPLACEABLE = {
+  aws: [join('apps', 'api', 'src', 'routes', 'notes.ts'), join('.github', 'workflows', 'ci.yml')],
+}
 const DEPLOYS = ['cloudflare', 'aws', 'node']
 const DBS = ['postgres', 'sqlite']
 const ENGLISH_DOC = /\.en\.md$/
@@ -682,6 +684,7 @@ const summary = ({
     say('dbStudio'),
     ...secretNotes(deploy, platform),
     ...deployNotes(deploy, db),
+    say('deployReady'),
     platform ? platformNote(platform, ports) : null,
     installed === 'missing' ? say('pnpmMissing') : null,
     gitNote,

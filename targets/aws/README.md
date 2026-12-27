@@ -1,6 +1,6 @@
 ### AWS に公開する
 
-AWS では、画面と API をまとめたサーバ（Lambda 1 つ）の前に、API Gateway（HTTP API）と CloudFront を置き、DB は RDS の PostgreSQL にします。作るのは [Terraform](https://developer.hashicorp.com/terraform) で、定義は `infra/` です。「何をするか」は `apps/api`、「どこで動かすか」は `apps/server/src/<場所>/`（いまは `lambda/`）、「どうつなぐか」は `infra/` に書きます。裏で動かす処理（仕事）は、`apps/api/src/jobs/` に Hono のルートとして書き、頼む側は Hono RPC のクライアントで呼びます（SNS → SQS → Lambda を通ります。見本は、メモを作ると S3 に控えが入る仕事です）。公開は 1 コマンドで、手元で試すもの（`pnpm deploy:aws:local`）と、本番（`pnpm deploy:aws`）があります。
+AWS では、画面と API をまとめたサーバ（Lambda 1 つ）の前に、API Gateway（HTTP API）と CloudFront を置き、DB は RDS の PostgreSQL にします。作るのは [Terraform](https://developer.hashicorp.com/terraform) で、定義は `infra/` です。「何をするか」は `apps/api`、「どこで動かすか」は `apps/server/src/<場所>/`（いまは `lambda/`）、「どうつなぐか」は `infra/` に書きます。裏で動かす処理（仕事）は、`apps/api/src/jobs/` に Hono のルートとして書き、頼む側は Hono RPC のクライアントで呼びます（SNS → SQS → Lambda を通ります。見本は、メモを作ると S3 に控えが入る仕事です）。公開は、手元で試すもの（`pnpm deploy:aws:local`）と、本番（`main` にマージすると GitHub から公開されます。PC から手で流すなら `pnpm deploy:aws`）があります。
 
 作るもの: VPC（公開のサブネットだけ。NAT は作りません）・RDS の PostgreSQL 18（`db.t4g.micro`・20GB）・Secrets Manager の秘密（サーバが起動のときに読む、DB の接続情報とアプリの URL）・Lambda 2 つ（サーバと、仕事を動かすもの）・API Gateway・CloudFront・SNS・SQS（失敗したものを置くキューつき）・S3（見本の仕事の控え）。EC2 の見本は、手元でだけ作ります。DB は一緒にできるので、別に用意する必要はありません。
 
@@ -108,28 +108,72 @@ EC2 の見本を外すとき（`terraform` は 2 つ［インスタンスとセ�
 - 動かないときは、`docker compose -f compose.aws.yaml logs floci` を見ます。Lambda のログは `pnpm aws:local logs tail <ログのグループ> --since 10m` で読めます（サーバは `/aws/lambda/<アプリの名前>-server`、仕事を動かす Lambda は `/aws/lambda/<アプリの名前>-jobs`。一覧は `pnpm aws:local logs describe-log-groups`。どちらも、うまくいっているときは何も出しません）
 - 手元で確かめられるのは、定義が通ることと、動くことまでです。料金と、本物の CloudFront・RDS の動きは、本物の AWS で確かめます（Lambda と EC2 の見本は、arm64 のものを動かします）
 
-**本番に公開する**: この定義は、手元の Floci でだけ確かめていて、本物の AWS には、まだ出して確かめていません。はじめて出すときは、`terraform apply` が見せる計画を読んでから進めてください。用意するものは、AWS のアカウントと、手元の認証情報（`aws configure` か、環境変数 `AWS_PROFILE`）と、ホストの `terraform`（[入れ方](https://developer.hashicorp.com/terraform/install)）と、Terraform の状態を置く S3 のバケット（先に 1 回だけ、自分で作ります）です。
+**本番に公開する**: この定義は、手元の Floci でだけ確かめていて、本物の AWS には、まだ 1 回も出していません（はじめの 1 回の用意のテンプレート `infra/bootstrap.yaml` と、GitHub のワークフロー `.github/workflows/deploy.yml` も同じです）。はじめて出すときは、`terraform plan` が見せる差分を読んでから進めてください。流れは、「はじめの 1 回（用意）」→「`main` にマージすると公開される」で、PC から手で流すこともできます（「手で流すとき」）。
 
-1. リポジトリの一番上の `.env.aws` に、`TF_VAR_better_auth_secret`（作るときに自動で入っていて、git には入りません）・`TF_STATE_BUCKET`（状態を置く S3 のバケットの名前）・`AWS_REGION`（公開するリージョン。例: `ap-northeast-1`）を書きます。リージョンを書くのは、Terraform の状態の置き場が、リージョンを環境変数から取るためです（意図しないリージョンに出さないためでもあります）。Google や GitHub でログインするなら、`TF_VAR_google_client_id` と `TF_VAR_google_client_secret`、`TF_VAR_github_client_id` と `TF_VAR_github_client_secret` も足します
-2. `pnpm deploy:aws` を流します。画面とサーバのビルド → `terraform init` → `terraform apply` の順に進みます（確認は、Terraform が聞きます）。終わりに `公開できました: https://….cloudfront.net` と出ます。ここまで済むと、ログインできるようになります
+**はじめの 1 回（用意）**: 自分の AWS で、1 回だけ流すものがあります。`infra/bootstrap.yaml`（CloudFormation のテンプレート 1 ファイル）が、次の 3 つを作ります。AWS の認証情報が要るので、持ち主がする作業です（AI には頼めません）。
+
+- Terraform の状態を置く S3 のバケット: 版の管理・暗号化・公開の禁止をそろえます。スタックを消しても、バケット（状態）は消えません
+- GitHub の OIDC の入口: GitHub Actions が、鍵を置かずに AWS に入るための入口です。1 つの AWS アカウントに 1 つしか作れません。もうあるときは、`CreateOidcProvider=false` を付けて流します（あるかは `aws iam list-open-id-connect-providers` で見られます）
+- 公開用の役割: このリポジトリの `main` の GitHub Actions だけが引き受けられます（ほかのブランチ・pull request・ほかのリポジトリは、引き受けられません）
+
+1. 用意するものは、AWS のアカウントと、手元の認証情報（`aws configure` か環境変数 `AWS_PROFILE`）と、`aws` コマンド（[入れ方](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html)）です。手元の `pnpm aws:local` は、にせの認証情報で Floci にしかつながらないので、ここでは使えません
+2. 次を流します。`<owner>/<repo>` は GitHub のリポジトリです（GitHub に出ている大文字と小文字のとおりに書きます）。`--region` は公開先のリージョンです
+
+   ```bash
+   aws cloudformation deploy \
+     --template-file infra/bootstrap.yaml \
+     --stack-name my-app-github-deploy \
+     --capabilities CAPABILITY_IAM \
+     --region ap-northeast-1 \
+     --parameter-overrides GitHubRepository=<owner>/<repo>
+   ```
+
+   AWS の画面から流すときは、CloudFormation の「スタックの作成」で `infra/bootstrap.yaml` を選び、スタック名と `GitHubRepository` を入れ、「IAM リソースを作成することを承認します」にチェックを付けて作ります
+
+3. 出た 3 つの値を読みます（画面なら、スタックの「出力」タブ）
+
+   ```bash
+   aws cloudformation describe-stacks --stack-name my-app-github-deploy --region ap-northeast-1 --query 'Stacks[0].Outputs' --output table
+   ```
+
+4. GitHub のリポジトリの **Settings** → **Secrets and variables** → **Actions** に、次を登録します
+   - **Variables**: `RoleArn` の値を `AWS_ROLE_ARN`、`StateBucket` の値を `TF_STATE_BUCKET`、`Region` の値を `AWS_REGION` として
+   - **Secrets**: `BETTER_AUTH_SECRET`（`.env.aws` の `TF_VAR_better_auth_secret` の値。別の値にすると、ログインしている人が全員外れます）。`pnpm deploy:ready` が、入れるコマンドを 1 行で出します
+
+役割には `AdministratorAccess`（広い権限）を付けています。本物で確かめられていないので、権限が足りなくて最初の公開が止まるのを避けるためです。使えるのは、このリポジトリの `main` の GitHub Actions だけです（役割の信頼の条件が、`repo:<owner>/<repo>:ref:refs/heads/main` に限られています）。あとで絞るときは、`terraform plan` が出す操作（IAM・VPC・RDS・Lambda・API Gateway・CloudFront・SNS・SQS・S3・Secrets Manager・CloudWatch Logs と、状態のバケット）を洗い出して、そのぶんだけを許すポリシーに、`infra/bootstrap.yaml` の `ManagedPolicyArns` を差し替えます。流したスタックが失敗して止まったときは、スタックを消して（`aws cloudformation delete-stack`）から、もう一度流します。状態のバケットは、スタックを消しても残ります。
+
+**`main` にマージすると公開される**: `.github/workflows/deploy.yml` が、`main` に入ったときと、Actions の「Deploy to AWS」の **Run workflow** を押したときに、CI（`.github/workflows/ci.yml`）を流し、通ったときだけ `pnpm deploy:aws` を流します。`pnpm deploy:aws` は、画面とサーバのビルド → `terraform plan`（差分を出す）→ `terraform apply`（その計画を当てる。GitHub では確かめを聞きません）→ `/api/health` が返るかの確認、の順に進み、公開した URL を、実行の要約に出します。AWS には、鍵を GitHub に置かず、OIDC で入ります（`aws-actions/configure-aws-credentials`）。開発中の push や pull request では、何も流れません（GitHub Actions の無料の枠を使わないため）。値が登録されていないあいだは、CI だけを流して、公開のジョブを飛ばします（`ready` のジョブ。飛ばしたことは、その実行の要約に出ます）。
+
+登録する値は、次のとおりです。
+
+- **Variables**: `AWS_ROLE_ARN`・`AWS_REGION`・`TF_STATE_BUCKET`（上の用意で出た 3 つ）。この 3 つと、次の `BETTER_AUTH_SECRET` が揃うまで、公開は飛ばされます
+- **Secrets**: `BETTER_AUTH_SECRET`
+- 任意の **Secrets**: `AUTH_GOOGLE_CLIENT_ID`・`AUTH_GOOGLE_CLIENT_SECRET`・`AUTH_GITHUB_CLIENT_ID`・`AUTH_GITHUB_CLIENT_SECRET`（Google や GitHub でログインするとき。GitHub の Secrets は、`GITHUB_` で始まる名前を登録できないので、`AUTH_` を頭に付けています）
+
+人がすることの済みとまだは、`pnpm deploy:ready` で見られます（上の Variables 3 つと `BETTER_AUTH_SECRET` を、名前だけ見ます。値は読みません）。**はじめての公開は、先に「手で流すとき」で 1 回流して、差分を読むことをお勧めします。** Variables を登録する前に流してください（登録すると、次に `main` に入った時点で、自動で公開が始まります）。
+
+**手で流すとき**: PC から流すこともできます。用意するものは、AWS の手元の認証情報（`aws configure` か環境変数 `AWS_PROFILE`）と、ホストの `terraform`（[入れ方](https://developer.hashicorp.com/terraform/install)）と、上の用意で作った状態のバケットです。
+
+1. リポジトリの一番上の `.env.aws` に、`TF_VAR_better_auth_secret`（作るときに自動で入っていて、git には入りません）・`TF_STATE_BUCKET`（状態のバケットの名前）・`AWS_REGION`（公開するリージョン。例: `ap-northeast-1`）を書きます。リージョンを書くのは、Terraform の状態の置き場が、リージョンを環境変数から取るためです（意図しないリージョンに出さないためでもあります）。Google や GitHub でログインするなら、`TF_VAR_google_client_id` と `TF_VAR_google_client_secret`、`TF_VAR_github_client_id` と `TF_VAR_github_client_secret` も足します。環境変数に入れてもかまいません（`.env.aws` が無くても、この 3 つが環境変数にあれば進みます）
+2. `pnpm deploy:aws` を流します。画面とサーバのビルド → `terraform init` → `terraform plan`（差分が出ます）→ 当てる前の確かめ（`y/N`）→ `terraform apply` → `/api/health` が返るかの確認、の順に進みます。聞かずに当てるには `--yes` を付けます（AI など、端末の無い所では、付けないと、差分を出したところで止まります）。終わりに `公開できました: https://….cloudfront.net` と出ます。動いていなければ、`公開は済みましたが、動いていません` と出て、終了コード 1 で終わります。ここまで済むと、ログインできるようになります
 3. Google や GitHub でログインするなら、それぞれの callback URL を `<その URL>/api/auth/callback/google`・`<その URL>/api/auth/callback/github` にします
 
 本番で知っておくこと:
 
 - **費用がかかります。** RDS は、動かしているあいだずっと料金がかかります（インスタンスと保存領域の分）。Secrets Manager の秘密にも、月ごとの料金がかかります。Lambda・API Gateway・CloudFront は、使った分です。API Gateway（HTTP API）は、リクエストの数に応じた料金がかかります（[料金のページ](https://aws.amazon.com/api-gateway/pricing/)）。金額は AWS の料金のページで確かめてください。使わないときは、片付けます
-- 片付け: `.env.aws` の値を環境に出して（`set -a; . ./.env.aws; set +a`）、`terraform -chdir=infra destroy` を流します（確認が出ます。`pnpm deploy:aws` で `init` を済ませた PC の場合です。ほかの PC では、先に `terraform -chdir=infra init -backend-config=bucket=$TF_STATE_BUCKET` を流します）。DB の最後のスナップショット（`<アプリの名前>-final`）が残り、消すまで保存の料金がかかります。名前が決まっているので、もう一度作って消すときは、前のスナップショットを先に消してください（同じ名前があると、消すところで止まる見込みです）
-- Terraform の状態には、`TF_VAR_better_auth_secret` や DB のパスワードも入ります。状態を置くバケットは、暗号化して、アクセスできる人を絞ってください
+- 片付け: 下の「本物の DB を消すとき・作り直すとき」のとおりです（DB に削除保護が付いているので、先に外します）
+- Terraform の状態には、`TF_VAR_better_auth_secret` や DB のパスワードも入ります。状態を置くバケットは、用意のテンプレート（`infra/bootstrap.yaml`）が、暗号化して、公開を禁じています。アクセスできる人は、AWS の IAM で絞ってください
 - Lambda に渡すのは、`infra/server.tf` の `server_environment` にある値のうち、値のあるものだけです。`NODE_ENV` は渡していないので、better-auth のログインの試行の回数の制限（`NODE_ENV` が `production` のときだけ効きます）は、このままでは効きません。`server_environment` に `NODE_ENV = "production"` を足すと効きますが、CloudFront と API Gateway を通った `X-Forwarded-For` が複数の値になると、better-auth は信頼せず、数えが全員で 1 つになります
 - API Gateway の URL は、CloudFront を通さずに直接呼ばれても応えます
 - ログは CloudWatch Logs に入り、30 日で消えます（`infra/server.tf` の `retention_in_days`）
 - 自分のドメインで出すときは、`infra/cdn.tf` の CloudFront に、ドメイン名と証明書を足し、`infra/database.tf` の秘密の `domain` をそのドメインにします（Lambda は、起動のときに、ここから自分の URL を組み立てます）
 
-**サーバの秘密の置き場**: DB の接続情報と、アプリの URL（`domain`）は、Secrets Manager の秘密（`infra/database.tf`）に入り、サーバが起動のときに読みます。`BETTER_AUTH_SECRET` と、Google・GitHub でのログインの秘密（`TF_VAR_google_client_id` など。値のあるものだけ）は、Lambda の環境変数に入ります（`infra/server.tf` の `server_environment`）。AWS が保存のときに暗号化しますが、Lambda の設定を読める権限を持つ人には、値が見えます。Terraform の状態のファイルにも入ります。値を変えて `pnpm deploy:aws` を流すと、その公開で、サーバの Lambda の設定が更新されて、新しい値に切りかわります。
+**サーバの秘密の置き場**: DB の接続情報と、アプリの URL（`domain`）は、Secrets Manager の秘密（`infra/database.tf`）に入り、サーバが起動のときに読みます。`BETTER_AUTH_SECRET` と、Google・GitHub でのログインの秘密（`TF_VAR_google_client_id` など。値のあるものだけ）は、Lambda の環境変数に入ります（`infra/server.tf` の `server_environment`）。AWS が保存のときに暗号化しますが、Lambda の設定を読める権限を持つ人には、値が見えます。Terraform の状態のファイルにも入ります。値を変えて公開し直すと（GitHub の Secrets を変えたときは、Actions の **Run workflow** を押します。PC からなら、`.env.aws` を直して `pnpm deploy:aws`）、その公開で、サーバの Lambda の設定が更新されて、新しい値に切りかわります。
 
 **AWS での DB**: RDS の PostgreSQL です（`infra/database.tf` で、サーバと一緒に作ります）。接続の情報（ホスト・利用者・パスワード）は Secrets Manager の秘密に入り、Lambda が起動のときに読みます。Lambda に渡すのは秘密の場所（`SERVER_SECRET_ARN`）だけなので、`.env.aws` に DB の接続文字列は要りません。
 
 - migration は、Lambda が起動のときに当てます（`apps/api/migrations/` をサーバと一緒に束ねます）。何台かが同時に起きても、PostgreSQL のロック（advisory lock）で 1 台ずつ当てるので、壊れません
-- 表を変えたら、`pnpm db:generate` → 中身を読んでコミット → 手元は次の `pnpm dev`（手元の RDS に当たります）→ `pnpm deploy:aws` の順です。本物の RDS には、新しい Lambda が最初に動くときに当たります。そのとき古い Lambda がまだ動いていることがあるので、列を消す・名前を変える変更は、2 回に分けて公開します
+- 表を変えたら、`pnpm db:generate` → 中身を読んでコミット → 手元は次の `pnpm dev`（手元の RDS に当たります）→ `main` に入れる（PC から流すなら `pnpm deploy:aws`）の順です。本物の RDS には、新しい Lambda が最初に動くときに当たります。そのとき古い Lambda がまだ動いていることがあるので、列を消す・名前を変える変更は、2 回に分けて公開します
 - Lambda は、動いている入れ物 1 つにつき、DB への接続を 2 本まで持ちます（1 本は、migration の排他に使います）。同時に動く Lambda の数 × 2 が、インスタンスの大きさで決まる DB の接続の上限を超えないようにします
 - 本物の DB への接続は TLS で、証明書を検証します。Node.js 20 以降の Lambda は、環境変数 `NODE_EXTRA_CA_CERTS=/var/runtime/ca-cert.pem` を入れないと、RDS の証明書（Amazon のもの）を読まないので、`infra/server.tf` で入れています。手元の Floci では、TLS を使いません
 
@@ -138,4 +182,12 @@ EC2 の見本を外すとき（`terraform` は 2 つ［インスタンスとセ�
 - 守りは、本物の DB への接続を TLS に限り、Lambda が証明書を検証することと、パスワードが Terraform の作る 30 文字のでたらめな値で、Secrets Manager の秘密と状態にしか無いことです。ただ、ポートが開いているので、閉じた置き方よりは、パスワードの総当たりに向き合います
 - 閉じた置き方にするときは、`infra/` で、DB を外から届かないサブネットに置き、`publicly_accessible` と 5432 番の許可を外し、Lambda を同じ VPC に入れます。そのうえで、Lambda から外（Secrets Manager・Google・GitHub）へ出る道（NAT か、VPC エンドポイント）が要ります
 
-**確かめていないこと**: 本物の AWS への公開そのもの（上の「本番に公開する」）。本物の AWS で、ログを書く権限が無いときの Lambda の動き・`NODE_ENV = "production"` を足したときの回数の制限と `X-Forwarded-For`。同じ名前の最後のスナップショットがあるときに、片付けが止まるか（手元の Floci は最後のスナップショットを作らないので、手元でも本物でも）。手元の CloudFront のキャッシュの動き。手元の権限（IAM）は、上の S3 と SNS の 2 つのほかの権限や条件の組み合わせ。Apple Silicon の Mac と Docker Desktop のほか（Intel の Mac・Windows・Linux）。初めての PC で Docker のイメージを取る時間（確かめた PC には、Floci の画面のものも含めて、イメージがあったため。初回の `pnpm dev` も同じです）。手元の AWS が無い状態で、`pnpm dev` と `pnpm db:studio` のように 2 つのコマンドを同時に流したとき（どちらも用意を始めて、片方が Terraform の鍵で止まる見込みです）。
+**本物の DB を消すとき・作り直すとき**: RDS には、まちがって消さないための削除保護（`infra/database.tf` の `deletion_protection = true`）が付いています。`main` に入れると自動で当たるので、DB を作り直す計画（たとえば `engine_version` を変えたとき）が出ても、保護があるあいだは `terraform apply` が止まって、DB は残ります。手元の Floci も、同じ `.tf` なので、同じ動きです。消したいとき・作り直したいときは、次の順に進めます。**データは戻りません。** 先に、スナップショットを取るか、中身を書き出しておきます。
+
+1. `infra/database.tf` の `deletion_protection` を `false` にして、`main` に入れます（公開で、保護が外れます）
+2. `.env.aws` の値を環境に出して（`set -a; . ./.env.aws; set +a`）、消すなら `terraform -chdir=infra destroy`、作り直すなら `terraform -chdir=infra apply -replace=aws_db_instance.main` を流します（どちらも確認が出ます。`pnpm deploy:aws` で `init` を済ませた PC の場合です。ほかの PC では、先に `terraform -chdir=infra init -backend-config=bucket=$TF_STATE_BUCKET` を流します）
+3. 終わったら、`deletion_protection` を `true` に戻して、`main` に入れます
+
+`false` のあいだに、DB を作り直す計画が `main` に入ると、そのまま当たります。外すのは、2 のあいだだけにします。消すと、DB の最後のスナップショット（`<アプリの名前>-final`）が残り、消すまで保存の料金がかかります。名前が決まっているので、もう一度消すときは、前のスナップショットを先に消してください（同じ名前があると、消すところで止まる見込みです）。手元の Floci では、`false` にしたあと、`pnpm tf:local destroy -auto-approve` で、同じ順に試せます。`pnpm destroy:aws:local` は、Terraform を通さず、Docker の中身ごと消すので、保護に関わらず通ります。
+
+**確かめていないこと**: 本物の AWS への公開そのもの（上の「本番に公開する」）。GitHub の上でワークフローを流したこと（`ready` の判定・OIDC で役割を引き受けること・`configure-aws-credentials` と `setup-terraform` の入力・Variables と Secrets の渡し方・実行の要約）。`infra/bootstrap.yaml` は、手元の Floci で、スタックの作成・変更なしの再実行・削除（バケットが残ること）と、作られるバケットと役割（信頼の条件・`AdministratorAccess`・暗号化・版の管理・公開の禁止）までを確かめました。ただ、Floci は OIDC の入口（`AWS::IAM::OIDCProvider`）を作らず（スタックは通りますが、入口は作られません）、`validate-template` も YAML の構文しか見ないので、次は確かめていません（本物の AWS でしか確かめられません）: 入口が作られて、役割の信頼の条件がそれを指せること・`ThumbprintList` を省いてよいこと・もうあるときに `CreateOidcProvider=true` で流すと失敗して、`false` で通ること・テンプレートの検査（リソースの種類・必須の項目）・役割に `AdministratorAccess` で足りること・1 時間の認証情報で最初の `apply` が終わること。`deletion_protection` は、手元の Floci で、削除の拒否・外して消す・作り直しを確かめましたが、本物の RDS での動き（最後のスナップショットとの組み合わせを含む）は確かめていません。本物の AWS で、ログを書く権限が無いときの Lambda の動き・`NODE_ENV = "production"` を足したときの回数の制限と `X-Forwarded-For`。同じ名前の最後のスナップショットがあるときに、片付けが止まるか（手元の Floci は最後のスナップショットを作らないので、手元でも本物でも）。手元の CloudFront のキャッシュの動き。手元の権限（IAM）は、上の S3 と SNS の 2 つのほかの権限や条件の組み合わせ。Apple Silicon の Mac と Docker Desktop のほか（Intel の Mac・Windows・Linux）。初めての PC で Docker のイメージを取る時間（確かめた PC には、Floci の画面のものも含めて、イメージがあったため。初回の `pnpm dev` も同じです）。手元の AWS が無い状態で、`pnpm dev` と `pnpm db:studio` のように 2 つのコマンドを同時に流したとき（どちらも用意を始めて、片方が Terraform の鍵で止まる見込みです）。

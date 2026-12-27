@@ -150,9 +150,11 @@ export const MESSAGES = {
     deployAwsLocal:
       'AWS の手元（Floci）で、Lambda に載せた形を試すには、pnpm deploy:aws:local を実行します（pnpm dev で動くのは、画面と API です）。',
     deployAws:
-      'AWS に公開するには、.env.aws に TF_STATE_BUCKET と AWS_REGION を書いてから、pnpm deploy:aws を実行します。DB（RDS の PostgreSQL）も一緒にできます。手順は README.md の「AWS に公開する」にあります。',
+      'AWS に公開するには、はじめの 1 回だけ、自分の AWS で infra/bootstrap.yaml を流します。そのあと、main にマージすると GitHub から公開されます（PC から流すなら、.env.aws に TF_STATE_BUCKET と AWS_REGION を書いてから、pnpm deploy:aws）。DB（RDS の PostgreSQL）も一緒にできます。手順は README.md の「AWS に公開する」にあります。',
     deployNode:
       'Node.js のサーバで公開するには、pnpm build:node のあと pnpm start を実行します。手順は README.md の「Node.js のサーバで公開する」にあります。',
+    deployReady:
+      '公開までに人がすること（秘密の登録など）の、済みとまだは、pnpm deploy:ready で見られます。',
     platformNote:
       'ログインは、プラットフォーム（{platform}）が持ちます。手元では、プラットフォームも起こしておきます（画面 http://localhost:{platformWeb}・サーバ http://localhost:{platformApi}）。手順は README.md の「ログインを設定する」にあります。',
     usage: `使い方: npm create hono-tanstack-start@latest [フォルダ] -- [--lang ja|en] [--deploy cloudflare|aws|node] [--db postgres|sqlite] [--docker-db] [--no-expo] [--platform <名前>] [--no-install] [--yes]
@@ -332,9 +334,11 @@ export const MESSAGES = {
     deployAwsLocal:
       'To try the Lambda deployment on AWS locally (Floci), run pnpm deploy:aws:local (pnpm dev runs the web app and the API).',
     deployAws:
-      'To deploy to AWS, write TF_STATE_BUCKET and AWS_REGION in .env.aws, then run pnpm deploy:aws. It also creates the database (PostgreSQL on RDS). The steps are in README.md, under "Deploy to AWS".',
+      'To deploy to AWS, first run infra/bootstrap.yaml once in your own AWS. After that, merging to main deploys it from GitHub (to run it from your computer, write TF_STATE_BUCKET and AWS_REGION in .env.aws, then run pnpm deploy:aws). It also creates the database (PostgreSQL on RDS). The steps are in README.md, under "Deploy to AWS".',
     deployNode:
       'To deploy to a Node.js server, run pnpm build:node and then pnpm start. The steps are in README.md, under "Deploy to a Node.js server".',
+    deployReady:
+      'To see which steps a person has to do before deploying (such as registering secrets) are done and which are left, run pnpm deploy:ready.',
     platformNote:
       'Sign-in is handled by the platform ({platform}). Run the platform locally too (web app http://localhost:{platformWeb}, server http://localhost:{platformApi}). The steps are in README.md, under "Set up sign-in".',
     usage: `Usage: npm create hono-tanstack-start@latest [folder] -- [--lang ja|en] [--deploy cloudflare|aws|node] [--db postgres|sqlite] [--docker-db] [--no-expo] [--platform <name>] [--no-install] [--yes]

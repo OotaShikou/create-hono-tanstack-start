@@ -1,0 +1,8 @@
+[
+  {
+    "label": "公開先の PostgreSQL の接続文字列",
+    "kind": "secret",
+    "names": ["DATABASE_URL"],
+    "how": "公開先の PostgreSQL の接続文字列を登録します（README.md の「GitHub Actions で、main に入るたびに公開する」）"
+  }
+]

@@ -1,0 +1,8 @@
+[
+  {
+    "label": "プラットフォームと同じ合言葉",
+    "kind": "secret",
+    "names": ["PLATFORM_SECRET"],
+    "how": "プラットフォームの PLATFORM_SECRET と同じ値を登録します（README.md の「持ち主の作業」の 2）"
+  }
+]

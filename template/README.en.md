@@ -34,6 +34,7 @@ pnpm dev
 | `pnpm check:routes` | Builds the web app and checks that `routeTree.gen.ts` is up to date               |
 | `pnpm routes`       | Builds the web app and regenerates `routeTree.gen.ts`                             |
 | `pnpm score`        | A rough code score (4 items, passing score 80; `--json` for machines)             |
+| `pnpm deploy:ready` | Shows what a person still has to do before deploying (such as secrets)            |
 | `pnpm g`            | The generator (`pnpm g crud` adds a feature from the table to the screen)         |
 | `pnpm e2e:web`      | Runs the E2E for the web app (Playwright; when you add or change behavior)        |
 | `pnpm e2e:mobile`   | Runs the E2E for the mobile app (needs Maestro and so on)                         |
@@ -268,3 +269,5 @@ gh repo create my-app --private --source . --push
 `gh` is the GitHub CLI. It assumes you have installed it beforehand and signed in with `gh auth login`.
 
 If you created an empty repository on GitHub first and created this app in the folder you cloned with `git clone` (so `origin` is already set), push with `git push -u origin main` instead of `gh repo create` (the first branch is named `main`).
+
+After you push, run `pnpm deploy:ready` to see which of the steps a person has to do before deploying (such as registering the secrets of the deploy target) are done and which are left. It uses `gh` to look only at the names that are registered, and does not read the values. For each step that is left, it says what to do and where, and when an AI may do it for you, it prints the command in one line.

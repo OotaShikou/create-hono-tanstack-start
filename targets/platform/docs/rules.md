@@ -3,6 +3,7 @@
 - `tools/ts-diagnostic-filter` … エディタで TS2589 だけを隠す tsserver プラグイン（tsc の結果は変えない）
 - `tools/ensure-env.mjs` … 手元用の秘密を入れたファイル（`apps/api/.dev.vars`）が無ければ作る（`pnpm dev` の前に `dev:env` が呼ぶ）
 - `tools/workers-dev.mjs` … 公開の手順が使う、`workers.dev` の URL から、同じアカウントの別の Worker の URL を決める
+- `tools/deploy-ready.mjs` … 公開までに人がすること（GitHub のリポジトリ・`gh`・Secrets の登録）の、済み・まだを出す（`pnpm deploy:ready`。全部済みなら終了コード 0、まだがあれば 1）。`gh` には名前の一覧しか頼まず、値は読まない。見る項目は `tools/deploy-ready/*.json`
 
 ## ログインはプラットフォームが持つ
 

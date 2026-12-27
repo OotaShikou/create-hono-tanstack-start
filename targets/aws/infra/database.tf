@@ -38,6 +38,7 @@ resource "aws_db_instance" "main" {
   publicly_accessible       = true
   backup_retention_period   = 7
   final_snapshot_identifier = "${local.name}-final"
+  deletion_protection       = true
   db_name                   = "app"
   username                  = "app"
   password                  = random_password.database.result

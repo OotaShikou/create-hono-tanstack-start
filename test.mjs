@@ -60,6 +60,10 @@ const PLATFORM_DROPPED_LINES = {
   'packages/rpc/src/query.tsx': 'export const clearRpcCache = () => queryClient.clear()',
   'pnpm-workspace.yaml': "  - 'e2e/*'",
   'eslint.config.mjs': "    'PasswordInput',",
+  'tools/deploy-ready/cloudflare.json': [
+    '    "names": ["BETTER_AUTH_SECRET"],',
+    `    "command": "sed -n 's/^BETTER_AUTH_SECRET=//p' apps/api/.env.deploy | gh secret set BETTER_AUTH_SECRET",`,
+  ],
 }
 const OWN_LOGIN_WORDS =
   /better-auth|BETTER_AUTH|GOOGLE_CLIENT|GITHUB_CLIENT|\/api\/auth\/|scrypt|login-form|password-input|PasswordInput|clearRpcCache|authClient|AUTH_DB_PROVIDER|\brate_limit\b|e2e[:/-]/i
@@ -129,6 +133,7 @@ const COMMON_FILES = [
   'apps/api/src/scope.ts',
   'apps/web/src/routeTree.gen.ts',
   'packages/i18n/src/locales/en/home.ts',
+  'tools/deploy-ready.mjs',
 ]
 const DEPLOY_FILES = {
   cloudflare: [
@@ -136,6 +141,7 @@ const DEPLOY_FILES = {
     '.github/workflows/deploy.yml',
     'apps/api/deploy.mjs',
     'tools/run.mjs',
+    'tools/deploy-ready',
     'apps/api/cloudflare.config.ts',
     'apps/api/src/worker.ts',
     'apps/web/cloudflare.config.ts',
@@ -146,9 +152,11 @@ const DEPLOY_FILES = {
     'apps/api/src/jobs',
     'compose.aws.yaml',
     'infra',
+    '.github/workflows/deploy.yml',
     'tools/aws-local.mjs',
     'tools/aws-deploy.mjs',
     'tools/run.mjs',
+    'tools/deploy-ready',
     'e2e/aws',
   ],
   node: ['apps/server', 'apps/api/src/dev.ts'],
@@ -175,6 +183,7 @@ const ROOT_SCRIPTS = [
   'check:routes',
   'routes',
   'score',
+  'deploy:ready',
   'lint',
   'lint:fix',
   'format',
@@ -687,14 +696,77 @@ const checkDeployEnvironment = (dir, platform) => {
   rmSync(copy, { recursive: true, force: true })
 }
 
+const READY_KINDS = { secret: 'secrets', variable: 'vars' }
+
+const checkAwsWorkflow = (dir) => {
+  const workflow = readText(dir, '.github/workflows/deploy.yml')
+  assert.match(workflow, /^ {4}branches: \[main\]$/m)
+  assert.match(workflow, /^ {2}workflow_dispatch:$/m)
+  assert.doesNotMatch(workflow, /pull_request/)
+  assert.match(workflow, /^ {4}uses: \.\/\.github\/workflows\/ci\.yml$/m)
+  assert.match(workflow, /^ {4}needs: \[check, ready\]$/m)
+  assert.match(workflow, /^ {4}if: needs\.ready\.outputs\.ok == 'true'$/m)
+  assert.match(workflow, /^ {8}run: pnpm deploy:aws$/m)
+  assert.match(deployJob(workflow), /^ {6}id-token: write$/m, '鍵を置かず、OIDC で入る')
+  assert.doesNotMatch(workflow, /AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY/, '鍵を GitHub に置かない')
+  assert.match(workflow, /^ {10}terraform_wrapper: false$/m)
+  const version = workflow.match(/^ {10}terraform_version: (\d\S*)$/m)?.[1]
+  assert.ok(version, 'terraform_version')
+  assert.ok(
+    readText(dir, 'compose.aws.yaml').includes(`image: hashicorp/terraform:${version}`),
+    'Terraform の版が、手元（compose.aws.yaml）と同じ',
+  )
+  const withoutTrigger = (yaml) => yaml.replace(/^on:\n(?: {2}.*\n)+/m, '')
+  assert.equal(
+    withoutTrigger(readText(dir, '.github/workflows/ci.yml')),
+    withoutTrigger(readText(HERE, 'targets/server/.github/workflows/ci.yml')),
+    'AWS の ci.yml は、Node.js のサーバの ci.yml を、呼ばれる形にしただけ',
+  )
+  const readme = readText(dir, 'README.md')
+  for (const [, name] of workflow.matchAll(/\b(?:secrets|vars)\.([A-Z_]+)/g))
+    assert.ok(readme.includes(name), `deploy.yml が使う ${name} が、README に無い`)
+}
+
+const checkDeployReady = (dir) => {
+  const workflow = readText(dir, '.github/workflows/deploy.yml')
+  const readme = readText(dir, 'README.md')
+  const steps = filesOf(join(dir, 'tools/deploy-ready'))
+    .filter((file) => file.endsWith('.json'))
+    .flatMap((file) => readJson(file))
+  assert.ok(steps.length > 0, 'deploy:ready が見る項目')
+  for (const { kind, names, command, how } of steps) {
+    assert.ok(READY_KINDS[kind], `deploy:ready の kind: ${kind}`)
+    for (const name of names)
+      assert.ok(
+        workflow.includes(`${READY_KINDS[kind]}.${name}`),
+        `deploy.yml が使わない値を、deploy:ready が見る: ${name}`,
+      )
+    if (command)
+      assert.equal(command.split(' | ').at(-1), `gh secret set ${names[0]}`, 'AI が代わりに入れる')
+    for (const [, section] of how.matchAll(/「([^」]+)」/g))
+      assert.ok(readme.includes(section), `deploy:ready が指す節が README に無い: ${section}`)
+  }
+  assert.deepEqual(
+    [...readText(dir, 'tools/deploy-ready.mjs').matchAll(/\bgh\(([^)]*)\)/g)]
+      .map(([, args]) => args)
+      .sort(),
+    ["'auth', 'status'", "kind, 'list', '--json', 'name'"],
+    'deploy:ready は、gh に名前の一覧しか頼まない（値を読まず、書き込まない）',
+  )
+}
+
 const checkLocalChecks = (dir, deploy, platform) => {
   const ci = readText(dir, '.github/workflows/ci.yml')
   assert.doesNotMatch(ci, /pull_request/)
-  if (deploy === 'cloudflare') {
+  if (deploy === 'cloudflare' || deploy === 'aws') {
     assert.match(ci, /^on:\n {2}workflow_call:\n/m)
     assert.doesNotMatch(ci, /push:/)
-    checkDeployWorkflow(dir, platform)
-    checkDeployEnvironment(dir, platform)
+    if (deploy === 'aws') checkAwsWorkflow(dir)
+    else {
+      checkDeployWorkflow(dir, platform)
+      checkDeployEnvironment(dir, platform)
+    }
+    checkDeployReady(dir)
   } else {
     assert.match(ci, /branches: \[main\]/)
     assert.ok(!existsSync(join(dir, '.github/workflows/deploy.yml')))
@@ -937,6 +1009,31 @@ const checkTerraform = (dir) => {
       new RegExp(`^output "${name}" \\{$`, 'm'),
       `infra/outputs.tf の ${name}（tools/aws-local.mjs が、手元の AWS の判定・DB の接続・pnpm dev の環境変数に読む）`,
     )
+  assert.match(
+    readText(dir, 'infra/database.tf'),
+    /^\s+deletion_protection\s+= true$/m,
+    '本物の DB は、削除から守る（消すときは、先に外す）',
+  )
+}
+
+const checkBootstrap = (dir) => {
+  const template = readText(dir, 'infra/bootstrap.yaml')
+  assert.match(
+    template,
+    /^\s+token\.actions\.githubusercontent\.com:sub: !Sub repo:\$\{GitHubRepository\}:ref:refs\/heads\/main$/m,
+    '公開用の役割は、このリポジトリの main からだけ使える',
+  )
+  for (const word of [
+    'AdministratorAccess',
+    'Status: Enabled',
+    'SSEAlgorithm: AES256',
+    'BlockPublicAcls: true',
+    'DeletionPolicy: Retain',
+  ])
+    assert.ok(template.includes(word), `infra/bootstrap.yaml に ${word}`)
+  const outputs = template.split(/^Outputs:\n/m)[1] ?? ''
+  for (const name of ['AWS_ROLE_ARN', 'TF_STATE_BUCKET', 'AWS_REGION'])
+    assert.ok(outputs.includes(name), `infra/bootstrap.yaml の出力が ${name} を言う`)
 }
 
 const JOB_LINES = /jobs|\$post|\.catch|logFailure/
@@ -1574,7 +1671,7 @@ const checkProject = (
   const idText = textOf(files.filter((file) => !isMigrationSnapshot(file)))
   const localD1 = deploy === 'cloudflare' && db === 'sqlite'
   assert.doesNotMatch(text, /my-app/)
-  assert.doesNotMatch(text, /\bcdk\b|cloudformation/i, 'CDK の語が無い')
+  assert.doesNotMatch(text, /\bcdk\b/i, 'CDK の語が無い')
   assert.doesNotMatch(text, /hello/i, '見本のあいさつ（hello）は無い')
   assert.doesNotMatch(text, /[a-z0-9-]\.workers\.dev/i)
   assert.doesNotMatch(localD1 ? idText.replaceAll(LOCAL_D1_ID, '') : idText, ID_LIKE)
@@ -1650,6 +1747,7 @@ const checkProject = (
   checkLocalEnv(dir, { deploy, db })
   if (deploy === 'aws') {
     checkTerraform(dir)
+    checkBootstrap(dir)
     checkJobs(dir)
   }
   checkComposeEnv(dir)
@@ -1847,7 +1945,7 @@ const checkPlatformDropsOnlyDocs = () => {
       assert.doesNotMatch(
         readText(file)
           .split('\n')
-          .filter((line) => line !== PLATFORM_DROPPED_LINES[path])
+          .filter((line) => ![PLATFORM_DROPPED_LINES[path]].flat().includes(line))
           .join('\n'),
         OWN_LOGIN_ONLY,
         `${source}/${path}: --platform のとき、この語を含む行が、黙って消える（文書と package.json 以外は、targets/platform で置き換える。消えてよい行は PLATFORM_DROPPED_LINES に書く）`,
@@ -2095,6 +2193,7 @@ const checkPackedFiles = () => {
     'template/.husky/pre-push',
     'template/apps/mobile/lib/auth-client.ts',
     'template/tools/ensure-env.mjs',
+    'template/tools/deploy-ready.mjs',
     'template/tools/score.mjs',
     'template/tools/e2e-mobile.mjs',
     'template/e2e/web/playwright.config.ts',
@@ -2104,6 +2203,9 @@ const checkPackedFiles = () => {
     'targets/cloudflare/.github/workflows/ci.yml',
     'targets/cloudflare/.github/workflows/deploy.yml',
     'targets/server/.github/workflows/ci.yml',
+    'targets/aws/.github/workflows/ci.yml',
+    'targets/aws/.github/workflows/deploy.yml',
+    'targets/aws/infra/bootstrap.yaml',
     'targets/platform/README.md',
     'targets/platform/deploy.cf.mjs',
     'targets/platform/.github/workflows/deploy.yml',
