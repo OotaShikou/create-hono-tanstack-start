@@ -31,6 +31,7 @@
   "files": [
     "index.mjs",
     "language.mjs",
+    "generate",
     "translations.json",
     "template",
     "targets",

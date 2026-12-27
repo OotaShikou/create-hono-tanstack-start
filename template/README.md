@@ -32,7 +32,9 @@ pnpm dev
 | `pnpm dev:mobile`   | スマホアプリを動かす（Expo）                                  |
 | `pnpm check`        | 型・決まり（ESLint は警告でも落ちる）・書式をまとめて確かめる |
 | `pnpm check:routes` | 画面をビルドし、`routeTree.gen.ts` がずれていないか確かめる   |
+| `pnpm routes`       | 画面をビルドして、`routeTree.gen.ts` を作り直す               |
 | `pnpm score`        | コードの点数（目安。4 項目・合格点 80。`--json` で機械向け）  |
+| `pnpm g`            | 生成のコマンド（`pnpm g crud` で、表から画面までを足す）      |
 | `pnpm e2e:web`      | 画面の E2E を流す（Playwright。動きを足した・変えたときに）   |
 | `pnpm e2e:mobile`   | スマホの E2E を流す（Maestro などが要る）                     |
 | `pnpm lint:fix`     | 直せる決まりの違反を直す                                      |
@@ -145,6 +147,17 @@ const requirePasswordToDelete = createAuthMiddleware(async (ctx) => {
 
 見本のメモを自分の機能に置き換えるときに触るファイルは、下の「見本（メモ）を自分の機能に置き換えるとき、触る所」にあります。
 
+**一覧・足す・直す・消すを、まとめて足す**: `pnpm g crud <名前> <項目>:<型> …` を流すと、表（Drizzle）・migration・model・resource・route・フック・画面・E2E を、見本のメモと同じ形で出します（例: `pnpm g crud post title:string body:text done:boolean count:integer`。画面は `/posts`）。`pnpm g` だけで使い方が出ます。道具の本体は、このアプリの中でなく、`create-hono-tanstack-start` のパッケージの中にあります。アプリに入っているのは、`package.json` の `g` のスクリプト（`create-hono-tanstack-start g --lang ja` のように、アプリを作ったときの言語が付いています）と、`devDependencies` の `create-hono-tanstack-start`（作ったときの版が、`^` なしで書いてあります）の 2 行だけです。道具の文（作ったファイルの一覧・次にすること・止まるわけ）は、`g` に付いた言語で出ます。`pnpm g crud … --lang en` のように、あとに付けたほうを使います。道具の版を上げると、出すコードの形が変わることがあります（出した分は、変わりません）。
+
+- 名前は、単数形の英語で、小文字ではじまる camelCase（`post`・`blogPost`）。複数形は規則（`s`・`ies`・`es`）で作り、合わないときは `--plural <複数形>` で渡します。表の名前は snake_case の複数形、URL は kebab-case の複数形（`/api/blog-posts`・`/blog-posts`）です
+- 型は 4 つ: `string`（1 行の文字。200 字まで）・`text`（長い文字。5000 字まで）・`integer`（整数）・`boolean`（はい・いいえ。初めは いいえ）。項目は、全部、必須です。任意の項目・ほかの型は、出たコードを直します
+- どの行も、作った人のものです。一覧・直す・消すは自分のものだけで、ほかの人のものは、あることを知らせずに 404 を返します（見本と同じ）
+- 書くファイルと、足す場所を、先に全部確かめます。同じ名前のファイルがある・足す場所が見つからない（見本を大きく変えたあとなど）・名前や型が使えないときは、何も書かずに、わけと、手で足すものを出して止まります
+- 出ないもの: ヘッダーのナビへのリンク。文言は、名前と項目の名前をそのまま使った仮の文なので、`packages/i18n/src/locales/ja/<複数形>.ts` と `en/<複数形>.ts` を直します
+- スマホ（`apps/mobile`）の画面は、出ません
+- 出した画面は、見本のメモと同じ共通の部品（下の「画面の共通の部品」の `useDraft`・`DraftForm`・`DeleteConfirm`）を使うので、何度使っても、同じ形のコードはほとんど増えず、`pnpm score` の「コードの重複」の点は、ほぼ下がりません（表の定義で、同じ型の最後の項目が並ぶと、数行だけ重なることがあります）
+- 自前のログインを持つアプリにだけ使えます（`--platform` で作ったアプリでは、`apps/api/src/auth.ts` が無いので、使えないと言って止まります）。DB の種類は、`apps/api/src/db/schema/columns.ts` から見分けます。アプリの一番上のフォルダで流します
+
 **API を足す**
 
 1. `apps/api/src/models/<name>.ts` に DB の読み書き（`<name>Model(db)` が関数の束を返す形）、`resources/<name>.ts` に API に出す形、`routes/<name>.ts` に Hono のルートを書く（見本はメモの `note.ts` / `notes.ts`。ログインが要るルートは `requireUser` を通し、model は `c.var.di.get('<name>')` で受け取る）
@@ -177,13 +190,13 @@ const requirePasswordToDelete = createAuthMiddleware(async (ctx) => {
 
 サーバで描くページの文言を直したら、`pnpm dev` を起こし直します（サーバ側が古い文言のままで、hydration の警告が一度出ることがあります）。確かめるには、`pnpm dev` を動かして、`curl -H 'Accept-Language: en'` と `ja` の要求を、交互に同時に 40 本ほど投げ、どの応答も自分の言語だけでできていることを見ます。
 
-**ページを足す**: `apps/web/src/routes/` にファイルを足したら、`pnpm check:routes` を流し、作り直された `apps/web/src/routeTree.gen.ts`（生成物）の差分も、一緒にコミットします（しないと、push の前の確かめが止めます）。題の付け方と、幅 320 の測り方は、下の「画面の共通の部品」にあります。
+**ページを足す**: `apps/web/src/routes/` にファイルを足したら、`pnpm routes` を流し、作り直された `apps/web/src/routeTree.gen.ts`（生成物）の差分も、一緒にコミットします（しないと、push の前の確かめ〔`pnpm check:routes`〕が止めます）。題の付け方と、幅 320 の測り方は、下の「画面の共通の部品」にあります。
 
 **部品を足す**: shadcn/ui の部品は `yes n | pnpm --filter @app/web exec shadcn add <name>` で `apps/web/src/components/ui/` に入ります（`yes n |` で、すでにある部品〔例: `dialog` が使う `button`〕を上書きするかの問いに「いいえ」と答えると、足したい部品だけが増えます）。新しい部品は、npm の `cn`（shadcn 製）を足して `import { cn } from "cn"` で読むので、`git diff apps/web/package.json` で `cn` が増えていたら、`pnpm --filter @app/web remove cn` で消し、足した部品の import を `@/lib/utils` の `cn` に直します（`cn` を 2 つにしない。`components/ui/` を手で直すのは、この import だけ）。
 
 ## 見本（メモ）を自分の機能に置き換えるとき、触る所
 
-見本のメモは、次のファイルに散らばっています。ログインと `apps/api/src/scope.ts`・`apps/api/src/routes/health.ts`・`e2e/web/auth-surface.spec.ts`・`e2e/web/shared.ts` は、見本ではないので残します。
+見本のメモは、次のファイルに散らばっています。ログインと `apps/api/src/scope.ts`・`apps/api/src/routes/health.ts`・`e2e/web/auth-surface.spec.ts`・`e2e/web/shared.ts` は、見本ではないので残します。足す・直す・消すの共通の部品（`apps/web/src/lib/draft.ts`・`apps/web/src/components/draft-form.tsx`・`apps/web/src/components/delete-confirm.tsx`）も、メモの画面が使っているだけで、見本ではないので残します。
 
 - 表: `apps/api/src/db/schema/notes.ts`、`apps/api/src/db/relations.ts` の `notes`（直したら `pnpm db:generate`。まだ公開していなければ、`apps/api/migrations/` を消して `pnpm db:generate` で作り直してよい。手元の DB も、まっさらに戻す〔戻し方は、上の「手元で動かす」の、「DB の手元での動き方は」で始まる行が指す所。古い migration が当たったままだと、新しい migration が落ちる〕。公開したあとは、古い migration は消さず、新しく足す）
 - サーバ: `apps/api/src/models/note.ts`・`apps/api/src/resources/note.ts`・`apps/api/src/routes/notes.ts`、`apps/api/src/container.ts` の `notes`、`apps/api/src/index.ts` の `.route('/api/notes', …)`、`apps/api/src/limits.ts` の `NOTE_BODY_MAX`・`NOTE_ERRORS`
@@ -224,6 +237,7 @@ const requirePasswordToDelete = createAuthMiddleware(async (ctx) => {
 - **`INLINE_ERROR`**（`packages/rpc/src/query.tsx`）: 書き込みの失敗は、`MutationCache` が、`apps/web/src/router.tsx` の登録した知らせ（`notify.error`）で、必ず出します（登録が無いときは、コンソールに出し、黙って捨てません）。画面の中（欄のそば・`ErrorText`・`ConfirmBox`）に、すでに理由を出している書き込みのフックだけ、`meta: INLINE_ERROR` を付けて、二重に出さないようにします（見本の `useAddNote`・`useDeleteNote`）
 - **`ConfirmBox`・`useDisclosure`**（`components/confirm-box.tsx`・`lib/disclosure.ts`）: 消す前の確かめ（開くと「やめる」にフォーカス、Escape で閉じ、閉じたら押したボタンに戻る）。ボタンの `ref` は、状態とは別の組で返ります（まとめると `react-hooks/refs` が止める）。消した行にはフォーカスが残らないので、見出し（`tabIndex={-1}`）に移します
 - **`useDiscardGuard`・`DiscardConfirm`**（`lib/discard.ts`・`components/discard-confirm.tsx`）: 打った内容があるあいだ（`useMarkDirty`）、やめる・Escape・ほかのページへ・戻る・再読み込みで、捨てる前に確かめ、閉じたら直前の欄に戻ります（`useFieldFocus`）。テスト ID は `ConfirmBox` と同じ `<testId>-confirm`・`-yes`・`-no`
+- **`useDraft`・`DraftForm`・`DeleteConfirm`**（`lib/draft.ts`・`components/draft-form.tsx`・`components/delete-confirm.tsx`）: 足す・直す・消すの画面の共通の部分です。`useDraft` が、欄の値・入力のまちがい・送信（`useOnce` を通ります）を持ち、`form.field('名前')`・`form.text('名前')`・`form.check('名前')` で欄につなぎます。`DraftForm` は、足す欄（打った内容があるあいだは、やめる・Escape・ほかのページへで、捨てる前に確かめます）と、直す欄（`onClose` を渡します。開くと最初の欄にフォーカス）の、枠・エラー・ボタン・Ctrl（Command）+ Enter です。`DeleteConfirm` は、`ConfirmBox` に、消すときの文を入れたものです。見本のメモと、`pnpm g crud` で出した画面は、同じ部品を使います（画面ごとに、枠を書き直しません）。テスト ID は、`DraftForm` に渡す `testId` から、`<testId>-form`・`-form-error`・`-add`（直す欄は `-save`）・`-cancel`・`-discard` になります
 - **`EmptyState`**（`components/empty-state.tsx`）: 0 件のときの 1 行の説明だけで、枠・丸いアイコン・「…を書く」のようなボタンは付けません。次の操作が見えていないときだけ、ボタンを子に渡します
 - **`RowsPlaceholder`**（`components/skeleton.tsx`）: 読み込み中の骨組み。本物の 1 行と同じ高さにして、行の作りを変えたら、骨組みも合わせます
 - **`AppBrand`・`APP_MARK_HREF`**（`components/app-brand.tsx`・`lib/app-mark.ts`）: ヘッダーとタブの印（アプリ名の頭文字を `MARK_COLOR` の四角に乗せた SVG）。自分の印にするときは、`lib/app-mark.ts` だけを直します。`AppBrand` を flex の行に置くときは、`className="min-w-0"` を渡します（幅が足りないとき、アプリ名が折れずに「…」で切れます）

@@ -43,11 +43,17 @@ const die = (message) => {
 if (Number(process.versions.node.split('.')[0]) < NODE_MAJOR)
   die(say('nodeTooOld', { major: NODE_MAJOR, current: process.version }))
 
+if (process.argv[2] === 'g') {
+  const { generate } = await import('./generate/index.mjs')
+  process.exit(generate(process.argv.slice(3), lang))
+}
+
 const { parseArgs } = await import('node:util')
 const { cancel, confirm, intro, isCancel, log, outro, select, text } =
   await import('@clack/prompts')
 
 const HERE = dirname(fileURLToPath(import.meta.url))
+const PACKAGE = JSON.parse(readFileSync(join(HERE, 'package.json'), 'utf8'))
 const TEMPLATE = join(HERE, 'template')
 const TARGETS = join(HERE, 'targets')
 const PLACEHOLDER = 'my-app'
@@ -380,6 +386,14 @@ const sortedKeys = (object) =>
       .map((key) => [key, object[key]]),
   )
 
+const withGenerator = (target) => {
+  const path = join(target, 'package.json')
+  const pkg = JSON.parse(read(path))
+  pkg.scripts.g = `${PACKAGE.name} g --lang ${lang}`
+  pkg.devDependencies = sortedKeys({ ...pkg.devDependencies, [PACKAGE.name]: PACKAGE.version })
+  writeFileSync(path, `${JSON.stringify(pkg, null, 2)}\n`)
+}
+
 const mergedPackage = (base, extra) => {
   const pkg = JSON.parse(base)
   for (const [key, value] of Object.entries(JSON.parse(extra)))
@@ -526,6 +540,7 @@ const scaffold = ({ target, name, deploy, db, dockerDb, expo, platform }) => {
   renameSync(join(target, '_gitignore'), join(target, '.gitignore'))
   if (expo) withWebReactOfExpo(target)
   else rmSync(join(target, 'apps', 'mobile'), { recursive: true, force: true })
+  withGenerator(target)
   if (platform) {
     for (const path of OWN_LOGIN_PATHS) rmSync(join(target, path), { recursive: true, force: true })
     const api = join(target, 'apps', 'api', 'package.json')

@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { basename, delimiter, dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as prettier from 'prettier'
+import ts from 'typescript'
 import { LANGUAGES, MESSAGES, sortedTable, translated } from './language.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -80,6 +81,7 @@ const ENGLISH_DOC = /\.en\.md$/
 const JAPANESE = /[\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]/
 const JAPANESE_LOCALES = 'packages/i18n/src/locales/ja/'
 const LIMITS = 'apps/api/src/limits.ts'
+const FIXTURE_GENERATOR = { name: 'create-hono-tanstack-start', version: '1.2.3' }
 const COMMIT_IDENTITY = ['user.name=t', 'user.email=t@example.com', 'commit.gpgsign=false'].flatMap(
   (setting) => ['-c', setting],
 )
@@ -171,6 +173,7 @@ const ROOT_SCRIPTS = [
   'typecheck',
   'check',
   'check:routes',
+  'routes',
   'score',
   'lint',
   'lint:fix',
@@ -805,6 +808,81 @@ const checkE2e = (dir, { expo, deploy }) => {
     )
 }
 
+const GENERATE = ['crud', 'post', 'title:string', 'body:text', 'done:boolean', 'count:integer']
+
+const REFUSED = [
+  ['crud', 'comment', 'title:blob'],
+  ['crud', 'comment'],
+  ['crud', 'comment', 'id:string'],
+]
+
+const generateIn = (cwd, ...args) => {
+  rmSync(pnpmLog, { force: true })
+  return spawnSync(process.execPath, [join(published, 'index.mjs'), 'g', '--lang', 'ja', ...args], {
+    cwd,
+    env: { ...env, FAKE_PNPM_EXIT: '0' },
+    encoding: 'utf8',
+  })
+}
+
+const syntaxErrorsOf = (path, text) =>
+  ts.transpileModule(text, {
+    fileName: path,
+    reportDiagnostics: true,
+    compilerOptions: { jsx: ts.JsxEmit.Preserve },
+  }).diagnostics
+
+const checkGenerate = (dir, { db }) => {
+  const copy = join(root, `generate-${basename(dir)}`)
+  cpSync(dir, copy, { recursive: true })
+  const before = snapshot(copy)
+  const generated = generateIn(copy, ...GENERATE)
+  assert.equal(generated.status, 0, generated.stdout + generated.stderr)
+  assert.deepEqual(
+    pnpmCalls().map((call) => call.slice(copy.length + 1).split(' ')[0]),
+    ['exec', 'exec', 'db:generate', 'routes'],
+    'pnpm g crud が流す pnpm',
+  )
+  const after = snapshot(copy)
+  const added = Object.keys(after).filter((path) => !(path in before))
+  const changed = Object.keys(before).filter((path) => after[path] !== before[path])
+  assert.equal(added.length, 16, `pnpm g crud が作ったファイル: ${added}`)
+  assert.equal(changed.length, 10, `pnpm g crud が足したファイル: ${changed}`)
+  for (const path of [...added, ...changed].filter((file) => /\.tsx?$/.test(file)))
+    assert.deepEqual(syntaxErrorsOf(path, after[path]), [], path)
+  const table = after['apps/api/src/db/schema/posts.ts']
+  assert.ok(table.includes(db === 'sqlite' ? 'sqliteTable' : 'pgTable'), '表は、選んだ DB のもの')
+  for (const [cwd, args] of [
+    [copy, GENERATE],
+    [join(copy, 'apps'), GENERATE],
+    ...REFUSED.map((refused) => [copy, refused]),
+  ]) {
+    assert.equal(generateIn(cwd, ...args).status, 1, args.join(' '))
+    assert.deepEqual(snapshot(copy), after, `${args.join(' ')}: 何も書かずに止まる`)
+  }
+  writeFileSync(join(copy, 'apps/api/src/db/schema/columns.ts'), '')
+  assert.equal(generateIn(copy, 'crud', 'comment', 'title:string').status, 1, 'DB が分からない')
+  rmSync(copy, { recursive: true, force: true })
+}
+
+const checkGenerateStops = (dir) => {
+  const copy = join(root, `generate-${basename(dir)}`)
+  cpSync(dir, copy, { recursive: true })
+  const before = snapshot(copy)
+  const stopped = generateIn(copy, ...GENERATE)
+  assert.equal(stopped.status, 1)
+  assert.match(stopped.stderr, /--platform/)
+  assert.deepEqual(snapshot(copy), before, '--platform では、何も書かずに止まる')
+  rmSync(copy, { recursive: true, force: true })
+}
+
+const checkGeneratorPackage = (dir, lang = 'ja') => {
+  const { name, version } = readJson(HERE, 'package.json')
+  const pkg = readJson(dir, 'package.json')
+  assert.equal(pkg.scripts.g, `${name} g --lang ${lang}`, 'g のスクリプト（作ったときの言語つき）')
+  assert.equal(pkg.devDependencies[name], version, 'ぴったりの版')
+}
+
 const checkNoE2e = (dir, files) => {
   assert.ok(!existsSync(join(dir, 'e2e')))
   assert.equal(readJson(dir, 'package.json').scripts['e2e:web'], undefined)
@@ -1115,13 +1193,23 @@ const checkLoginLabels = (dir, expo) => {
   )
 }
 
-const checkScreenRules = (dir, screens = ['login-form.tsx', 'notes.tsx']) => {
+const ONCE_SCREENS = {
+  'login-form.tsx': /\bonce\(\(done\) =>/,
+  'notes.tsx': /\bform\.submit\(\(done\) =>/,
+}
+
+const checkScreenRules = (dir, screens = Object.keys(ONCE_SCREENS)) => {
   for (const file of screens)
     assert.match(
       readText(dir, 'apps/web/src/components', file),
-      /\bonce\(\(done\) =>/,
+      ONCE_SCREENS[file],
       `${file}: 書き込みの送信は useOnce を通す`,
     )
+  assert.match(
+    readText(dir, 'apps/web/src/lib/draft.ts'),
+    /\bonce\(start\)/,
+    'lib/draft.ts: 足す・直すの送信は useOnce を通す',
+  )
   for (const file of filesOf(join(dir, 'apps/web/src')).filter(
     (path) => /\.tsx?$/.test(path) && basename(path) !== 'keys.ts',
   ))
@@ -1573,6 +1661,8 @@ const checkProject = (
   checkLocalChecks(dir, deploy)
   checkNoTests(dir, files)
   checkE2e(dir, { expo, deploy })
+  checkGenerate(dir, { db })
+  checkGeneratorPackage(dir)
   checkGates(dir)
   checkPortsInOnePlace(dir, files)
   checkDevPorts(dir, { deploy, expo, name })
@@ -1828,6 +1918,8 @@ const checkPlatformProject = (dir, { name, platform }) => {
   checkLocalChecks(dir, 'cloudflare', platform)
   checkNoTests(dir, files)
   checkNoE2e(dir, files)
+  checkGenerateStops(dir)
+  checkGeneratorPackage(dir)
   checkGates(dir)
   checkPortsInOnePlace(dir, files)
   checkDevPorts(dir, { deploy: 'cloudflare', expo: false, name, platform })
@@ -1987,6 +2079,9 @@ const checkPackedFiles = () => {
   for (const path of [
     'index.mjs',
     'language.mjs',
+    'generate/index.mjs',
+    'generate/crud/index.mjs',
+    'generate/crud/table.mjs',
     'translations.json',
     'README.md',
     'README.ja.md',
@@ -2027,8 +2122,9 @@ const checkPackedFiles = () => {
     'targets/node-sqlite/apps/api/src/dev.ts',
   ])
     assert.ok(paths.includes(path), path)
-  for (const file of filesOf(join(HERE, 'targets')).filter((f) => basename(f) !== '.DS_Store'))
-    assert.ok(paths.includes(relative(HERE, file).split(sep).join('/')), relative(HERE, file))
+  for (const folder of ['targets', 'generate'])
+    for (const file of filesOf(join(HERE, folder)).filter((f) => basename(f) !== '.DS_Store'))
+      assert.ok(paths.includes(relative(HERE, file).split(sep).join('/')), relative(HERE, file))
   assert.deepEqual(
     paths.filter((path) => /\.claude|\.mcp\.json|node_modules|\.DS_Store|\.git\//.test(path)),
     [],
@@ -2125,6 +2221,7 @@ const checkOverlayRules = () => {
   const everything = { cloudflare: true, mobile: true, ownLogin: true }
   put('index.mjs', readText(published, 'index.mjs'))
   put('language.mjs', readText(published, 'language.mjs'))
+  put('package.json', FIXTURE_GENERATOR)
   symlinkSync(join(HERE, 'node_modules'), join(fixture, 'node_modules'))
   put('template/_gitignore', 'node_modules/\n')
   put('template/.prettierignore', 'dist/\n')
@@ -2196,9 +2293,15 @@ const checkOverlayRules = () => {
       prettyJson({
         name,
         private: true,
-        scripts: merged('scripts', { dev: 'base', start: 'base' }),
+        scripts: {
+          ...merged('scripts', { dev: 'base', start: 'base' }),
+          g: `${FIXTURE_GENERATOR.name} g --lang ja`,
+        },
         dependencies: sortedObject(merged('dependencies', { zod: '1', hono: '1' })),
-        devDependencies: sortedObject(merged('devDependencies', { tsx: '1' })),
+        devDependencies: sortedObject({
+          ...merged('devDependencies', { tsx: '1' }),
+          [FIXTURE_GENERATOR.name]: FIXTURE_GENERATOR.version,
+        }),
         ...(chosen.includes('server') && { version: '9' }),
       }),
       `${name} の package.json`,
@@ -2502,6 +2605,26 @@ const checkLanguageChoice = () => {
   assert.equal(helpIn({ LC_ALL: 'ja_JP.UTF-8' }, '--lang', 'en'), MESSAGES.en.usage + '\n')
   assert.equal(helpIn({ LC_ALL: 'ja_JP.UTF-8' }, '-h'), MESSAGES.ja.usage + '\n')
 
+  const generatorIn = (extraEnv, ...args) => runWith({ ...blank, ...extraEnv }, root, 'g', ...args)
+  for (const [args, settings, expected] of [
+    [[], { LC_ALL: 'ja_JP.UTF-8' }, 'ja'],
+    [[], { LC_ALL: 'en_US.UTF-8' }, 'en'],
+    [['--lang', 'en'], { LC_ALL: 'ja_JP.UTF-8' }, 'en'],
+    [['--lang=ja'], { LC_ALL: 'en_US.UTF-8' }, 'ja'],
+    [['--lang', 'ja', '--lang', 'en'], { LC_ALL: 'ja_JP.UTF-8' }, 'en'],
+    [['--lang', 'en', '--lang=ja'], { LC_ALL: 'en_US.UTF-8' }, 'ja'],
+  ]) {
+    const shown = generatorIn(settings, ...args)
+    assert.equal(shown.stdout, MESSAGES[expected].genUsage + '\n', `g ${args.join(' ')}`)
+    assert.equal(shown.status, 0, `g ${args.join(' ')}`)
+    const named = generatorIn(settings, ...args, 'crud', 'post', 'title:string')
+    assert.match(
+      named.stderr,
+      expected === 'ja' ? /^アプリの一番上のフォルダ/ : /^Run this in the top folder/,
+      `g ${args.join(' ')} crud …: 作るものの名前の前でも後ろでも、--lang が効く`,
+    )
+  }
+
   for (const [settings, language, message] of [
     [{ LC_ALL: 'ja_JP.UTF-8' }, 'ja', '--lang には ja か en を指定してください（fr）'],
     [{ LC_ALL: 'en_US.UTF-8' }, 'en', '--lang must be ja or en (got fr)'],
@@ -2769,6 +2892,8 @@ const checkEnglishBuilds = async () => {
       const where = `${combo.name}（Expo ${expo ? 'あり' : 'なし'}）`
       const ja = englishApp('ja', combo, expo)
       const en = englishApp('en', combo, expo)
+      checkGeneratorPackage(ja, 'ja')
+      checkGeneratorPackage(en, 'en')
       const jaFiles = filesOf(ja).map((file) => relative(ja, file))
       const enFiles = filesOf(en).map((file) => relative(en, file))
       assert.deepEqual(
@@ -2792,8 +2917,8 @@ const checkEnglishBuilds = async () => {
         }
         assert.equal(
           english,
-          translated(original, CODE_TRANSLATIONS),
-          `${where}: ${label} は、日本語のファイルに対応表を当てたものと同じ`,
+          translated(original, CODE_TRANSLATIONS).replaceAll(' g --lang ja"', ' g --lang en"'),
+          `${where}: ${label} は、日本語のファイルに対応表を当てたもの（と、g の言語）と同じ`,
         )
         assert.equal(
           japaneseLine(english),
@@ -2832,8 +2957,9 @@ try {
   writeCommand(bareBin, 'git', [`exec "${gitPath}" "$@"`])
   mkdirSync(published)
   symlinkSync(join(HERE, 'node_modules'), join(published, 'node_modules'))
-  for (const file of ['index.mjs', 'language.mjs', 'translations.json'])
+  for (const file of ['index.mjs', 'language.mjs', 'package.json', 'translations.json'])
     cpSync(join(HERE, file), join(published, file))
+  cpSync(join(HERE, 'generate'), join(published, 'generate'), { recursive: true })
   for (const source of SOURCES)
     cpSync(source, join(published, basename(source)), { recursive: true })
   checkVersionsAgree()

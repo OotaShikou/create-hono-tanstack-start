@@ -14,6 +14,7 @@ A pnpm monorepo. This is the only file to read every time. Before you write or c
 - **Only `apps/api/src/models/` touches the database.** The API has three layers: model → resource → route.
 - **Routes that require sign-in go through `requireUser`.** Someone else's data returns 404, without revealing that it exists.
 - **Build a new feature in the same shape as the sample notes (`notes`).**
+- **For CRUD, run `pnpm g crud` first.**
 - **Do not write unit tests.**
 - **When you add or change behavior, add or fix the E2E (`e2e/web/`) and pass `pnpm e2e:web`.**
 - **Pass `pnpm check` before you finish.** When ESLint stops you, fix the code instead of turning the rule off.
