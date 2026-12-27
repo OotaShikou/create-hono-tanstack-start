@@ -131,7 +131,7 @@ export const apiFiles = (m, db) => [
 export const apiEdits = (m) => {
   const { one, many } = m
   const schema = `${many.name}Schema`
-  const author = `r.one.user({ from: r.${many.name}.createdBy, to: r.user.id, optional: false })`
+  const createdByUser = `r.one.user({ from: r.${many.name}.createdBy, to: r.user.id, optional: false })`
   const limits = limitsText(m)
   return [
     edit(
@@ -156,7 +156,7 @@ export const apiEdits = (m) => {
       RELATIONS,
       '(r) => ({',
       /\(r\) => \(\{\n/g,
-      `  ${many.name}: {\n    author: ${author},\n  },\n`,
+      `  ${many.name}: {\n    createdByUser: ${createdByUser},\n  },\n`,
     ),
     edit(
       CONTAINER,

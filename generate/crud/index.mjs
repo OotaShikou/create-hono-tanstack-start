@@ -7,7 +7,9 @@ import { rpcEdits, rpcFiles } from './rpc.mjs'
 import { webFiles } from './web.mjs'
 import { wordEdits, wordFiles } from './words.mjs'
 
-const plan = (args, { say, appSay, db, root }) => {
+const make = (args, { say, appSay, db, login, mobile, root }) => {
+  if (login !== 'own') return { problem: say('genNoOwnLogin') }
+  if (db === undefined) return { problem: say('genUnknownDb') }
   const { problem, model } = parse(args, say)
   if (problem) return { problem }
   const { many, migrate } = model
@@ -17,7 +19,7 @@ const plan = (args, { say, appSay, db, root }) => {
     say('genNextOpen', { page: many.kebab }),
     say('genNextText', { name: many.name }),
     say(hasHeader ? 'genNextNav' : 'genNextOwnNav'),
-    ...(existsSync(join(root, 'apps', 'mobile')) ? [say('genNextMobile')] : []),
+    ...(mobile ? [say('genNextMobile')] : []),
   ]
   return {
     files: [
@@ -33,4 +35,4 @@ const plan = (args, { say, appSay, db, root }) => {
   }
 }
 
-export const crud = { plan }
+export const crud = { make }

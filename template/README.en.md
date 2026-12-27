@@ -36,6 +36,7 @@ pnpm dev
 | `pnpm score`        | A rough code score (4 items, passing score 80; `--json` for machines)             |
 | `pnpm deploy:ready` | Shows what a person still has to do before deploying (such as secrets)            |
 | `pnpm g`            | The generator (`pnpm g crud` adds a feature from the table to the screen)         |
+| `pnpm g plan`       | Writes the sheet that says what to build (`docs/plan.md`)                         |
 | `pnpm e2e:web`      | Runs the E2E for the web app (Playwright; when you add or change behavior)        |
 | `pnpm e2e:mobile`   | Runs the E2E for the mobile app (needs Maestro and so on)                         |
 | `pnpm lint:fix`     | Fixes the lint rule violations that can be fixed automatically                    |
@@ -48,6 +49,8 @@ pnpm dev
 Open this folder in an AI tool (Claude Code, Codex, and so on) and describe what you want to build in plain language. What the AI reads every time is `AGENTS.md` (short rules; `CLAUDE.md` is a single line that pulls it in), the detailed rules are in `docs/rules.md`, and the AI reads the sections for the part it touches and gets to work.
 
 After the AI makes changes, you can verify them with `pnpm check` and `pnpm score`. The checks that run before a commit and before a push (husky) also stop commits and pushes that contain type, lint, or formatting errors. Unit tests are not included; check how the app behaves by running it for real (end to end; see "Checking behavior (E2E)" below).
+
+**Hand over what to build, and let an AI carry on until it is deployed**: After you create the app, run `pnpm g plan "<what to build>" [--figma <URL>]` and it writes `docs/plan.md` at the top (what to build, the URL of the design, what the app is built on, and empty sections for the AI to fill in). It works out what the app is built on (the deploy target, the database, the sign-in and so on) from the app's files, and writes "unknown" for what it cannot tell. If `docs/plan.md` already exists, it stops without writing anything (to replace it, delete the file and run it again). Ask an AI to read `docs/plan.md` and `docs/playbook.md` and follow them: it writes the plan, copies what `pnpm deploy:ready` marks "Left" into "What a person has to do" in `docs/plan.md`, builds, checks, deploys and reports. What only a person can do (an account for the deploy target, tokens, a domain and the like) is for a person to do.
 
 ## What it does
 

@@ -4,6 +4,7 @@
 
 ## どこでも
 
+- **`docs/plan.md` があるときは、`docs/playbook.md` のとおりに進める。** `docs/plan.md` は、何を作るかを渡された紙（`pnpm g plan "<何を作るか>"` で作る）。
 - **コメントは書かない**（ESLint の `local/no-comments`。`pnpm lint:fix` で消える）。説明は名前・構造・README に逃がす。CSS / YAML は ESLint が見ないので手で確かめる。
 - **型検査は `tsconfig.base.json`（`strict`・`noUncheckedIndexedAccess`・`verbatimModuleSyntax`）で通す。** 添字の結果は `undefined` を確かめてから使い、型だけの import は `import type`。
 - **同じ式を 2 回書かない。** 画面の骨格は `components/center-screen.tsx`、失敗の表示は `components/error-text.tsx`。上限などの定数は `apps/api/src/limits.ts`（何も import しないファイル）に置き、サーバの zod と画面の `maxLength` が同じ値を使う。

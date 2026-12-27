@@ -128,6 +128,7 @@ const MOBILE_FILES = [
 const COMMON_FILES = [
   '.gitignore',
   '.prettierignore',
+  'docs/playbook.md',
   'apps/api/src/log.ts',
   'apps/api/src/routes/health.ts',
   'apps/api/src/scope.ts',
@@ -886,6 +887,7 @@ const REFUSED = [
   ['crud', 'comment', 'title:blob'],
   ['crud', 'comment'],
   ['crud', 'comment', 'id:string'],
+  ['crud', 'comment', 'title:string', 'createdByUser:string'],
   ['crud', 'comment', 'title:string', 'done:boolean?'],
   ['crud', 'comment', 'body:text?'],
 ]
@@ -929,6 +931,24 @@ const checkGenerateRules = (dir) => {
     readText(copy, 'apps/web/src/components/memo-form.tsx'),
     /add\.mutate\(form\.draft,/,
     '写すだけなら、下書きをそのまま送る',
+  )
+  const authored = generateIn(copy, 'crud', 'book', 'title:string', 'author:string', '--no-migrate')
+  assert.equal(authored.status, 0, authored.stdout + authored.stderr)
+  const relations = readFileSync(relationsOf(copy), 'utf8')
+  assert.match(
+    relations,
+    /\bbooks: \{\n\s+createdByUser: r\.one\.user\(/,
+    '作った人への関係の名前は createdByUser（author という項目と、ぶつからない）',
+  )
+  assert.match(
+    relations,
+    /\bnotes: \{\n\s+author: r\.one\.user\(/,
+    '見本のメモの関係の名前（author）は、変えない',
+  )
+  assert.match(
+    readText(copy, 'apps/api/src/db/schema/books.ts'),
+    /^\s+author: text\(\)\.notNull\(\),$/m,
+    'author という項目で、表ができる',
   )
   const english = generateIn(copy, 'crud', 'item', 'title:string', '--no-migrate', '--lang', 'en')
   assert.match(english.stdout, /^Next:/m, '--lang en は、道具の文を英語にする')
@@ -1035,6 +1055,180 @@ const checkGenerateStops = (dir) => {
   assert.match(stopped.stderr, /--platform/)
   assert.deepEqual(snapshot(copy), before, '--platform では、何も書かずに止まる')
   rmSync(copy, { recursive: true, force: true })
+}
+
+const PLAN_TEXT = [
+  'お店の予約を受け付ける。',
+  '- お客さんが日時を選ぶ',
+  '# 見出しに見える行',
+  '* _強調_ と `コード` と ``` の囲み',
+].join('\n')
+const PLAN_FENCE = '`'.repeat(4)
+const PLAN_FIGMA = 'https://example.com/design'
+const PLAN_DEPLOYS = { cloudflare: 'Cloudflare', aws: 'AWS', node: 'Node.js のサーバ' }
+const PLAN_DBS = { postgres: 'PostgreSQL', sqlite: 'SQLite' }
+const PLAN_LOGINS = { own: '自前（better-auth）', platform: 'プラットフォームに聞く' }
+const REFUSED_PLANS = [
+  [],
+  ['予約', 'を受け付ける'],
+  ['予約', '--figma', 'not a url'],
+  ['予約', '--figma'],
+]
+const PLAN_HEADINGS = {
+  ja: [
+    '作るもの',
+    'デザイン',
+    'このアプリの土台',
+    '画面',
+    'データ',
+    'API',
+    '裏で動かすもの',
+    '人がすること',
+    '確かめ方',
+    '公開した URL',
+  ],
+  en: [
+    'What to build',
+    'Design',
+    'What this app is built on',
+    'Screens',
+    'Data',
+    'API',
+    'Background work',
+    'What a person has to do',
+    'How to check',
+    'Deployed URL',
+  ],
+}
+const PLAYBOOK_QUOTES = { ja: (heading) => `「${heading}」`, en: (heading) => `"${heading}"` }
+const PLAYBOOK_WORDS = { cloudflare: /Cloudflare/, aws: /AWS/, node: /Node\.js (のサーバ|server)/ }
+const PLAYBOOK_SAMPLES = {
+  ja: '見本（メモ）を自分の機能に置き換えるとき、触る所',
+  en: 'Files to touch when replacing the sample (notes) with your own feature',
+}
+const EVERYWHERE = { ja: '## どこでも\n', en: '## Everywhere\n' }
+
+const checkPlan = (dir, { deploy, db, expo, login = 'own' }) => {
+  const copy = join(root, `plan-${basename(dir)}`)
+  cpSync(dir, copy, { recursive: true })
+  const before = snapshot(copy)
+  const written = generateIn(copy, 'plan', PLAN_TEXT, '--figma', PLAN_FIGMA)
+  assert.equal(written.status, 0, written.stdout + written.stderr)
+  assert.deepEqual(pnpmCalls(), [], 'pnpm g plan は pnpm を流さない')
+  const after = snapshot(copy)
+  assert.deepEqual(
+    Object.keys(after).filter((path) => !(path in before)),
+    ['docs/plan.md'],
+    'pnpm g plan が作るのは docs/plan.md だけ',
+  )
+  assert.deepEqual(
+    Object.keys(before).filter((path) => after[path] !== before[path]),
+    [],
+    'pnpm g plan は、ほかのファイルを変えない',
+  )
+  const plan = after['docs/plan.md']
+  for (const line of [
+    `- 公開先: ${PLAN_DEPLOYS[deploy]}`,
+    `- DB: ${PLAN_DBS[db]}`,
+    `- スマホのアプリ: ${expo ? 'あり' : 'なし'}`,
+    `- ログイン: ${PLAN_LOGINS[login]}`,
+  ])
+    assert.ok(plan.includes(`\n${line}\n`), `docs/plan.md の土台: ${line}`)
+  assert.ok(plan.includes(`\n${PLAN_FENCE}\n${PLAN_TEXT}\n${PLAN_FENCE}\n`), '渡した文は、そのまま')
+  assert.ok(plan.includes(`\n<${PLAN_FIGMA}>\n`), 'Figma の URL')
+  const again = generateIn(copy, 'plan', PLAN_TEXT)
+  assert.equal(again.status, 1, 'docs/plan.md がもうあるときは止まる')
+  assert.ok(again.stderr.includes(MESSAGES.ja.genExistsHint), '消してから流し直すと言う')
+  assert.deepEqual(snapshot(copy), after, 'もうあるときは、何も書かずに止まる')
+  rmSync(join(copy, 'docs/plan.md'))
+  const without = generateIn(copy, 'plan', PLAN_TEXT)
+  assert.equal(without.status, 0, without.stdout + without.stderr)
+  assert.ok(
+    readText(copy, 'docs/plan.md').includes(`\n${MESSAGES.ja.planDesignNone}\n`),
+    'Figma の URL が無いとき',
+  )
+  rmSync(join(copy, 'docs/plan.md'))
+  for (const [cwd, args] of [
+    ...REFUSED_PLANS.map((refused) => [copy, refused]),
+    [join(copy, 'apps'), ['予約']],
+  ]) {
+    assert.equal(generateIn(cwd, 'plan', ...args).status, 1, args.join(' '))
+    assert.deepEqual(snapshot(copy), before, `${args.join(' ')}: 何も書かずに止まる`)
+  }
+  rmSync(copy, { recursive: true, force: true })
+}
+
+const checkEnglishPlan = (dir) => {
+  const copy = join(root, 'plan-english')
+  cpSync(dir, copy, { recursive: true })
+  const written = generateIn(copy, 'plan', PLAN_TEXT)
+  assert.equal(written.status, 0, written.stdout + written.stderr)
+  const plan = readText(copy, 'docs/plan.md')
+  assert.ok(plan.startsWith('# Plan\n'), '英語のアプリの docs/plan.md は、--lang ja を付けても英語')
+  assert.doesNotMatch(plan.replace(PLAN_TEXT, ''), JAPANESE)
+  rmSync(copy, { recursive: true, force: true })
+}
+
+const checkPlaybook = (dir, deploy, language = 'ja') => {
+  const playbook = readText(dir, 'docs/playbook.md')
+  const lines = playbook.split('\n')
+  assert.ok(lines.length <= 60, `docs/playbook.md は 60 行まで（いま ${lines.length} 行）`)
+  const readmeTitles = readText(dir, 'README.md')
+    .split('\n')
+    .filter((line) => /^#{2,4} /.test(line))
+    .map((line) => line.replace(/^#+ /, ''))
+  const deploys = language === 'ja' ? DEPLOY_SECTIONS : ENGLISH_DEPLOY_SECTIONS
+  for (const title of [PLAYBOOK_SAMPLES[language], deploys[deploy]]) {
+    assert.ok(playbook.includes(title), `docs/playbook.md が README の「${title}」を指す`)
+    assert.ok(readmeTitles.includes(title), `docs/playbook.md が指す README の「${title}」`)
+  }
+  const everywhere = readText(dir, RULES).split(EVERYWHERE[language])[1]?.split('\n## ')[0] ?? ''
+  assert.ok(
+    everywhere
+      .split('\n')
+      .some((line) => line.includes('docs/plan.md') && line.includes('docs/playbook.md')),
+    'docs/rules.md の「どこでも」に、docs/plan.md があるときは docs/playbook.md のとおりに進める、の行がある',
+  )
+  assert.ok(!lines.some((line) => TAGGED_LINE.test(line)), 'docs/playbook.md に行の印が残らない')
+  assert.equal(
+    lines.filter((line) => line.startsWith('5. ')).length,
+    1,
+    'docs/playbook.md の「公開する」は、公開先の分の 1 つだけ',
+  )
+  for (const [name, word] of Object.entries(PLAYBOOK_WORDS))
+    assert.equal(word.test(lines.join('\n')), name === deploy, `docs/playbook.md の ${name} の話`)
+}
+
+const checkPlanHeadings = () => {
+  for (const language of LANGUAGES) {
+    const file = language === 'ja' ? 'playbook.md' : 'playbook.en.md'
+    const playbook = readText(HERE, 'template', 'docs', file)
+    for (const heading of PLAN_HEADINGS[language]) {
+      assert.ok(
+        MESSAGES[language].planTemplate.includes(`\n## ${heading}\n`),
+        `docs/plan.md の節 ${heading}（${language}）`,
+      )
+      assert.ok(
+        playbook.includes(PLAYBOOK_QUOTES[language](heading)),
+        `docs/playbook.md が指す節 ${heading}（${language}）`,
+      )
+    }
+  }
+}
+
+const checkPlanFormat = async () => {
+  for (const language of LANGUAGES) {
+    const work = workdir(`plan-format-${language}`)
+    createWith(language, work, 'my-app', '--no-expo')
+    const dir = join(work, 'my-app')
+    const written = generateIn(dir, 'plan', PLAN_TEXT, '--figma', PLAN_FIGMA)
+    assert.equal(written.status, 0, written.stdout + written.stderr)
+    assert.deepEqual(
+      await formatProblemsOf(dir, (label) => label === 'docs/plan.md'),
+      [],
+      `docs/plan.md の整形（${language}）`,
+    )
+  }
 }
 
 const checkGeneratorPackage = (dir, lang = 'ja') => {
@@ -1786,6 +1980,7 @@ const checkProject = (
   assert.match(readText(dir, 'apps/web/vite.config.ts'), /VITE_API_URL/)
   checkReadme(dir, deploy, name, db)
   checkAgents(dir)
+  checkPlaybook(dir, deploy)
   const rules = readText(dir, RULES)
   assert.equal(rules.includes('--docker-db'), dockerDb, 'docs/rules.md の --docker-db の話')
   assert.equal(rules.includes('pnpm start'), deploy === 'node', 'docs/rules.md の pnpm start の話')
@@ -1849,6 +2044,7 @@ const checkProject = (
   checkNoTests(dir, files)
   checkE2e(dir, { expo, deploy })
   checkGenerate(dir, { db })
+  checkPlan(dir, { deploy, db, expo })
   checkGeneratorPackage(dir)
   checkGates(dir)
   checkPortsInOnePlace(dir, files)
@@ -2106,12 +2302,14 @@ const checkPlatformProject = (dir, { name, platform }) => {
   checkNoTests(dir, files)
   checkNoE2e(dir, files)
   checkGenerateStops(dir)
+  checkPlan(dir, { deploy: 'cloudflare', db: 'sqlite', expo: false, login: 'platform' })
   checkGeneratorPackage(dir)
   checkGates(dir)
   checkPortsInOnePlace(dir, files)
   checkDevPorts(dir, { deploy: 'cloudflare', expo: false, name, platform })
   checkSampleList(dir, false)
   checkAgents(dir)
+  checkPlaybook(dir, 'cloudflare')
   checkScore(dir)
   checkScreenRules(dir, ['notes.tsx'])
   checkSharedParts(dir)
@@ -2221,11 +2419,13 @@ const checkReadmeTags = () => {
   const targets = readdirSync(join(HERE, 'targets'), { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
-  const readmes = ['README.md', 'README.en.md'].flatMap((file) => [
-    join(HERE, 'template', file),
-    ...targets.map((name) => join(HERE, 'targets', name, file)),
-  ])
-  for (const file of readmes.filter((path) => existsSync(path)))
+  const tagged = ['README.md', 'README.en.md', 'docs/playbook.md', 'docs/playbook.en.md'].flatMap(
+    (file) => [
+      join(HERE, 'template', file),
+      ...targets.map((name) => join(HERE, 'targets', name, file)),
+    ],
+  )
+  for (const file of tagged.filter((path) => existsSync(path)))
     for (const line of readText(file).split('\n')) {
       const tag = line.match(TAGGED_LINE)?.[2]
       if (tag !== undefined)
@@ -3088,6 +3288,7 @@ const checkEnglishBuilds = async () => {
       if (!combo.platform && !englishTitleChecked) {
         englishTitleChecked = true
         checkEnglishSpecTitle(en)
+        checkEnglishPlan(en)
       }
       const jaFiles = filesOf(ja).map((file) => relative(ja, file))
       const enFiles = filesOf(en).map((file) => relative(en, file))
@@ -3135,6 +3336,7 @@ const checkEnglishBuilds = async () => {
       if (!combo.platform) checkEnglishDocs(en, { ...combo, expo })
       checkHonoCli(en, combo, 'en')
       checkAgents(en, 'en')
+      checkPlaybook(en, combo.deploy, 'en')
     }
   soft('英語で作ったアプリの説明書き（.md）', docProblems)
   soft('英語で作ったアプリの説明書きの整形', formatDocProblems)
@@ -3160,6 +3362,7 @@ try {
   checkVersionsAgree()
   checkNodeVersions()
   checkReadmeTags()
+  checkPlanHeadings()
   checkNoPlaceholderInTables()
   checkTargetFolders()
   checkPackedFiles()
@@ -3172,6 +3375,7 @@ try {
   checkSummaries()
   checkJapaneseBuilds()
   await checkEnglishBuilds()
+  await checkPlanFormat()
 
   const help = run(root, '--help')
   assert.equal(help.status, 0)

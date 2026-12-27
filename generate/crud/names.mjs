@@ -1,4 +1,4 @@
-import { parseArgs } from 'node:util'
+import { readArgs } from '../args.mjs'
 
 const TYPES = ['string', 'text', 'integer', 'boolean']
 
@@ -15,7 +15,7 @@ while with yield`.split(/\s+/)
 
 const TAKEN_NAMES = ['user', 'session', 'account', 'verification', 'rateLimit']
 
-const TAKEN_FIELDS = ['id', 'createdBy', 'createdAt']
+const TAKEN_FIELDS = ['id', 'createdBy', 'createdByUser', 'createdAt']
 
 const casesOf = (name) => {
   const words = name.split(/(?=[A-Z])/).map((word) => word.toLowerCase())
@@ -88,16 +88,8 @@ const problemOf = ({ name, plural, fields }, say) => {
 
 const OPTIONS = { plural: { type: 'string' }, 'no-migrate': { type: 'boolean' } }
 
-const readArgs = (args) => {
-  try {
-    return parseArgs({ args, allowPositionals: true, options: OPTIONS })
-  } catch {
-    return null
-  }
-}
-
 export const parse = (args, say) => {
-  const parsed = readArgs(args)
+  const parsed = readArgs(args, OPTIONS)
   if (parsed === null) return { problem: say('genBadArgs') }
   const [name = '', ...specs] = parsed.positionals
   const plural = parsed.values.plural ?? pluralOf(name)

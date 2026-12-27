@@ -45,8 +45,12 @@ const write = (results, root) => {
 const tidy = (paths, scripts, root) => {
   const sources = paths.filter((path) => SOURCE.test(path))
   const steps = [
-    ['exec', 'eslint', '--fix', '--no-warn-ignored', ...sources],
-    ['exec', 'prettier', '--write', ...sources],
+    ...(sources.length > 0
+      ? [
+          ['exec', 'eslint', '--fix', '--no-warn-ignored', ...sources],
+          ['exec', 'prettier', '--write', ...sources],
+        ]
+      : []),
     ...scripts.map((script) => [script]),
   ]
   const failed = []
