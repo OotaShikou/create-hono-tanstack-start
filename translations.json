@@ -100,7 +100,7 @@
   "${ENV_FILE} の ${name} が空です。${meaning}を書いてください": "${name} in ${ENV_FILE} is empty. Write ${meaning}",
   "公開できました: https://${stdout.trim()}\\n": "Deployed: https://${stdout.trim()}\\n",
   "Docker が見つかりません。Docker Desktop などを入れてから、もう一度流してください": "Docker was not found. Install Docker Desktop or similar, then run this again",
-  "使い方: node tools/aws-local.mjs deploy | destroy | e2e": "Usage: node tools/aws-local.mjs deploy | destroy | e2e",
+  "const USAGE = '使い方: node tools/aws-local.mjs deploy | destroy | e2e | with <コマンド> [引数…]'": "const USAGE =\n  'Usage: node tools/aws-local.mjs deploy | destroy | e2e | with <command> [arguments...]'",
   "${ENV_FILE} が無かったので、手元用の秘密の値で作りました（git には入りません）\\n": "${ENV_FILE} did not exist, so it was created with a local-only secret (not committed to git)\\n",
   "手元の AWS に載せました: ${serverUrl(outputs())}\\n": "Deployed to the local AWS: ${serverUrl(outputs())}\\n",
   "const DOCKER_STOPPED =\n  'Docker が動いていません。Docker Desktop などを起動してから、もう一度流してください'": "const DOCKER_STOPPED = 'Docker is not running. Start Docker Desktop or similar, then run this again'",
@@ -111,5 +111,8 @@
   "AWS_ENDPOINT_URL が、環境変数か .env.aws に入っています（手元の Floci 向けの値です）。本物の AWS に公開するときは外して、もう一度流してください": "AWS_ENDPOINT_URL is set, in the environment or in .env.aws (it is a value for the local Floci). Unset it when you deploy to the real AWS, then run this again",
   ".env.aws がありません。リポジトリの一番上に作り、TF_VAR_better_auth_secret=<32 文字以上のでたらめな文字列>・TF_STATE_BUCKET=<状態を置く S3 のバケットの名前>・AWS_REGION=<公開先のリージョン。例: ap-northeast-1> の 3 行を書いてください（手順は README.md の「AWS に公開する」）": ".env.aws does not exist. Create it at the top of the repository and write three lines: TF_VAR_better_auth_secret=<a random string of 32 or more characters>, TF_STATE_BUCKET=<the name of the S3 bucket that holds the state> and AWS_REGION=<the region to deploy to, for example ap-northeast-1> (see \"Deploy to AWS\" in README.md)",
   "公開先のリージョン（例: ap-northeast-1）": "the region to deploy to (for example, ap-northeast-1)",
-  "Docker が動いているか、4566 番と 7001〜7099 番と 2200〜2203 番と 4500 番がほかで使われていないかを、確かめてください": "Check that Docker is running and that ports 4566, 7001-7099, 2200-2203 and 4500 are not used by anything else"
+  "Docker が動いているか、4566 番と 7001〜7099 番と 2200〜2203 番と 4500 番がほかで使われていないかを、確かめてください": "Check that Docker is running and that ports 4566, 7001-7099, 2200-2203 and 4500 are not used by anything else",
+  "手元の AWS（Floci）を用意します。初回は 2〜3 分かかります": "Preparing the local AWS (Floci). The first run takes 2 to 3 minutes",
+  "手元の AWS から、DB の接続の情報を読めませんでした。pnpm destroy:aws:local で空に戻してから、もう一度流してください": "Could not read the database connection details from the local AWS. Reset it with pnpm destroy:aws:local, then run this again",
+  "手元の AWS の DB（RDS）に届きません。Docker が動いているか、7001〜7099 番がほかで使われていないかを、確かめてください。直らないときは、pnpm destroy:aws:local で空に戻してから、もう一度流してください": "Cannot reach the database (RDS) in the local AWS. Check that Docker is running and that ports 7001-7099 are not used by anything else. If that does not help, reset it with pnpm destroy:aws:local, then run this again"
 }

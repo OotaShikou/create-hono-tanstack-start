@@ -1,0 +1,7 @@
+{
+  "scripts": {
+    "dev": "node ../../tools/aws-local.mjs with pnpm dev:app",
+    "db:migrate": "node ../../tools/aws-local.mjs with drizzle-kit migrate",
+    "db:studio": "node ../../tools/aws-local.mjs with drizzle-kit studio"
+  }
+}

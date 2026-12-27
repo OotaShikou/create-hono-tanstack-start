@@ -4,6 +4,7 @@
     "deploy:aws:local": "node tools/aws-local.mjs deploy",
     "tf:local": "docker compose -f compose.aws.yaml run --rm terraform",
     "aws:local": "docker compose -f compose.aws.yaml run --rm aws",
+    "e2e:web": "node tools/aws-local.mjs with pnpm --filter @app/e2e-web e2e",
     "e2e:aws": "node tools/aws-local.mjs e2e",
     "destroy:aws:local": "node tools/aws-local.mjs destroy"
   }
