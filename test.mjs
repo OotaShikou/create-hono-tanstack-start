@@ -80,8 +80,8 @@ const SOURCES = ['template', 'targets'].map((dir) => join(HERE, dir))
 const ENGLISH_DOC = /\.en\.md$/
 const JAPANESE = /[\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]/
 const JAPANESE_LOCALES = 'packages/i18n/src/locales/ja/'
-const JAPANESE_WORDS = 'tools/g/words.mjs'
 const LIMITS = 'apps/api/src/limits.ts'
+const FIXTURE_GENERATOR = { name: 'create-hono-tanstack-start', version: '1.2.3' }
 const COMMIT_IDENTITY = ['user.name=t', 'user.email=t@example.com', 'commit.gpgsign=false'].flatMap(
   (setting) => ['-c', setting],
 )
@@ -173,7 +173,6 @@ const ROOT_SCRIPTS = [
   'check',
   'check:routes',
   'routes',
-  'g',
   'score',
   'lint',
   'lint:fix',
@@ -188,7 +187,6 @@ const COMBOS = [
   ['cloudflare', 'postgres', true],
   ['cloudflare', 'sqlite', false],
   ['aws', 'postgres', false],
-  ['aws', 'postgres', true],
   ['node', 'postgres', false],
   ['node', 'postgres', true],
   ['node', 'sqlite', false],
@@ -308,6 +306,7 @@ const chosenTargets = ({ deploy, db, dockerDb, platform }) => {
         ]
   return [
     `db-${db}`,
+    ...(db === 'postgres' && deploy !== 'aws' ? ['db-postgres-pglite'] : []),
     ...(dockerDb ? ['db-postgres-docker'] : []),
     ...own,
     ...(platform ? ['platform'] : []),
@@ -499,8 +498,27 @@ const checkDockerDb = (dir) => {
 
 const PASSES_TO_DB = /\bpnpm (?:--filter \S+ )?db (?!&&)/
 
+const THROUGH_LOCAL_AWS = /^node (?:\.\.\/\.\.\/)?tools\/aws-local\.mjs with /
+
+const checkAwsLocalDb = (dir) => {
+  const { scripts, devDependencies } = readJson(dir, 'apps/api/package.json')
+  for (const name of ['dev', 'db:migrate', 'db:studio'])
+    assert.match(
+      scripts[name],
+      THROUGH_LOCAL_AWS,
+      `apps/api の ${name} が、手元の RDS を通っていない`,
+    )
+  assert.ok(!('db' in scripts) && !('db:run' in scripts), 'apps/api に PGlite の db・db:run')
+  assert.ok(
+    !Object.keys(devDependencies).some((name) => name.includes('pglite')),
+    'apps/api に PGlite の依存',
+  )
+  assert.ok(!readText(dir, '.gitignore').split('\n').includes('.data/'), '.gitignore の .data/')
+}
+
 const checkLocalDb = (dir, { deploy, db, dockerDb }) => {
   if (db !== 'postgres') return
+  if (deploy === 'aws') return checkAwsLocalDb(dir)
   const scripts = readJson(dir, 'apps/api/package.json').scripts
   const problems = []
   if (!scripts['db:run']?.includes(dockerDb ? 'DATABASE_URL=' : '--include-database-url'))
@@ -737,9 +755,13 @@ const checkAuthSurface = (dir, { expo }) => {
   for (const path of USED_AUTH_PATHS) assert.ok(spec.includes(`  '${path}',\n`), `KEPT に ${path}`)
 }
 
-const checkE2e = (dir, { expo }) => {
+const checkE2e = (dir, { expo, deploy }) => {
   const scripts = readJson(dir, 'package.json').scripts
-  assert.equal(scripts['e2e:web'], 'pnpm --filter @app/e2e-web e2e')
+  const e2eWeb = 'pnpm --filter @app/e2e-web e2e'
+  assert.equal(
+    scripts['e2e:web'],
+    deploy === 'aws' ? `node tools/aws-local.mjs with ${e2eWeb}` : e2eWeb,
+  )
   assert.equal(scripts['e2e:mobile'], expo ? 'node tools/e2e-mobile.mjs' : undefined)
   const web = readJson(dir, 'e2e/web/package.json')
   assert.equal(web.name, '@app/e2e-web')
@@ -793,10 +815,10 @@ const REFUSED = [
   ['crud', 'comment', 'id:string'],
 ]
 
-const generateIn = (copy, ...args) => {
+const generateIn = (cwd, ...args) => {
   rmSync(pnpmLog, { force: true })
-  return spawnSync(process.execPath, ['tools/g.mjs', ...args], {
-    cwd: copy,
+  return spawnSync(process.execPath, [join(published, 'index.mjs'), 'g', ...args], {
+    cwd,
     env: { ...env, FAKE_PNPM_EXIT: '0' },
     encoding: 'utf8',
   })
@@ -829,10 +851,16 @@ const checkGenerate = (dir, { db }) => {
     assert.deepEqual(syntaxErrorsOf(path, after[path]), [], path)
   const table = after['apps/api/src/db/schema/posts.ts']
   assert.ok(table.includes(db === 'sqlite' ? 'sqliteTable' : 'pgTable'), '表は、選んだ DB のもの')
-  for (const args of [GENERATE, ...REFUSED]) {
-    assert.equal(generateIn(copy, ...args).status, 1, args.join(' '))
+  for (const [cwd, args] of [
+    [copy, GENERATE],
+    [join(copy, 'apps'), GENERATE],
+    ...REFUSED.map((refused) => [copy, refused]),
+  ]) {
+    assert.equal(generateIn(cwd, ...args).status, 1, args.join(' '))
     assert.deepEqual(snapshot(copy), after, `${args.join(' ')}: 何も書かずに止まる`)
   }
+  writeFileSync(join(copy, 'apps/api/src/db/schema/columns.ts'), '')
+  assert.equal(generateIn(copy, 'crud', 'comment', 'title:string').status, 1, 'DB が分からない')
   rmSync(copy, { recursive: true, force: true })
 }
 
@@ -845,6 +873,13 @@ const checkGenerateStops = (dir) => {
   assert.match(stopped.stderr, /--platform/)
   assert.deepEqual(snapshot(copy), before, '--platform では、何も書かずに止まる')
   rmSync(copy, { recursive: true, force: true })
+}
+
+const checkGeneratorPackage = (dir) => {
+  const { name, version } = readJson(HERE, 'package.json')
+  const pkg = readJson(dir, 'package.json')
+  assert.equal(pkg.scripts.g, `${name} g`, 'g のスクリプト')
+  assert.equal(pkg.devDependencies[name], version, 'ぴったりの版')
 }
 
 const checkNoE2e = (dir, files) => {
@@ -894,6 +929,12 @@ const checkTerraform = (dir) => {
     /NOTES_TOPIC_ARN|client-sns/,
     '見本の流れ（SNS に出す所）は、notesEvents.ts に寄せる',
   )
+  for (const name of ['domain', 'server_secret'])
+    assert.match(
+      readText(dir, 'infra/outputs.tf'),
+      new RegExp(`^output "${name}" \\{$`, 'm'),
+      `infra/outputs.tf の ${name}（tools/aws-local.mjs が、手元の AWS の判定と DB の接続に読む）`,
+    )
 }
 
 const checkDeployFiles = (dir, deploy) => {
@@ -967,10 +1008,16 @@ const checkCloudflareConfigs = (dir, name, db) => {
       assert.ok(readText(dir, file).includes(LOCAL_D1_ID), file)
 }
 
+const hasPglite = ({ deploy, db }) => db === 'postgres' && deploy !== 'aws'
+
 const README_VARIANTS = [
   ['例外が 1 つあります。`.env` の `BETTER_AUTH_URL`', ({ deploy }) => deploy !== 'cloudflare'],
-  ['下の「DB」の節の「手元の DB」にあります', ({ db }) => db === 'postgres'],
-  ['手元の PostgreSQL が使う 54320 番も', ({ db }) => db === 'postgres'],
+  ['下の「DB」の節の「手元の DB」にあります', hasPglite],
+  ['手元の PostgreSQL が使う 54320 番も', hasPglite],
+  [
+    '下の「AWS に公開する」の節の「手元の DB（Floci の RDS）」にあります',
+    ({ deploy }) => deploy === 'aws',
+  ],
   [
     '下の「Cloudflare の DB（D1）」の節の「手元の DB」にあります',
     ({ deploy, db }) => deploy === 'cloudflare' && db === 'sqlite',
@@ -1002,7 +1049,11 @@ const checkReadmeVariants = (readme, { deploy, db }) => {
     !readme.split('\n').some((line) => TAGGED_LINE.test(line)),
     `${where}: README に、行の印が残っていない`,
   )
-  assert.equal(/pglite|54320/i.test(readme), db === 'postgres', `${where}: README の PGlite の話`)
+  assert.equal(
+    /pglite|54320/i.test(readme),
+    hasPglite({ deploy, db }),
+    `${where}: README の PGlite の話`,
+  )
   assert.doesNotMatch(readme, OTHER_DB_WORDS[db], `${where}: README に、選ばなかった DB の話`)
   assert.ok(
     readme.includes('止めるときは、`pnpm dev` を動かしているターミナルで Ctrl+C を押します'),
@@ -1123,13 +1174,23 @@ const checkLoginLabels = (dir, expo) => {
   )
 }
 
-const checkScreenRules = (dir, screens = ['login-form.tsx', 'notes.tsx']) => {
+const ONCE_SCREENS = {
+  'login-form.tsx': /\bonce\(\(done\) =>/,
+  'notes.tsx': /\bform\.submit\(\(done\) =>/,
+}
+
+const checkScreenRules = (dir, screens = Object.keys(ONCE_SCREENS)) => {
   for (const file of screens)
     assert.match(
       readText(dir, 'apps/web/src/components', file),
-      /\bonce\(\(done\) =>/,
+      ONCE_SCREENS[file],
       `${file}: 書き込みの送信は useOnce を通す`,
     )
+  assert.match(
+    readText(dir, 'apps/web/src/lib/draft.ts'),
+    /\bonce\(start\)/,
+    'lib/draft.ts: 足す・直すの送信は useOnce を通す',
+  )
   for (const file of filesOf(join(dir, 'apps/web/src')).filter(
     (path) => /\.tsx?$/.test(path) && basename(path) !== 'keys.ts',
   ))
@@ -1577,8 +1638,9 @@ const checkProject = (
   checkShell(dir)
   checkLocalChecks(dir, deploy)
   checkNoTests(dir, files)
-  checkE2e(dir, { expo })
+  checkE2e(dir, { expo, deploy })
   checkGenerate(dir, { db })
+  checkGeneratorPackage(dir)
   checkGates(dir)
   checkPortsInOnePlace(dir, files)
   checkDevPorts(dir, { deploy, expo, name })
@@ -1835,6 +1897,7 @@ const checkPlatformProject = (dir, { name, platform }) => {
   checkNoTests(dir, files)
   checkNoE2e(dir, files)
   checkGenerateStops(dir)
+  checkGeneratorPackage(dir)
   checkGates(dir)
   checkPortsInOnePlace(dir, files)
   checkDevPorts(dir, { deploy: 'cloudflare', expo: false, name, platform })
@@ -1994,6 +2057,9 @@ const checkPackedFiles = () => {
   for (const path of [
     'index.mjs',
     'language.mjs',
+    'generate/index.mjs',
+    'generate/crud/index.mjs',
+    'generate/crud/table.mjs',
     'translations.json',
     'README.md',
     'README.ja.md',
@@ -2024,8 +2090,9 @@ const checkPackedFiles = () => {
     'targets/cloudflare/apps/web/cloudflare.config.ts',
     'targets/cloudflare-postgres/apps/api/cloudflare.config.ts',
     'targets/cloudflare-sqlite/apps/api/cloudflare.config.ts',
-    'targets/db-postgres/apps/api/drizzle.config.ts',
+    'targets/db-postgres-pglite/apps/api/drizzle.config.ts',
     'targets/db-postgres-docker/compose.dev.yaml',
+    'targets/aws/apps/api/drizzle.config.ts',
     'targets/server/README.md',
     'targets/server-postgres/apps/api/src/dev.ts',
     'targets/aws/README.md',
@@ -2033,8 +2100,9 @@ const checkPackedFiles = () => {
     'targets/node-sqlite/apps/api/src/dev.ts',
   ])
     assert.ok(paths.includes(path), path)
-  for (const file of filesOf(join(HERE, 'targets')).filter((f) => basename(f) !== '.DS_Store'))
-    assert.ok(paths.includes(relative(HERE, file).split(sep).join('/')), relative(HERE, file))
+  for (const folder of ['targets', 'generate'])
+    for (const file of filesOf(join(HERE, folder)).filter((f) => basename(f) !== '.DS_Store'))
+      assert.ok(paths.includes(relative(HERE, file).split(sep).join('/')), relative(HERE, file))
   assert.deepEqual(
     paths.filter((path) => /\.claude|\.mcp\.json|node_modules|\.DS_Store|\.git\//.test(path)),
     [],
@@ -2096,7 +2164,7 @@ const prettyJson = (value) => `${JSON.stringify(value, null, 2)}\n`
 
 const FIXTURE_BUILDS = [
   { name: 'out-cloudflare', deploy: 'cloudflare', db: 'postgres', dockerDb: false, expo: false },
-  { name: 'out-docker', deploy: 'aws', db: 'postgres', dockerDb: true, expo: false },
+  { name: 'out-docker', deploy: 'node', db: 'postgres', dockerDb: true, expo: false },
   { name: 'out-sqlite', deploy: 'node', db: 'sqlite', dockerDb: false, expo: false },
   { name: 'out-aws-expo', deploy: 'aws', db: 'postgres', dockerDb: false, expo: true },
   { name: 'out-cloudflare-expo', deploy: 'cloudflare', db: 'sqlite', dockerDb: false, expo: true },
@@ -2131,6 +2199,7 @@ const checkOverlayRules = () => {
   const everything = { cloudflare: true, mobile: true, ownLogin: true }
   put('index.mjs', readText(published, 'index.mjs'))
   put('language.mjs', readText(published, 'language.mjs'))
+  put('package.json', FIXTURE_GENERATOR)
   symlinkSync(join(HERE, 'node_modules'), join(fixture, 'node_modules'))
   put('template/_gitignore', 'node_modules/\n')
   put('template/.prettierignore', 'dist/\n')
@@ -2202,9 +2271,15 @@ const checkOverlayRules = () => {
       prettyJson({
         name,
         private: true,
-        scripts: merged('scripts', { dev: 'base', start: 'base' }),
+        scripts: {
+          ...merged('scripts', { dev: 'base', start: 'base' }),
+          g: `${FIXTURE_GENERATOR.name} g`,
+        },
         dependencies: sortedObject(merged('dependencies', { zod: '1', hono: '1' })),
-        devDependencies: sortedObject(merged('devDependencies', { tsx: '1' })),
+        devDependencies: sortedObject({
+          ...merged('devDependencies', { tsx: '1' }),
+          [FIXTURE_GENERATOR.name]: FIXTURE_GENERATOR.version,
+        }),
         ...(chosen.includes('server') && { version: '9' }),
       }),
       `${name} の package.json`,
@@ -2316,10 +2391,7 @@ const soft = (name, problems) => {
 }
 
 const isDoc = (path) => path.endsWith('.md')
-const isJapaneseLocale = (path) => {
-  const label = path.split(sep).join('/')
-  return label.includes(JAPANESE_LOCALES) || label.endsWith(JAPANESE_WORDS)
-}
+const isJapaneseLocale = (path) => path.split(sep).join('/').includes(JAPANESE_LOCALES)
 const japaneseLine = (text) => text.split('\n').find((line) => JAPANESE.test(line))
 const placeholdersOf = (text) => [...text.matchAll(/\{(\w+)\}/g)].map(([, name]) => name).sort()
 
@@ -2552,6 +2624,10 @@ const checkLanguageChoice = () => {
       '--docker-db runs the local PostgreSQL in Docker, so it cannot be used with --db sqlite',
     ],
     [
+      ['x-app', '--yes', '--deploy', 'aws', '--docker-db'],
+      '--docker-db runs the local PostgreSQL in Docker. With --deploy aws, the local database is the RDS (PostgreSQL) on Floci',
+    ],
+    [
       ['x-app', '--yes', '--platform', 'Acme'],
       '--platform must be the prefix of the platform Worker names',
     ],
@@ -2722,7 +2798,7 @@ const checkEnglishDocs = (dir, { deploy, db, expo }) => {
   assert.ok(readme.includes('git push -u origin main'), `${where}: git push`)
   for (const [other, section] of Object.entries(ENGLISH_DEPLOY_SECTIONS))
     assert.equal(readme.includes(section), other === deploy, `${where}: README: ${section}`)
-  assert.equal(/pglite|54320/i.test(readme), db === 'postgres', `${where}: README: PGlite`)
+  assert.equal(/pglite|54320/i.test(readme), hasPglite({ deploy, db }), `${where}: README: PGlite`)
   assert.doesNotMatch(readme, OTHER_DB_WORDS[db], `${where}: README: words of the other database`)
   assert.deepEqual(
     [
@@ -2837,8 +2913,9 @@ try {
   writeCommand(bareBin, 'git', [`exec "${gitPath}" "$@"`])
   mkdirSync(published)
   symlinkSync(join(HERE, 'node_modules'), join(published, 'node_modules'))
-  for (const file of ['index.mjs', 'language.mjs', 'translations.json'])
+  for (const file of ['index.mjs', 'language.mjs', 'package.json', 'translations.json'])
     cpSync(join(HERE, file), join(published, file))
+  cpSync(join(HERE, 'generate'), join(published, 'generate'), { recursive: true })
   for (const source of SOURCES)
     cpSync(source, join(published, basename(source)), { recursive: true })
   checkVersionsAgree()
@@ -2936,6 +3013,12 @@ try {
     assert.ok(!existsSync(join(root, 'postgres-only-app')), args.join(' '))
   }
 
+  const awsDockerDb = run(root, 'aws-docker-db-app', '--deploy', 'aws', '--docker-db', '--yes')
+  assert.equal(awsDockerDb.status, 1)
+  assert.ok(awsDockerDb.stderr.includes('Floci の RDS（PostgreSQL）なので、一緒には使えません'))
+  assert.ok(awsDockerDb.stderr.includes('使い方'))
+  assert.ok(!existsSync(join(root, 'aws-docker-db-app')))
+
   const twoFolders = run(root, 'one', 'two', '--yes')
   assert.equal(twoFolders.status, 1)
   assert.match(twoFolders.stderr, /1 つだけ/)
@@ -3016,8 +3099,9 @@ try {
       for (const [text, expected] of [
         [DB_NOTES.postgres, db === 'postgres'],
         [DB_NOTES.sqlite, db === 'sqlite'],
-        ['PGlite', db === 'postgres' && !dockerDb],
+        ['PGlite', hasPglite({ deploy, db }) && !dockerDb],
         ['compose.dev.yaml', dockerDb],
+        ['Floci の RDS（PostgreSQL）につなぎます', deploy === 'aws'],
         ['SQLite（D1）', deploy === 'cloudflare' && db === 'sqlite'],
         ['SQLite（libSQL）', deploy === 'node' && db === 'sqlite'],
         ['「Cloudflare に公開する」', deploy === 'cloudflare'],

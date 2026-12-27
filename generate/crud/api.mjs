@@ -1,4 +1,4 @@
-import { edit, importFrom } from './code.mjs'
+import { edit, importFrom } from '../code.mjs'
 import { tableSource } from './table.mjs'
 
 const RELATIONS = 'apps/api/src/db/relations.ts'
@@ -116,8 +116,8 @@ const limitsText = ({ consts, errors, errorsName }) =>
       : []),
   ].join('')
 
-export const apiFiles = (m) => [
-  { path: `apps/api/src/db/schema/${m.many.name}.ts`, text: tableSource(m) },
+export const apiFiles = (m, db) => [
+  { path: `apps/api/src/db/schema/${m.many.name}.ts`, text: tableSource(db, m) },
   { path: `apps/api/src/models/${m.one.name}.ts`, text: modelText(m) },
   { path: `apps/api/src/resources/${m.one.name}.ts`, text: resourceText(m) },
   { path: `apps/api/src/routes/${m.many.name}.ts`, text: routeText(m) },

@@ -16,7 +16,8 @@ pnpm dev
 - GitHub から取ってきたあとも、この 2 行で動きます。手元用の秘密の値を入れたファイルは git に入らず、取ってきた直後には無いので、無ければ `pnpm dev` が作ります（公開先の節の「手元で動かすとき」）
 - 同じ PC の別のアプリと番号が重なるときは、`apps/api/src/limits.ts` の `WEB_PORT`（画面）と `API_PORT`（サーバ）を変えます。画面とサーバの番号と、サーバの URL の既定は、この 2 つから決まります。使われている番号のときは、黙ってずれずに、分かる文を出して止まります
 - [server] 例外が 1 つあります。`.env` の `BETTER_AUTH_URL` に書いてある番号は、`limits.ts` を読まないので、`WEB_PORT` を変えても自動では変わりません。何がずれるかと、合わせ方は、下の「手元で動かすとき」にあります
-- [db-postgres] DB の手元での動き方は、下の「DB」の節の「手元の DB」にあります。手元の PostgreSQL が使う 54320 番も、同じ PC の別のアプリと重なると、`pnpm dev` が `EADDRINUSE` で止まります。変え方も、そこにあります
+- [db-postgres-pglite] DB の手元での動き方は、下の「DB」の節の「手元の DB」にあります。手元の PostgreSQL が使う 54320 番も、同じ PC の別のアプリと重なると、`pnpm dev` が `EADDRINUSE` で止まります。変え方も、そこにあります
+- [aws] DB の手元での動き方は、下の「AWS に公開する」の節の「手元の DB（Floci の RDS）」にあります。Docker（Docker Desktop など）が要ります。初回の `pnpm dev` は、Floci と AWS の部品を用意するので、2〜3 分かかります
 - [cloudflare-sqlite] DB の手元での動き方は、下の「Cloudflare の DB（D1）」の節の「手元の DB」にあります
 - [node-sqlite] DB の手元での動き方は、下の「Node.js のサーバで公開する」の節の「Node.js のサーバでの DB」にあります
 - スマホアプリ（Expo）: 別のターミナルで `pnpm dev:mobile`。表示された QR を Expo Go で読みます。サーバの URL・scheme・Google と GitHub のログインの注意は `apps/mobile/README.md` にあります
@@ -74,7 +75,6 @@ TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（b
 | `packages/i18n`                   | 画面の文言（日本語と英語）。英語のキーが足りないと型チェックで落ちる         |
 | `tools/ts-diagnostic-filter`      | Hono RPC の深い型で出る見かけのエラー（TS2589）を、エディタからだけ外す      |
 | `tools/ensure-env.mjs`            | 手元用の秘密のファイル（git に入らない）が無ければ、`pnpm dev` の前に作る    |
-| `tools/g.mjs` / `tools/g/`        | `pnpm g crud` の本体（表から画面までを出す）                                 |
 | `.vscode/`                        | 保存したときの整形と ESLint、フォルダを開くと走る型チェックの watch          |
 | `AGENTS.md` / `docs/rules.md`     | AI が毎回読む短い決まりと、触る所ごとの決まり（`CLAUDE.md` は 1 行）         |
 | `@hono/cli`                       | `hono` コマンド（Cloudflare だけ。下の「サーバを起こさずに確かめる」）       |
@@ -147,7 +147,7 @@ const requirePasswordToDelete = createAuthMiddleware(async (ctx) => {
 
 見本のメモを自分の機能に置き換えるときに触るファイルは、下の「見本（メモ）を自分の機能に置き換えるとき、触る所」にあります。
 
-**一覧・足す・直す・消すを、まとめて足す**: `pnpm g crud <名前> <項目>:<型> …` を流すと、表（Drizzle）・migration・model・resource・route・フック・画面・E2E を、見本のメモと同じ形で出します（例: `pnpm g crud post title:string body:text done:boolean count:integer`。画面は `/posts`）。`pnpm g` だけで使い方が出ます。
+**一覧・足す・直す・消すを、まとめて足す**: `pnpm g crud <名前> <項目>:<型> …` を流すと、表（Drizzle）・migration・model・resource・route・フック・画面・E2E を、見本のメモと同じ形で出します（例: `pnpm g crud post title:string body:text done:boolean count:integer`。画面は `/posts`）。`pnpm g` だけで使い方が出ます。道具の本体は、このアプリの中でなく、`create-hono-tanstack-start` のパッケージの中にあります。アプリに入っているのは、`package.json` の `g` のスクリプトと、`devDependencies` の `create-hono-tanstack-start`（作ったときの版が、`^` なしで書いてあります）の 2 行だけです。道具の版を上げると、出すコードの形が変わることがあります（出した分は、変わりません）。
 
 - 名前は、単数形の英語で、小文字ではじまる camelCase（`post`・`blogPost`）。複数形は規則（`s`・`ies`・`es`）で作り、合わないときは `--plural <複数形>` で渡します。表の名前は snake_case の複数形、URL は kebab-case の複数形（`/api/blog-posts`・`/blog-posts`）です
 - 型は 4 つ: `string`（1 行の文字。200 字まで）・`text`（長い文字。5000 字まで）・`integer`（整数）・`boolean`（はい・いいえ。初めは いいえ）。項目は、全部、必須です。任意の項目・ほかの型は、出たコードを直します
@@ -155,8 +155,8 @@ const requirePasswordToDelete = createAuthMiddleware(async (ctx) => {
 - 書くファイルと、足す場所を、先に全部確かめます。同じ名前のファイルがある・足す場所が見つからない（見本を大きく変えたあとなど）・名前や型が使えないときは、何も書かずに、わけと、手で足すものを出して止まります
 - 出ないもの: ヘッダーのナビへのリンク。文言は、名前と項目の名前をそのまま使った仮の文なので、`packages/i18n/src/locales/ja/<複数形>.ts` と `en/<複数形>.ts` を直します
 - スマホ（`apps/mobile`）の画面は、出ません
-- 何度でも使えますが、同じ形のコードが増えるので、`pnpm score` の「コードの重複」の点が下がります（見本のメモを残していると、見本との間でも数えられます）
-- 自前のログインを持つアプリにだけ使えます（`--platform` で作ったアプリでは、使えないと言って止まります）
+- 出した画面は、見本のメモと同じ共通の部品（下の「画面の共通の部品」の `useDraft`・`DraftForm`・`DeleteConfirm`）を使うので、何度使っても、同じ形のコードはほとんど増えず、`pnpm score` の「コードの重複」の点は、ほぼ下がりません（表の定義で、同じ型の最後の項目が並ぶと、数行だけ重なることがあります）
+- 自前のログインを持つアプリにだけ使えます（`--platform` で作ったアプリでは、`apps/api/src/auth.ts` が無いので、使えないと言って止まります）。DB の種類は、`apps/api/src/db/schema/columns.ts` から見分けます。アプリの一番上のフォルダで流します
 
 **API を足す**
 
@@ -196,7 +196,7 @@ const requirePasswordToDelete = createAuthMiddleware(async (ctx) => {
 
 ## 見本（メモ）を自分の機能に置き換えるとき、触る所
 
-見本のメモは、次のファイルに散らばっています。ログインと `apps/api/src/scope.ts`・`apps/api/src/routes/health.ts`・`e2e/web/auth-surface.spec.ts`・`e2e/web/shared.ts` は、見本ではないので残します。
+見本のメモは、次のファイルに散らばっています。ログインと `apps/api/src/scope.ts`・`apps/api/src/routes/health.ts`・`e2e/web/auth-surface.spec.ts`・`e2e/web/shared.ts` は、見本ではないので残します。足す・直す・消すの共通の部品（`apps/web/src/lib/draft.ts`・`apps/web/src/components/draft-form.tsx`・`apps/web/src/components/delete-confirm.tsx`）も、メモの画面が使っているだけで、見本ではないので残します。
 
 - 表: `apps/api/src/db/schema/notes.ts`、`apps/api/src/db/relations.ts` の `notes`（直したら `pnpm db:generate`。まだ公開していなければ、`apps/api/migrations/` を消して `pnpm db:generate` で作り直してよい。手元の DB も、まっさらに戻す〔戻し方は、上の「手元で動かす」の、「DB の手元での動き方は」で始まる行が指す所。古い migration が当たったままだと、新しい migration が落ちる〕。公開したあとは、古い migration は消さず、新しく足す）
 - サーバ: `apps/api/src/models/note.ts`・`apps/api/src/resources/note.ts`・`apps/api/src/routes/notes.ts`、`apps/api/src/container.ts` の `notes`、`apps/api/src/index.ts` の `.route('/api/notes', …)`、`apps/api/src/limits.ts` の `NOTE_BODY_MAX`・`NOTE_ERRORS`
@@ -237,6 +237,7 @@ const requirePasswordToDelete = createAuthMiddleware(async (ctx) => {
 - **`INLINE_ERROR`**（`packages/rpc/src/query.tsx`）: 書き込みの失敗は、`MutationCache` が、`apps/web/src/router.tsx` の登録した知らせ（`notify.error`）で、必ず出します（登録が無いときは、コンソールに出し、黙って捨てません）。画面の中（欄のそば・`ErrorText`・`ConfirmBox`）に、すでに理由を出している書き込みのフックだけ、`meta: INLINE_ERROR` を付けて、二重に出さないようにします（見本の `useAddNote`・`useDeleteNote`）
 - **`ConfirmBox`・`useDisclosure`**（`components/confirm-box.tsx`・`lib/disclosure.ts`）: 消す前の確かめ（開くと「やめる」にフォーカス、Escape で閉じ、閉じたら押したボタンに戻る）。ボタンの `ref` は、状態とは別の組で返ります（まとめると `react-hooks/refs` が止める）。消した行にはフォーカスが残らないので、見出し（`tabIndex={-1}`）に移します
 - **`useDiscardGuard`・`DiscardConfirm`**（`lib/discard.ts`・`components/discard-confirm.tsx`）: 打った内容があるあいだ（`useMarkDirty`）、やめる・Escape・ほかのページへ・戻る・再読み込みで、捨てる前に確かめ、閉じたら直前の欄に戻ります（`useFieldFocus`）。テスト ID は `ConfirmBox` と同じ `<testId>-confirm`・`-yes`・`-no`
+- **`useDraft`・`DraftForm`・`DeleteConfirm`**（`lib/draft.ts`・`components/draft-form.tsx`・`components/delete-confirm.tsx`）: 足す・直す・消すの画面の共通の部分です。`useDraft` が、欄の値・入力のまちがい・送信（`useOnce` を通ります）を持ち、`form.field('名前')`・`form.text('名前')`・`form.check('名前')` で欄につなぎます。`DraftForm` は、足す欄（打った内容があるあいだは、やめる・Escape・ほかのページへで、捨てる前に確かめます）と、直す欄（`onClose` を渡します。開くと最初の欄にフォーカス）の、枠・エラー・ボタン・Ctrl（Command）+ Enter です。`DeleteConfirm` は、`ConfirmBox` に、消すときの文を入れたものです。見本のメモと、`pnpm g crud` で出した画面は、同じ部品を使います（画面ごとに、枠を書き直しません）。テスト ID は、`DraftForm` に渡す `testId` から、`<testId>-form`・`-form-error`・`-add`（直す欄は `-save`）・`-cancel`・`-discard` になります
 - **`EmptyState`**（`components/empty-state.tsx`）: 0 件のときの 1 行の説明だけで、枠・丸いアイコン・「…を書く」のようなボタンは付けません。次の操作が見えていないときだけ、ボタンを子に渡します
 - **`RowsPlaceholder`**（`components/skeleton.tsx`）: 読み込み中の骨組み。本物の 1 行と同じ高さにして、行の作りを変えたら、骨組みも合わせます
 - **`AppBrand`・`APP_MARK_HREF`**（`components/app-brand.tsx`・`lib/app-mark.ts`）: ヘッダーとタブの印（アプリ名の頭文字を `MARK_COLOR` の四角に乗せた SVG）。自分の印にするときは、`lib/app-mark.ts` だけを直します。`AppBrand` を flex の行に置くときは、`className="min-w-0"` を渡します（幅が足りないとき、アプリ名が折れずに「…」で切れます）

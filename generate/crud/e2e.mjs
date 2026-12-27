@@ -1,8 +1,6 @@
-import { edit } from './code.mjs'
+import { edit } from '../code.mjs'
 
-const SPEC_DIR = ['e2e', 'web'].join('/')
-
-const PLAYWRIGHT = ['@playwright', 'test'].join('/')
+const SPEC_DIR = 'e2e/web'
 
 const TEXTUAL = {
   put: (target, id, value) => `await ${target}.getByTestId('${id}').fill('${value}')`,
@@ -21,7 +19,7 @@ const KINDS = {
   },
 }
 
-const specText = ({ one, many, fields }) => {
+const specText = ({ one, many, fields }, say) => {
   const [first] = fields
   const page = many.kebab
   const put = (target, scope, field, round) =>
@@ -37,10 +35,10 @@ const specText = ({ one, many, fields }) => {
       KINDS[field.type].value(field, round),
     )
   const lines = (make) => fields.map((field) => `  ${make(field)}`).join('\n')
-  return `import { expect, test } from '${PLAYWRIGHT}'
+  return `import { expect, test } from '@playwright/test'
 import { signUp } from './shared'
 
-test('${one.name} を足して、見て、直して、消す', async ({ page }) => {
+test('${say('genSpecName', { name: one.name })}', async ({ page }) => {
   await signUp(page)
   await page.goto('/${page}')
   await expect(page.getByTestId('${page}-empty')).toBeVisible()
@@ -52,7 +50,7 @@ ${lines((field) => see(field, 1))}
 
   await row.getByTestId('${page}-edit').click()
   ${put('row', 'edit', first, 2)}
-  await row.getByTestId('${page}-save').click()
+  await row.getByTestId('${page}-edit-save').click()
   ${see(first, 2)}
 
   await row.getByTestId('${page}-delete').click()
@@ -63,7 +61,9 @@ ${lines((field) => see(field, 1))}
 `
 }
 
-export const e2eFiles = (m) => [{ path: `${SPEC_DIR}/${m.many.kebab}.spec.ts`, text: specText(m) }]
+export const e2eFiles = (m, say) => [
+  { path: `${SPEC_DIR}/${m.many.kebab}.spec.ts`, text: specText(m, say) },
+]
 
 export const e2eEdits = ({ many }) => [
   edit(

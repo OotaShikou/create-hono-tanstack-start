@@ -31,15 +31,12 @@ const deleteText = ({ one, many }) => `function Delete${one.Pascal}({
   const remove = useDelete${one.Pascal}()
 
   return (
-    <ConfirmBox
-      testId="${many.kebab}-delete"
-      message={t('${many.name}.deleteConfirm')}
-      confirmLabel={t('${many.name}.deleteYes')}
-      pendingLabel={t('${many.name}.deleting')}
-      cancelLabel={t('${many.name}.deleteNo')}
+    <DeleteConfirm
       pending={remove.isPending}
       error={remove.error?.message}
       onCancel={onClose}
+      testId="${many.kebab}-delete"
+      message={t('${many.name}.deleteConfirm')}
       onConfirm={(done) =>
         remove.mutate(id, {
           onSuccess: () => {
@@ -152,7 +149,7 @@ import { useTranslation } from 'react-i18next'
 import { useDelete${one.Pascal}, use${many.Pascal} } from '@app/rpc'
 import { useDisclosure } from '@/lib/disclosure'
 import { notify } from '@/lib/notify'
-import { ConfirmBox } from '@/components/confirm-box'
+import { DeleteConfirm } from '@/components/delete-confirm'
 import { EmptyState } from '@/components/empty-state'
 import { LoadError } from '@/components/load-error'
 import { ${one.Pascal}EditForm, ${one.Pascal}Form } from '@/components/${one.kebab}-form'

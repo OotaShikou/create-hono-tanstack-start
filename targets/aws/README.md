@@ -4,7 +4,16 @@ AWS では、画面と API をまとめたサーバ（Lambda 1 つ）の前に�
 
 作るもの: VPC（公開のサブネットだけ。NAT は作りません）・RDS の PostgreSQL 18（`db.t4g.micro`・20GB）・Secrets Manager の秘密（サーバが起動のときに読む、DB の接続情報とアプリの URL）・Lambda 2 つ（サーバと、控えを取るもの）・API Gateway・CloudFront・SNS・SQS（失敗したものを置くキューつき）・S3。EC2 の見本は、手元でだけ作ります。DB は一緒にできるので、別に用意する必要はありません。
 
-**手元で試す（Floci）**: 日々の開発は `pnpm dev` で、Floci は、AWS に公開した形を手元で確かめるときに使います。[Floci](https://floci.io/floci/) は、AWS の代わりを手元で動かす道具です（無料で、登録は要りません）。本番と同じ `infra/` を、そのまま手元に載せられます。用意するものは、Docker（Docker Desktop など）だけで、`terraform` も `aws` のコマンドも、PC には入れず、Docker の中のものを使います（AI が、手元の Docker の中だけで、インフラを作って・直して・確かめられるようにするための形です）。
+**手元の DB（Floci の RDS）**: `pnpm dev` は、手元の Floci（AWS の代わりを手元で動かす道具。くわしくは、下の「手元で試す（Floci）」）を Docker で起こして、その中の RDS（PostgreSQL）につなぎ、画面と API を動かします。Docker（Docker Desktop など）が要ります。
+
+- 初回の `pnpm dev` は、手元の AWS に何も載っていないので、`pnpm deploy:aws:local` と同じこと（画面とサーバのビルド → Terraform で公開）を先にします。2 分ほど（Docker のイメージを手元に取るときは、さらに数分）かかります。載っているあとの `pnpm dev` は、何も載せ直さず、数秒で起きます
+- `pnpm dev` を止めても、Floci は動いたままです（次の `pnpm dev` を速くするため）。Floci だけを止めるなら `docker compose -f compose.aws.yaml stop floci` で、止めても、次の `pnpm dev` が起こし直し、RDS もデータも戻ります（十数秒）。載せたものごと消して空に戻すのは `pnpm destroy:aws:local` です（アカウントやメモも消えます）
+- DB の接続の情報は、Lambda と同じ Secrets Manager のサーバの秘密から `pnpm dev` が読み、`DATABASE_URL` にして API に渡します（値は画面に出ません）。`pnpm db:migrate` と `pnpm db:studio` も、この RDS が相手です。環境に `DATABASE_URL` があっても、手元の RDS の値で置き換えるので、上の「表を変えたとき」の最後の文（`DATABASE_URL='<公開先の接続文字列>' pnpm db:migrate`）は、AWS では使えません（本物の RDS には、Lambda が起動のときに当てます）
+- Lambda が使う RDS と同じものなので、`pnpm dev` で作ったアカウントやメモは、手元の Lambda からも見えます。migration は、`pnpm dev` と Lambda のどちらが先でも、壊れません（同じ記録の表を使い、当たっているものは当て直さないため）
+- `pnpm dev` で動くのは、画面と API だけです。Lambda に載っている側（`apps/server/src` と `infra/`）を変えたときは、`pnpm deploy:aws:local` で載せ直します
+- Floci を用意できないとき（Docker が動いていない・番号がほかで使われている）は、分かる文を出して止まります。直したら、もう一度 `pnpm dev` を流します
+
+**手元で試す（Floci）**: Lambda に載せた形（CloudFront → API Gateway → Lambda）を手元で確かめるときは、`pnpm deploy:aws:local` を使います。[Floci](https://floci.io/floci/) は、AWS の代わりを手元で動かす道具です（無料で、登録は要りません）。本番と同じ `infra/` を、そのまま手元に載せられます。用意するものは、Docker（Docker Desktop など）だけで、`terraform` も `aws` のコマンドも、PC には入れず、Docker の中のものを使います（AI が、手元の Docker の中だけで、インフラを作って・直して・確かめられるようにするための形です）。
 
 1. `pnpm deploy:aws:local` を流します。Floci を起こし、画面とサーバのビルド → Terraform で公開、の順に進みます
 2. 終わりに `手元の AWS に載せました: http://….cloudfront.localhost.floci.io:4566` と出ます。この URL をブラウザで開き、ログインの画面の「はじめての方は、アカウントを作る」から、メールアドレスとパスワードでアカウントを作って入ります（押す順は、上の「手元で動かす」と同じです）
@@ -13,8 +22,9 @@ AWS では、画面と API をまとめたサーバ（Lambda 1 つ）の前に�
 
 - `pnpm tf:local <引数>`: 手元の Floci に向けて、`terraform <引数>` をそのまま流します（`plan`・`apply`・`destroy`・`state list`・`output`・`fmt`・`validate` など）
 - `pnpm aws:local <引数>`: 手元の Floci に向けて、`aws <引数>` をそのまま流します（`sqs list-queues`・`logs tail <ログのグループ> --since 10m`・`s3 ls` など）
+- `pnpm e2e:web`: 手元の AWS を用意してから、画面の通し検証を、手元の `pnpm dev`（Floci の RDS が相手）に対して流します（用意の時間が、通し検証の待ち時間に入らないようにするためです）
 - `pnpm e2e:aws`: 手元に載せたものに、通し検証を流します（`e2e/web` の確かめと、知らせの流れ・EC2 の見本の確かめ）
-- `pnpm destroy:aws:local`: 手元のものを、全部消します（Floci・状態・Floci が起こしたコンテナとボリュームとネットワーク）。次の `pnpm deploy:aws:local` は、空からになります
+- `pnpm destroy:aws:local`: 手元のものを、全部消します（Floci・状態・Floci が起こしたコンテナとボリュームとネットワーク）。次の `pnpm dev` や `pnpm deploy:aws:local` は、空からになります。RDS の中身（`pnpm dev` で作ったアカウントやメモ）も消えます
 
 **AI にインフラを作らせる・直させるとき**: 手元のコマンドは、にせの認証情報と Floci の場所しか持たないので、本物の AWS には届きません。例として、SQS のキューを 1 つ足して、見て、消します。
 
@@ -61,9 +71,9 @@ EC2 の見本を外すとき（`terraform` は 2 つ［インスタンスとセ�
 
 手元で試すときに知っておくこと:
 
-- 時間の目安: 空からの `pnpm deploy:aws:local` は、イメージが手元にあれば 2 分ほど（37 個を作ります）、コードだけを変えたときは 20 秒ほど、`pnpm e2e:aws` は 10 秒ほどです。初めての PC では、Floci と、Lambda・PostgreSQL・Terraform・AWS CLI などの Docker イメージ（合わせて 2GB ほど）を取るので、回線によって数分かかります。SQS のキューは作るのに 25 秒・消すのに 40 秒ほど（SNS から受けるキューは 50 秒ほど）、RDS は 80 秒ほど、CloudFront は 30 秒ほど、Lambda のコードの入れかえは 6 秒ほどかかるので、止まったように見えても待ちます
+- 時間の目安: 空からの `pnpm deploy:aws:local` は、イメージが手元にあれば 2 分ほど（37 個を作ります。初回の `pnpm dev` も、同じ用意をするので、同じ時間です）、コードだけを変えたときは 20 秒ほど、`pnpm e2e:aws` は 10 秒ほどです。初めての PC では、Floci と、Lambda・PostgreSQL・Terraform・AWS CLI などの Docker イメージ（合わせて 2GB ほど）を取るので、回線によって数分かかります。SQS のキューは作るのに 25 秒・消すのに 40 秒ほど（SNS から受けるキューは 50 秒ほど）、RDS は 80 秒ほど、CloudFront は 30 秒ほど、Lambda のコードの入れかえは 6 秒ほどかかるので、止まったように見えても待ちます
 - Floci の版は `compose.aws.yaml` で 2.7.0 に、Lambda の実行環境は `infra/locals.tf` の `lambda_runtime`（`nodejs26.x`）に決めてあります
-- 手元用の秘密の値は、リポジトリの一番上の `.env.aws.local` に、Terraform の変数の名前（`TF_VAR_…`）のまま入ります（git には入らず、`pnpm dev` が読む `.env` とは別のファイル）。無ければ `pnpm deploy:aws:local` が作るので、取ってきた直後は先にそれを流します（先に `pnpm tf:local` を流すと、Docker Compose が `.env.aws.local` を読み込めない〔`Failed to load`〕と言って止まります）
+- 手元用の秘密の値は、リポジトリの一番上の `.env.aws.local` に、Terraform の変数の名前（`TF_VAR_…`）のまま入ります（git には入らず、`pnpm dev` が読む `.env` とは別のファイル）。無ければ `pnpm dev` か `pnpm deploy:aws:local` が作るので、取ってきた直後は先にどちらかを流します（先に `pnpm tf:local` を流すと、Docker Compose が `.env.aws.local` を読み込めない〔`Failed to load`〕と言って止まります）
 - 手元でも、CloudFront → API Gateway → Lambda を通ります（CloudFront の名前は、公開の DNS が `127.0.0.1` を返すことに頼っています）
 - 権限（IAM）は、手元でも確かめます。Lambda の役割に、S3 への書き込みと SNS への送信の権限が無いと、本物の AWS と同じ名前で断られます（SNS は `AuthorizationError`〔403〕、S3 は `AccessDenied`。Lambda のログに出ます）。Terraform と `aws` のコマンド（にせの認証情報）は、権限で止められません
 - Terraform の状態は、Floci の S3（バケット `terraform-state`）に置くので、Floci を空にすると、状態も一緒に消えます
@@ -72,9 +82,9 @@ EC2 の見本を外すとき（`terraform` は 2 つ［インスタンスとセ�
 - 黙って通るところがあります。SNS への送信は、受け取り手（購読）が無くても成功します（気づけるのは `pnpm e2e:aws`）。CloudFront の `redirect-to-https` は、手元では http のまま応えます
 - Floci は 4566 番・7001〜7099 番・2200〜2203 番・4500 番（画面）を使い、ECR のリポジトリを作ると 5100 番も使うので、ほかのプロジェクトの Floci や LocalStack と同時には起こせません（ECR の登録所のコンテナは、リポジトリを消しても、Floci を止めても動いたままで、`pnpm destroy:aws:local` で消えます）。どれも、この PC の中（`127.0.0.1`）からだけ届きます（Floci は Docker を操作できるので、同じネットワークのほかの機器には開けません）
 - 同じ値が 2 か所にあるものがあります。状態のバケット名（`terraform-state`）・4566 番・名前空間（Docker のリソースに付く印。プロジェクトの名前）は、`compose.aws.yaml` と `tools/aws-local.mjs` に、EC2 の見本の 2203 番は、`compose.aws.yaml` と `e2e/aws/ec2-example.spec.ts` にあります。変えるときは、両方を直します
-- 片付けは `pnpm destroy:aws:local` です。`docker compose -f compose.aws.yaml down -v` だけでは、道具のコンテナのボリューム 2 つ・RDS のボリューム・EC2 の見本のコンテナ・Floci が作ったネットワークの 5 つ（ECR を使ったあとは、ECR の登録所のコンテナとボリュームも）が残ります。Floci だけを止めるなら `docker compose -f compose.aws.yaml down` で（載せたものは残ります）、`pnpm deploy:aws:local` で 20 秒ほどで起こし直せます
+- 片付けは `pnpm destroy:aws:local` です。`docker compose -f compose.aws.yaml down -v` だけでは、道具のコンテナのボリューム 2 つ・RDS のボリューム・EC2 の見本のコンテナ・Floci が作ったネットワークの 5 つ（ECR を使ったあとは、ECR の登録所のコンテナとボリュームも）が残ります。Floci だけを止めるなら `docker compose -f compose.aws.yaml down` で（載せたものは残ります）、`pnpm dev` か `pnpm deploy:aws:local` で起こし直せます（`pnpm deploy:aws:local` なら 20 秒ほどです）
 - Floci の画面（Web コンソール）で、作ったもの（Lambda・SQS・SNS・S3・RDS・EC2・CloudFront など）の一覧が見えます。`http://localhost:4566/_floci/ui` を 1 回開くと、画面のコンテナ（`floci/floci-ui`。133MB ほど。無ければ、はじめて開くときに取ります）が起き、`http://localhost:4500` で開けます。開くときだけ、フォントを取りに `fonts.googleapis.com` と `fonts.gstatic.com` にもつながります。認証は無く、作る・消す・直すもできてしまい、Terraform の状態と食い違うので、見るためだけに使い、変えるときは `infra/` を直します（Floci を止めると、一緒に消えます）
-- 作ったものの名前は、`pnpm tf:local output`（`domain`・`notes_bucket`・`server_log_group`）で見つけます。控えを置くバケット（`notes_bucket`）の中は `pnpm aws:local s3 ls --recursive s3://<バケットの名前>` で見ます（メモを作ると、`notes/<id>.json` が入ります）
+- 作ったものの名前は、`pnpm tf:local output`（`domain`・`notes_bucket`・`server_log_group`・`server_secret`）で見つけます。控えを置くバケット（`notes_bucket`）の中は `pnpm aws:local s3 ls --recursive s3://<バケットの名前>` で見ます（メモを作ると、`notes/<id>.json` が入ります）
 - 動かないときは、`docker compose -f compose.aws.yaml logs floci` を見ます。Lambda のログは `pnpm aws:local logs tail <ログのグループ> --since 10m` で読めます（サーバは `/aws/lambda/<アプリの名前>-server`、控えを取る Lambda は `/aws/lambda/<アプリの名前>-notes-worker`。一覧は `pnpm aws:local logs describe-log-groups`。どちらも、うまくいっているときは何も出しません）
 - 手元で確かめられるのは、定義が通ることと、動くことまでです。料金と、本物の CloudFront・RDS の動きは、本物の AWS で確かめます（Lambda と EC2 の見本は、arm64 のものを動かします）
 
@@ -99,7 +109,7 @@ EC2 の見本を外すとき（`terraform` は 2 つ［インスタンスとセ�
 **AWS での DB**: RDS の PostgreSQL です（`infra/database.tf` で、サーバと一緒に作ります）。接続の情報（ホスト・利用者・パスワード）は Secrets Manager の秘密に入り、Lambda が起動のときに読みます。Lambda に渡すのは秘密の場所（`SERVER_SECRET_ARN`）だけなので、`.env.aws` に DB の接続文字列は要りません。
 
 - migration は、Lambda が起動のときに当てます（`apps/api/migrations/` をサーバと一緒に束ねます）。何台かが同時に起きても、PostgreSQL のロック（advisory lock）で 1 台ずつ当てるので、壊れません
-- 表を変えたら、`pnpm db:generate` → 中身を読んでコミット → `pnpm deploy:aws` の順です。新しい Lambda が最初に動くときに当たります。そのとき古い Lambda がまだ動いていることがあるので、列を消す・名前を変える変更は、2 回に分けて公開します
+- 表を変えたら、`pnpm db:generate` → 中身を読んでコミット → 手元は次の `pnpm dev`（手元の RDS に当たります）→ `pnpm deploy:aws` の順です。本物の RDS には、新しい Lambda が最初に動くときに当たります。そのとき古い Lambda がまだ動いていることがあるので、列を消す・名前を変える変更は、2 回に分けて公開します
 - Lambda は、動いている入れ物 1 つにつき、DB への接続を 2 本まで持ちます（1 本は、migration の排他に使います）。同時に動く Lambda の数 × 2 が、インスタンスの大きさで決まる DB の接続の上限を超えないようにします
 - 本物の DB への接続は TLS で、証明書を検証します。Node.js 20 以降の Lambda は、環境変数 `NODE_EXTRA_CA_CERTS=/var/runtime/ca-cert.pem` を入れないと、RDS の証明書（Amazon のもの）を読まないので、`infra/server.tf` で入れています。手元の Floci では、TLS を使いません
 
@@ -108,4 +118,4 @@ EC2 の見本を外すとき（`terraform` は 2 つ［インスタンスとセ�
 - 守りは、本物の DB への接続を TLS に限り、Lambda が証明書を検証することと、パスワードが Terraform の作る 30 文字のでたらめな値で、Secrets Manager の秘密と状態にしか無いことです。ただ、ポートが開いているので、閉じた置き方よりは、パスワードの総当たりに向き合います
 - 閉じた置き方にするときは、`infra/` で、DB を外から届かないサブネットに置き、`publicly_accessible` と 5432 番の許可を外し、Lambda を同じ VPC に入れます。そのうえで、Lambda から外（Secrets Manager・Google・GitHub）へ出る道（NAT か、VPC エンドポイント）が要ります
 
-**確かめていないこと**: 本物の AWS への公開そのもの（上の「本番に公開する」）。本物の AWS で、ログを書く権限が無いときの Lambda の動き・`NODE_ENV = "production"` を足したときの回数の制限と `X-Forwarded-For`。同じ名前の最後のスナップショットがあるときに、片付けが止まるか（手元の Floci は最後のスナップショットを作らないので、手元でも本物でも）。手元の CloudFront のキャッシュの動き。手元の権限（IAM）は、上の S3 と SNS の 2 つのほかの権限や条件の組み合わせ。Apple Silicon の Mac と Docker Desktop のほか（Intel の Mac・Windows・Linux）。初めての PC で Docker のイメージを取る時間（確かめた PC には、Floci の画面のものも含めて、イメージがあったため）。
+**確かめていないこと**: 本物の AWS への公開そのもの（上の「本番に公開する」）。本物の AWS で、ログを書く権限が無いときの Lambda の動き・`NODE_ENV = "production"` を足したときの回数の制限と `X-Forwarded-For`。同じ名前の最後のスナップショットがあるときに、片付けが止まるか（手元の Floci は最後のスナップショットを作らないので、手元でも本物でも）。手元の CloudFront のキャッシュの動き。手元の権限（IAM）は、上の S3 と SNS の 2 つのほかの権限や条件の組み合わせ。Apple Silicon の Mac と Docker Desktop のほか（Intel の Mac・Windows・Linux）。初めての PC で Docker のイメージを取る時間（確かめた PC には、Floci の画面のものも含めて、イメージがあったため。初回の `pnpm dev` も同じです）。手元の AWS が無い状態で、`pnpm dev` と `pnpm db:studio` のように 2 つのコマンドを同時に流したとき（どちらも用意を始めて、片方が Terraform の鍵で止まる見込みです）。

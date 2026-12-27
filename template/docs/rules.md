@@ -14,13 +14,12 @@
 
 - `tools/ts-diagnostic-filter` … エディタで TS2589 だけを隠す tsserver プラグイン（tsc の結果は変えない）
 - `tools/ensure-env.mjs` … 手元用の秘密のファイル（git に入らない）が無ければ、`pnpm dev` の前に作る
-- `tools/g.mjs`・`tools/g/` … `pnpm g crud` の本体。表から画面までを、見本のメモと同じ形で出す（README の「作り足すとき」）
 
 ## サーバ（`apps/api`）
 
 - **API は 3 層に分ける。** `models/<entity>.ts` は DB の読み書きと判定だけ（DB に触るのはここだけ。`noteModel(db)` のように関数の束を返し、クラスは使わない）、`resources/<entity>.ts` は API に出す形だけ、`routes/<name>.ts` は zod で確かめ、model を `c.var.di.get('notes')` で受け取って呼び、resource を `c.json` するだけ（境目を越える import は ESLint が止める）。ステータスコードの分岐は routes に置く（RPC クライアントの型になるため）。
 - **新しい API は、README の「作り足すとき」の「API を足す」の順に足す**（model → `src/container.ts` → resource → route → `src/index.ts` の `.route()` → `packages/rpc` のフックと export）。
-- **一覧・足す・直す・消すの CRUD は、手で書く前に `pnpm g crud <名前> <項目>:<型> …`。** 表・migration・API・フック・画面・E2E（`e2e/web/`）を、見本のメモと同じ形で出す。型は `string`・`text`・`integer`・`boolean` の 4 つで、項目は全部必須。任意の項目・ほかの型・ナビへのリンクは、出たコードを直す（README の「作り足すとき」）。
+- **一覧・足す・直す・消すの CRUD は、手で書く前に `pnpm g crud <名前> <項目>:<型> …`。** 表・migration・API・フック・画面・E2E（`e2e/web/`）を、見本のメモと同じ形と同じ共通の部品で出す（道具は、アプリの中でなく、`create-hono-tanstack-start` のパッケージの中）。型は `string`・`text`・`integer`・`boolean` の 4 つで、項目は全部必須。任意の項目・ほかの型・ナビへのリンクは、出たコードを直す（README の「作り足すとき」）。
 - **依存（model・外の API を呼ぶ部品など）は `apps/api/src/container.ts` の 1 か所に登録し、ルートでは `c.var.di.get('…')` で受け取る**（[InferDI](https://inferdi.com)。README の「作り足すとき」の「依存を足す」）。モジュールの一番上で、`env` や `db` を持つ部品を作らない。リクエストではない入口（定期実行など）は、`openScope(env)` で自分でスコープを開き、終わったら `await scope.dispose()` で閉じる。
 - **model の `where` に `undefined` を渡さない（Drizzle の RQB v2）。** 型は通るのに、実行時に `Unexpected 'undefined' in filter value` で落ちる（`where: undefined` も）。条件を飛ばすなら `drizzle-orm` の `EmptyFilter`（`where: { id: id ?? EmptyFilter }`）か、条件の形ごと分ける（`EmptyFilter` は全部を返すので、利用者ごとの絞り込みには使わない）。
 - **ログインが要るルートは `requireUser`（`apps/api/src/user.ts`）を通す。** 利用者ごとのデータは、model に利用者の id を渡して絞り、ほかの人のものは、あることを知らせずに 404 を返す。新しいルートは、ログインなしで 401 になることを `e2e/web/guard.spec.ts` に足す。
@@ -67,7 +66,7 @@
 
 画面（`apps/web/src`）を作る・直す前に、README の「画面の共通の部品」を読む。同じ役の部品を新しく作らない。
 
-部品: `useOnce`・`SubmitButton`・`FormField`・`useFormError`・`notify`・`INLINE_ERROR`・`ConfirmBox`・`useDisclosure`・`useDiscardGuard`・`DiscardConfirm`・`EmptyState`・`RowsPlaceholder`・`ErrorText`・`LoadError`・`Loading`・`pressed`・`titleMeta`・`useDocumentTitle`・`AppBrand`・`APP_MARK_HREF`・`PAGE_WIDTH`・`TEXT_LINK`
+部品: `useOnce`・`SubmitButton`・`FormField`・`useFormError`・`notify`・`INLINE_ERROR`・`ConfirmBox`・`useDisclosure`・`useDiscardGuard`・`DiscardConfirm`・`useDraft`・`DraftForm`・`DeleteConfirm`・`EmptyState`・`RowsPlaceholder`・`ErrorText`・`LoadError`・`Loading`・`pressed`・`titleMeta`・`useDocumentTitle`・`AppBrand`・`APP_MARK_HREF`・`PAGE_WIDTH`・`TEXT_LINK`
 パスワード欄は `PasswordInput`。
 
 - **書き込みの送信は `useOnce`（`lib/once.ts`）で包む。** TanStack Query の `isPending` は次の描画まで true にならず、素早い 2 回目の押下や Enter の連打で、2 回送られる。

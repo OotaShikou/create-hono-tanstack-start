@@ -1,4 +1,4 @@
-import { accessOf, edit, importFrom } from './code.mjs'
+import { accessOf, edit, importFrom } from '../code.mjs'
 
 const INDEX = 'packages/rpc/src/index.ts'
 

@@ -62,45 +62,42 @@ const fieldOf = (spec, owner) => {
   return { ...cases, type, spec, column, shaped, ...limitsOf(owner, { ...cases, type }) }
 }
 
-const fieldProblem = ({ spec, name, type, shaped }, before) => {
-  if (!shaped) return `${spec} は、<名前>:<型> の形ではありません`
+const fieldProblem = ({ spec, name, type, shaped }, before, say) => {
+  if (!shaped) return say('genBadShape', { spec })
   if (!SHAPE.test(name) || RESERVED.includes(name) || TAKEN_FIELDS.includes(name))
-    return `${name} は、項目の名前に使えません（予約語か、もう列がある id・createdBy・createdAt です）`
-  if (!TYPES.includes(type))
-    return `${type} は知らない型です。string・text・integer・boolean のどれかにしてください`
-  if (before.some((field) => field.name === name)) return `項目 ${name} が 2 回あります`
+    return say('genTakenField', { name })
+  if (!TYPES.includes(type)) return say('genBadType', { type })
+  if (before.some((field) => field.name === name)) return say('genTwiceField', { name })
   return null
 }
 
-const problemOf = ({ name, plural, fields }) => {
-  if (!SHAPE.test(name))
-    return '名前は、小文字ではじまる英数字の camelCase にしてください（post・blogPost）'
-  if (!SHAPE.test(plural) || plural === name)
-    return `複数形 ${plural} は、単数形と違う、小文字ではじまる英数字にしてください（--plural で渡せます）`
+const problemOf = ({ name, plural, fields }, say) => {
+  if (!SHAPE.test(name)) return say('genBadName')
+  if (!SHAPE.test(plural) || plural === name) return say('genBadPlural', { plural })
   if ([name, plural].some((word) => RESERVED.includes(word)) || TAKEN_NAMES.includes(name))
-    return `${name} は、名前に使えません（予約語か、すでにある表の名前です）`
-  if (fields.length === 0)
-    return '項目を 1 つ以上、<名前>:<型> の形で渡してください（title:string）'
-  return fields.map((field, at) => fieldProblem(field, fields.slice(0, at))).find(Boolean) ?? null
+    return say('genTakenName', { name })
+  if (fields.length === 0) return say('genNoFields')
+  const problems = fields.map((field, at) => fieldProblem(field, fields.slice(0, at), say))
+  return problems.find(Boolean) ?? null
 }
 
 const readArgs = (args) => {
   try {
-    return parseArgs({ args, allowPositionals: true, options: { plural: { type: 'string' } } })
+    const options = { plural: { type: 'string' }, lang: { type: 'string' } }
+    return parseArgs({ args, allowPositionals: true, options })
   } catch {
     return null
   }
 }
 
-export const parse = (args) => {
+export const parse = (args, say) => {
   const parsed = readArgs(args)
-  if (parsed === null)
-    return { problem: '引数の形が違います。使えるオプションは --plural <複数形> だけです' }
+  if (parsed === null) return { problem: say('genBadArgs') }
   const [name = '', ...specs] = parsed.positionals
   const plural = parsed.values.plural ?? pluralOf(name)
   const one = casesOf(name)
   const fields = specs.map((spec) => fieldOf(spec, one.SCREAMING))
-  const problem = problemOf({ name, plural, fields })
+  const problem = problemOf({ name, plural, fields }, say)
   if (problem) return { problem }
   return {
     model: {

@@ -14,13 +14,12 @@ Read "Everywhere" and only the sections for the part you touch. Procedures and d
 
 - `tools/ts-diagnostic-filter` … a tsserver plugin that hides only TS2589 in the editor (it does not change tsc's results)
 - `tools/ensure-env.mjs` … creates the local secrets file (not tracked by git) before `pnpm dev` if it is missing
-- `tools/g.mjs` and `tools/g/` … the body of `pnpm g crud`; it creates everything from the table to the screen in the same shape as the sample notes (README, under "Adding features")
 
 ## Server (`apps/api`)
 
 - **Split the API into three layers.** `models/<entity>.ts` does only database reads, writes, and predicates (the only place that touches the database; like `noteModel(db)`, it returns an object of functions; no classes), `resources/<entity>.ts` holds only the shape the API exposes, and `routes/<name>.ts` only validates with zod, receives the model with `c.var.di.get('notes')`, calls it, and returns the resource with `c.json` (ESLint stops imports that cross these boundaries). Branch on status codes in routes (because they become the types of the RPC client).
 - **Add a new API in the order of "Add an API" under "Adding features" in the README** (model → `src/container.ts` → resource → route → `.route()` in `src/index.ts` → hooks and export in `packages/rpc`).
-- **For a CRUD feature (list, add, edit, delete), run `pnpm g crud <name> <field>:<type> …` before writing it by hand.** It creates the table, migration, API, hooks, screen, and E2E test (`e2e/web/`) in the same shape as the sample notes. There are four types, `string`, `text`, `integer`, and `boolean`, and every field is required. Fix the generated code for optional fields, other types, and a navigation link (README, under "Adding features").
+- **For a CRUD feature (list, add, edit, delete), run `pnpm g crud <name> <field>:<type> …` before writing it by hand.** It creates the table, migration, API, hooks, screen, and E2E test (`e2e/web/`) in the same shape as the sample notes, with the same shared parts (the generator is in the `create-hono-tanstack-start` package, not in the app). There are four types, `string`, `text`, `integer`, and `boolean`, and every field is required. Fix the generated code for optional fields, other types, and a navigation link (README, under "Adding features").
 - **Register dependencies (models, things that call external APIs, and so on) in one place, `apps/api/src/container.ts`, and receive them in routes with `c.var.di.get('…')`** ([InferDI](https://inferdi.com); README, under "Add a dependency" in "Adding features"). Do not create anything that holds `env` or `db` at the top level of a module. An entry point that is not a request (a scheduled job, for example) opens a scope itself with `openScope(env)` and closes it with `await scope.dispose()` when it is done.
 - **Do not pass `undefined` to a model's `where` (Drizzle RQB v2).** It passes the type check but fails at run time with `Unexpected 'undefined' in filter value` (`where: undefined` fails too). To skip a condition, use `EmptyFilter` from `drizzle-orm` (`where: { id: id ?? EmptyFilter }`) or branch on the shape of the whole condition (`EmptyFilter` returns everything, so never use it for per-user filtering).
 - **Routes that require sign-in go through `requireUser` (`apps/api/src/user.ts`).** Narrow per-user data by passing the user's id to the model, and return 404 for someone else's data, without revealing that it exists. For a new route, add a check to `e2e/web/guard.spec.ts` that it returns 401 without signing in.
@@ -67,7 +66,7 @@ Read "Everywhere" and only the sections for the part you touch. Procedures and d
 
 Before you build or change a screen (`apps/web/src`), read "Shared UI components" in the README. Do not build a new component for a role that one of these already plays.
 
-Components: `useOnce`, `SubmitButton`, `FormField`, `useFormError`, `notify`, `INLINE_ERROR`, `ConfirmBox`, `useDisclosure`, `useDiscardGuard`, `DiscardConfirm`, `EmptyState`, `RowsPlaceholder`, `ErrorText`, `LoadError`, `Loading`, `pressed`, `titleMeta`, `useDocumentTitle`, `AppBrand`, `APP_MARK_HREF`, `PAGE_WIDTH`, `TEXT_LINK`
+Components: `useOnce`, `SubmitButton`, `FormField`, `useFormError`, `notify`, `INLINE_ERROR`, `ConfirmBox`, `useDisclosure`, `useDiscardGuard`, `DiscardConfirm`, `useDraft`, `DraftForm`, `DeleteConfirm`, `EmptyState`, `RowsPlaceholder`, `ErrorText`, `LoadError`, `Loading`, `pressed`, `titleMeta`, `useDocumentTitle`, `AppBrand`, `APP_MARK_HREF`, `PAGE_WIDTH`, `TEXT_LINK`
 Password fields use `PasswordInput`.
 
 - **Wrap write submissions in `useOnce` (`lib/once.ts`).** TanStack Query's `isPending` does not become true until the next render, so a quick second press or repeated Enter sends twice.

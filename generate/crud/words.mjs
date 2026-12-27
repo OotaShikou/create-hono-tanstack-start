@@ -1,30 +1,8 @@
-import { edit } from './code.mjs'
+import { edit } from '../code.mjs'
 
 const FIXED = {
-  ja: {
-    add: '追加',
-    adding: '追加しています…',
-    cancel: 'やめる',
-    edit: '編集',
-    save: '保存',
-    saving: '保存しています…',
-    delete: '削除',
-    deleteYes: '削除する',
-    deleting: '削除しています…',
-    deleteNo: 'やめる',
-  },
-  en: {
-    add: 'Add',
-    adding: 'Adding…',
-    cancel: 'Cancel',
-    edit: 'Edit',
-    save: 'Save',
-    saving: 'Saving…',
-    delete: 'Delete',
-    deleteYes: 'Delete',
-    deleting: 'Deleting…',
-    deleteNo: 'Cancel',
-  },
+  ja: { edit: '編集', delete: '削除' },
+  en: { edit: 'Edit', delete: 'Delete' },
 }
 
 const NAMED = {

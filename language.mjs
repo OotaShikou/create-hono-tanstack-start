@@ -56,7 +56,7 @@ export const MESSAGES = {
     askDockerDb: '手元の PostgreSQL はどう動かしますか？',
     askExpo: 'Expo（スマホアプリ）も入れますか？',
     deployCloudflareHint: 'サーバと画面を Workers に出します',
-    deployAwsHint: 'CloudFront + API Gateway + Lambda + RDS',
+    deployAwsHint: 'CloudFront + API Gateway + Lambda + RDS。手元では Docker が要ります',
     deployNodeLabel: 'Node.js のサーバ',
     deployNodeHint: 'Docker。自分のサーバや VPS に',
     awsNeedsPostgres: 'SQLite では選べません。PostgreSQL だけです',
@@ -66,7 +66,7 @@ export const MESSAGES = {
     dbSqliteNodeHint: 'libSQL。ファイルか、Turso など',
     dockerDbPgliteHint: '既定。何も入れずに動きます',
     dockerDbDockerHint: 'Docker が要ります',
-    dbIsRds: 'DB は RDS の PostgreSQL です',
+    dbIsRds: 'DB は RDS の PostgreSQL です（手元では、Docker の Floci の RDS を使います）',
     dbIsPostgresForDockerDb:
       'DB は PostgreSQL にします（--docker-db は PostgreSQL のときだけ使えます）',
     choiceDeploy: '公開先: {label}',
@@ -92,6 +92,8 @@ export const MESSAGES = {
     postgresOnlyAws: '--deploy aws は PostgreSQL（RDS）で動かします',
     postgresOnlyDockerDb: '--docker-db は手元の PostgreSQL を Docker で動かします',
     postgresOnly: '{reason}。--db sqlite とは一緒に使えません',
+    awsDockerDb:
+      '--docker-db は手元の PostgreSQL を Docker で動かします。--deploy aws の手元の DB は Floci の RDS（PostgreSQL）なので、一緒には使えません',
     badPlatformName:
       '--platform には、プラットフォームの Worker の名前の頭（小文字の英数字とハイフン。{max} 字まで）を指定してください（{value}）',
     platformOnly:
@@ -124,6 +126,8 @@ export const MESSAGES = {
       'DB は PostgreSQL です。手元では、何も入れずに動く PostgreSQL（PGlite）が pnpm dev と一緒に起きます。',
     dbDocker:
       'DB は PostgreSQL です。手元では、Docker の PostgreSQL（compose.dev.yaml）が pnpm dev と一緒に起きます（Docker が要ります）。',
+    dbFloci:
+      'DB は PostgreSQL です。手元では、Docker の Floci の RDS（PostgreSQL）につなぎます。pnpm dev が Floci を起こします（Docker が要ります。初回は 2〜3 分かかります）。',
     dbSqliteD1: 'DB は SQLite（D1）です。',
     dbSqliteLibsql: 'DB は SQLite（libSQL）です。',
     dbStudio: 'DB の中身は pnpm db:studio で見られます。',
@@ -139,7 +143,7 @@ export const MESSAGES = {
     deployCloudflareDatabaseUrl:
       '先に apps/api/.env.deploy の DATABASE_URL に、公開先の PostgreSQL の接続文字列を書きます。',
     deployAwsLocal:
-      'AWS の手元（Floci）で試すには、Docker を動かして pnpm deploy:aws:local を実行します。',
+      'AWS の手元（Floci）で、Lambda に載せた形を試すには、pnpm deploy:aws:local を実行します（pnpm dev で動くのは、画面と API です）。',
     deployAws:
       'AWS に公開するには、.env.aws に TF_STATE_BUCKET と AWS_REGION を書いてから、pnpm deploy:aws を実行します。DB（RDS の PostgreSQL）も一緒にできます。手順は README.md の「AWS に公開する」にあります。',
     deployNode:
@@ -150,9 +154,9 @@ export const MESSAGES = {
 
   フォルダ      作る場所。「.」なら今のフォルダ（空のとき）に作る
   --lang        言語。ja（日本語）か en（English）。作るアプリの説明書きと、コードの中の文も、この言語になる。決めないと、対話のときは最初に聞き、--yes や端末につながっていないときは、パソコンの言語の設定で決める（ja で始まれば日本語、それ以外は英語）
-  --deploy      どこにデプロイするか。cloudflare（既定）・aws（CloudFront + API Gateway + Lambda + RDS）・node（Node.js のサーバ。Docker）。選んだ 1 つに合うものだけを作る
+  --deploy      どこにデプロイするか。cloudflare（既定）・aws（CloudFront + API Gateway + Lambda + RDS。手元の開発は、Docker の Floci の RDS）・node（Node.js のサーバ。Docker）。選んだ 1 つに合うものだけを作る
   --db          DB の種類。postgres（既定）か sqlite（cloudflare では D1、node では libSQL）。aws は postgres（RDS）だけ
-  --docker-db   手元の PostgreSQL を Docker で動かす（既定は、何も入れずに動く PGlite）。postgres のときだけ
+  --docker-db   手元の PostgreSQL を Docker で動かす（既定は、何も入れずに動く PGlite）。postgres のときだけ（aws は、手元も Floci の RDS なので付けられません）
   --no-expo     スマホアプリ（Expo）を入れない
   --expo        スマホアプリ（Expo）を入れる（既定）
   --platform    ログインを自分で持たず、共通のログインと課金を持つプラットフォームに聞くアプリを作る。<名前> は、プラットフォームの Worker の名前の頭（<名前>-api・<名前>-web）。cloudflare・sqlite・スマホなしでだけ使える（聞かずに、この組み合わせにする）
@@ -165,14 +169,58 @@ export const MESSAGES = {
   2. 作るフォルダの名前
   3. どこにデプロイしますか？ Cloudflare（既定）・AWS・Node.js のサーバ
   4. DB はどうしますか？ PostgreSQL か SQLite（AWS は PostgreSQL だけなので聞きません）
-  5. 手元の PostgreSQL はどう動かしますか？ PGlite か Docker（PostgreSQL のとき）
+  5. 手元の PostgreSQL はどう動かしますか？ PGlite か Docker（PostgreSQL のとき。AWS は、手元も Floci の RDS なので聞きません）
   6. Expo（スマホアプリ）も入れますか？
 --yes か、端末につながっていないときは、聞かずに既定（Cloudflare・PostgreSQL・PGlite・Expo あり）で作ります。
 
 作ると、pnpm install まで流します。対話のときは、そのまま手元で起動する（pnpm dev）かを聞きます。
-公開は、cloudflare なら pnpm deploy:cf、aws なら pnpm deploy:aws（手元の Floci で試すのは pnpm deploy:aws:local。Docker が要ります。DB の RDS は公開のときに一緒にできます）、node なら pnpm build:node のあと pnpm start です。`,
+公開は、cloudflare なら pnpm deploy:cf、aws なら pnpm deploy:aws（手元の Floci で試すのは pnpm deploy:aws:local。Docker が要ります。DB の RDS は公開のときに一緒にできます）、node なら pnpm build:node のあと pnpm start です。
+
+作ったアプリの中で機能を足すには、create-hono-tanstack-start g crud …（アプリの中では pnpm g crud …）を流します。使い方は、create-hono-tanstack-start g だけで出ます。フォルダの名前を g にして作るときは、./g と書いてください。`,
     templateConflict: 'テンプレートの誤り: {path} は、すでにあるファイルに重なります',
     templateMissingPort: 'テンプレートの誤り: {limits} に {name} がありません',
+    genUsage: `使い方: create-hono-tanstack-start g <作るもの> …（作ったアプリの中では、pnpm g <作るもの> …）
+
+作れるもの:
+  crud   一覧・足す・直す・消す を、表から画面と E2E まで、見本のメモと同じ形で作ります
+         pnpm g crud <名前> <項目>:<型> … [--plural <複数形>]
+         例: pnpm g crud post title:string body:text done:boolean count:integer
+         名前: 単数形の英語で、小文字ではじまる camelCase（post・blogPost）
+         型: string（1 行の文字）・text（長い文字）・integer（整数）・boolean（はい・いいえ）。項目は、全部、必須です
+         複数形: 規則（s・ies・es）に合わないときは、--plural で渡します`,
+    genNeedsApp:
+      'アプリの一番上のフォルダ（apps/api/src/limits.ts があるフォルダ）で流してください（いまは {dir}）',
+    genNoOwnLogin:
+      '自前のログインを持つアプリにだけ使えます（--platform で作ったアプリは、ログインがプラットフォームにあるので、使えません）',
+    genUnknownDb:
+      'DB の種類が分かりません。apps/api/src/db/schema/columns.ts が、drizzle-orm/pg-core か drizzle-orm/sqlite-core を読んでいる必要があります',
+    genBadArgs: '引数の形が違います。使えるオプションは --plural <複数形> と --lang だけです',
+    genBadName: '名前は、小文字ではじまる英数字の camelCase にしてください（post・blogPost）',
+    genBadPlural:
+      '複数形 {plural} は、単数形と違う、小文字ではじまる英数字にしてください（--plural で渡せます）',
+    genTakenName: '{name} は、名前に使えません（予約語か、すでにある表の名前です）',
+    genNoFields: '項目を 1 つ以上、<名前>:<型> の形で渡してください（title:string）',
+    genBadShape: '{spec} は、<名前>:<型> の形ではありません',
+    genTakenField:
+      '{name} は、項目の名前に使えません（予約語か、もう列がある id・createdBy・createdAt です）',
+    genBadType: '{type} は知らない型です。string・text・integer・boolean のどれかにしてください',
+    genTwiceField: '項目 {name} が 2 回あります',
+    genExists: '{path} は、すでにあります',
+    genNoPlace:
+      '{path} に、足す場所（{find}）が見つかりません。手で足すなら、{find} の最後の次に、次を足します:\n{text}',
+    genStopped: '何も書かずに止まりました',
+    genCreated: '作りました:',
+    genChanged: '足しました:',
+    genFailed:
+      'うまくいかなかったもの（ファイルは書いてあります。直してから、もう一度流してください）:',
+    genNext: '次にすること:',
+    genNextOpen: '  1. pnpm dev を動かして、画面の /{page} を開きます',
+    genNextText:
+      '  2. 画面の文言は、名前と項目の名前をそのまま使った仮の文です。packages/i18n/src/locales/ja/{name}.ts と en/{name}.ts を直します',
+    genNextNav:
+      '  3. ヘッダーのナビには足していません。リンクが要るときは、apps/web/src/components/app-header.tsx に足します',
+    genNextMobile: '  4. スマホ（apps/mobile）の画面は作っていません',
+    genSpecName: '{name} を足して、見て、直して、消す',
   },
   en: {
     nodeTooOld:
@@ -188,7 +236,7 @@ export const MESSAGES = {
     askDockerDb: 'How do you want to run PostgreSQL locally?',
     askExpo: 'Include Expo (the mobile app)?',
     deployCloudflareHint: 'Deploys the server and the web app to Workers',
-    deployAwsHint: 'CloudFront + API Gateway + Lambda + RDS',
+    deployAwsHint: 'CloudFront + API Gateway + Lambda + RDS. Needs Docker locally',
     deployNodeLabel: 'Node.js server',
     deployNodeHint: 'Docker, on your own server or VPS',
     awsNeedsPostgres: 'Not available with SQLite. PostgreSQL only',
@@ -198,7 +246,7 @@ export const MESSAGES = {
     dbSqliteNodeHint: 'libSQL. A file, Turso, etc.',
     dockerDbPgliteHint: 'Default. Needs no install',
     dockerDbDockerHint: 'Requires Docker',
-    dbIsRds: 'The database is PostgreSQL on RDS',
+    dbIsRds: 'The database is PostgreSQL on RDS (locally, the RDS on Floci in Docker)',
     dbIsPostgresForDockerDb: 'Using PostgreSQL (--docker-db works with PostgreSQL only)',
     choiceDeploy: 'Deploy target: {label}',
     choiceDbPostgres: 'Database: PostgreSQL (locally: {local})',
@@ -223,6 +271,8 @@ export const MESSAGES = {
     postgresOnlyAws: '--deploy aws runs on PostgreSQL (RDS)',
     postgresOnlyDockerDb: '--docker-db runs the local PostgreSQL in Docker',
     postgresOnly: '{reason}, so it cannot be used with --db sqlite',
+    awsDockerDb:
+      '--docker-db runs the local PostgreSQL in Docker. With --deploy aws, the local database is the RDS (PostgreSQL) on Floci, so the two cannot be used together',
     badPlatformName:
       '--platform must be the prefix of the platform Worker names: lowercase letters, digits and hyphens, up to {max} characters (got {value})',
     platformOnly:
@@ -254,6 +304,8 @@ export const MESSAGES = {
       'The database is PostgreSQL. Locally, a PostgreSQL that needs no install (PGlite) starts together with pnpm dev.',
     dbDocker:
       'The database is PostgreSQL. Locally, a PostgreSQL in Docker (compose.dev.yaml) starts together with pnpm dev (Docker is required).',
+    dbFloci:
+      'The database is PostgreSQL. Locally, it connects to the RDS (PostgreSQL) on Floci in Docker, which pnpm dev starts (Docker is required; the first run takes 2 to 3 minutes).',
     dbSqliteD1: 'The database is SQLite (D1).',
     dbSqliteLibsql: 'The database is SQLite (libSQL).',
     dbStudio: 'Browse the database with pnpm db:studio.',
@@ -269,7 +321,8 @@ export const MESSAGES = {
       'To deploy to Cloudflare, run pnpm deploy:cf. The steps are in README.md, under "Deploy to Cloudflare".',
     deployCloudflareDatabaseUrl:
       'First, set DATABASE_URL in apps/api/.env.deploy to the connection string of the deployed PostgreSQL database.',
-    deployAwsLocal: 'To try AWS locally (Floci), start Docker and run pnpm deploy:aws:local.',
+    deployAwsLocal:
+      'To try the Lambda deployment on AWS locally (Floci), run pnpm deploy:aws:local (pnpm dev runs the web app and the API).',
     deployAws:
       'To deploy to AWS, write TF_STATE_BUCKET and AWS_REGION in .env.aws, then run pnpm deploy:aws. It also creates the database (PostgreSQL on RDS). The steps are in README.md, under "Deploy to AWS".',
     deployNode:
@@ -280,9 +333,9 @@ export const MESSAGES = {
 
   folder        Where to create the app. "." means the current folder (it must be empty)
   --lang        Language: ja (Japanese) or en (English). It applies to the prompts, the docs of the new app and the text inside its code. Without it, an interactive run asks first; with --yes or without a terminal, your system language decides (ja if it starts with ja, otherwise en)
-  --deploy      Where to deploy: cloudflare (default), aws (CloudFront + API Gateway + Lambda + RDS) or node (a Node.js server, Docker). Only the files for the chosen deploy target are created
+  --deploy      Where to deploy: cloudflare (default), aws (CloudFront + API Gateway + Lambda + RDS; local development uses the RDS on Floci in Docker) or node (a Node.js server, Docker). Only the files for the chosen deploy target are created
   --db          Database: postgres (default) or sqlite (D1 on cloudflare, libSQL on node). aws supports postgres (RDS) only
-  --docker-db   Run the local PostgreSQL in Docker (default: PGlite, which needs no install). postgres only
+  --docker-db   Run the local PostgreSQL in Docker (default: PGlite, which needs no install). postgres only (not with aws, whose local database is also the RDS on Floci)
   --no-expo     Leave out the mobile app (Expo)
   --expo        Include the mobile app (Expo) (default)
   --platform    Create an app that signs in through a platform (shared sign-in and billing) instead of having its own login. <name> is the prefix of the platform Worker names (<name>-api, <name>-web). Works only with cloudflare, sqlite and no mobile app (those choices are made for you, without asking)
@@ -295,13 +348,59 @@ Run it in a terminal without flags and it asks for whatever the flags did not de
   2. Folder name
   3. Where do you want to deploy? Cloudflare (default), AWS or a Node.js server
   4. Which database? PostgreSQL or SQLite (not asked for AWS, which supports PostgreSQL only)
-  5. How do you want to run PostgreSQL locally? PGlite or Docker (PostgreSQL only)
+  5. How do you want to run PostgreSQL locally? PGlite or Docker (PostgreSQL only; not asked for AWS, whose local database is also the RDS on Floci)
   6. Include Expo (the mobile app)?
 With --yes, or when no terminal is attached, it does not ask and creates the app with the defaults (Cloudflare, PostgreSQL, PGlite, with Expo).
 
 After creating the app it runs pnpm install. In a terminal it then asks whether to start the app locally (pnpm dev).
-To deploy: pnpm deploy:cf on Cloudflare; pnpm deploy:aws on AWS (to try it on a local Floci, run pnpm deploy:aws:local, which needs Docker; the RDS database is created during deployment); pnpm build:node and then pnpm start on a Node.js server.`,
+To deploy: pnpm deploy:cf on Cloudflare; pnpm deploy:aws on AWS (to try it on a local Floci, run pnpm deploy:aws:local, which needs Docker; the RDS database is created during deployment); pnpm build:node and then pnpm start on a Node.js server.
+
+To add a feature inside an app you created, run create-hono-tanstack-start g crud … (pnpm g crud … inside the app). Run create-hono-tanstack-start g alone to see how to use it. To create an app in a folder named g, write ./g.`,
     templateConflict: 'Template error: {path} overlaps an existing file',
     templateMissingPort: 'Template error: {limits} has no {name}',
+    genUsage: `Usage: create-hono-tanstack-start g <what to generate> … (inside an app you created, pnpm g <what to generate> …)
+
+What it can generate:
+  crud   Creates list, add, edit and delete, from the table to the screen and the E2E test, in the same shape as the sample notes
+         pnpm g crud <name> <field>:<type> … [--plural <plural>]
+         Example: pnpm g crud post title:string body:text done:boolean count:integer
+         name: singular, in English, camelCase starting with a lowercase letter (post, blogPost)
+         type: string (one line of text), text (long text), integer (whole number) or boolean (yes or no). Every field is required
+         plural: when the rule (s, ies, es) does not fit, pass it with --plural`,
+    genNeedsApp:
+      'Run this in the top folder of the app (the folder that has apps/api/src/limits.ts). You are in {dir}',
+    genNoOwnLogin:
+      'This works only in apps that have their own sign-in (an app created with --platform signs in through the platform, so it cannot be used there)',
+    genUnknownDb:
+      'Cannot tell which database the app uses. apps/api/src/db/schema/columns.ts must import drizzle-orm/pg-core or drizzle-orm/sqlite-core',
+    genBadArgs:
+      'The arguments are not in the right form. The only options are --plural <plural> and --lang',
+    genBadName:
+      'The name must be camelCase: lowercase letters and digits, starting with a lowercase letter (post, blogPost)',
+    genBadPlural:
+      'The plural {plural} must differ from the singular and use lowercase letters and digits, starting with a lowercase letter (pass it with --plural)',
+    genTakenName:
+      '{name} cannot be used as a name (a reserved word, or the name of a table that already exists)',
+    genNoFields: 'Pass at least one field in the form <name>:<type> (title:string)',
+    genBadShape: '{spec} is not in the form <name>:<type>',
+    genTakenField:
+      '{name} cannot be used as a field name (a reserved word, or a column that already exists: id, createdBy, createdAt)',
+    genBadType: '{type} is not a known type. Use string, text, integer or boolean',
+    genTwiceField: 'The field {name} appears twice',
+    genExists: '{path} already exists',
+    genNoPlace:
+      '{path}: cannot find where to add ({find}). To add it by hand, add the following after the last {find}:\n{text}',
+    genStopped: 'Stopped without writing anything',
+    genCreated: 'Created:',
+    genChanged: 'Changed:',
+    genFailed: 'These failed (the files are already written; fix the cause, then run them again):',
+    genNext: 'Next:',
+    genNextOpen: '  1. Run pnpm dev and open /{page} in the web app',
+    genNextText:
+      '  2. The screen text is a placeholder that reuses the name and the field names as they are. Fix packages/i18n/src/locales/ja/{name}.ts and en/{name}.ts',
+    genNextNav:
+      '  3. It is not added to the header navigation. When you need a link, add it in apps/web/src/components/app-header.tsx',
+    genNextMobile: '  4. No screen is created for the mobile app (apps/mobile)',
+    genSpecName: '{name}: add, view, edit and delete',
   },
 }

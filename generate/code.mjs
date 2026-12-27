@@ -1,7 +1,3 @@
-import { join } from 'node:path'
-
-export const ROOT = join(import.meta.dirname, '..', '..')
-
 export const importFrom = (names, from) =>
   names.length > 0 ? `import { ${names.join(', ')} } from '${from}'\n` : ''
 
