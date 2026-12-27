@@ -15,6 +15,8 @@ pnpm dev
 - 止めるときは、`pnpm dev` を動かしているターミナルで Ctrl+C を押します
 - GitHub から取ってきたあとも、この 2 行で動きます。手元用の秘密の値を入れたファイルは git に入らず、取ってきた直後には無いので、無ければ `pnpm dev` が作ります（公開先の節の「手元で動かすとき」）
 - 同じ PC の別のアプリと番号が重なるときは、`apps/api/src/limits.ts` の `WEB_PORT`（画面）と `API_PORT`（サーバ）を変えます。画面とサーバの番号と、サーバの URL の既定は、この 2 つから決まります。使われている番号のときは、黙ってずれずに、分かる文を出して止まります
+- [cloudflare] `pnpm dev` は、画面が先に起き、サーバ（API）は、手元の DB の用意のあとに起きます。サーバが起きたかは、`http://localhost:<API_PORT の番号>/api/health` が 200 を返すまで待って見ます（それまで、画面からサーバを呼んでも、つながりません）
+- [server] `pnpm dev` は、画面が先に起き、サーバ（API）は、手元の DB の用意のあとに起きます。サーバが起きたかは、`http://localhost:<WEB_PORT の番号>/api/health`（画面と同じ場所）が 200 を返すまで待って見ます（それまで、画面からサーバを呼んでも、つながりません）
 - [server] 例外が 1 つあります。`.env` の `BETTER_AUTH_URL` に書いてある番号は、`limits.ts` を読まないので、`WEB_PORT` を変えても自動では変わりません。何がずれるかと、合わせ方は、下の「手元で動かすとき」にあります
 - [db-postgres-pglite] DB の手元での動き方は、下の「DB」の節の「手元の DB」にあります。手元の PostgreSQL が使う 54320 番も、同じ PC の別のアプリと重なると、`pnpm dev` が `EADDRINUSE` で止まります。変え方も、そこにあります
 - [aws] DB の手元での動き方は、下の「AWS に公開する」の節の「手元の DB（Floci の RDS）」にあります。Docker（Docker Desktop など）が要ります。初回の `pnpm dev` は、Floci と AWS の部品を用意するので、2〜3 分かかります
@@ -36,6 +38,7 @@ pnpm dev
 | `pnpm score`        | コードの点数（目安。4 項目・合格点 80。`--json` で機械向け）  |
 | `pnpm deploy:ready` | 公開までに人がすること（秘密の登録など）の、済みとまだを見る  |
 | `pnpm g`            | 生成のコマンド（`pnpm g crud` で、表から画面までを足す）      |
+| `pnpm g plan`       | 何を作るかを渡す紙（`docs/plan.md`）を書く                    |
 | `pnpm e2e:web`      | 画面の E2E を流す（Playwright。動きを足した・変えたときに）   |
 | `pnpm e2e:mobile`   | スマホの E2E を流す（Maestro などが要る）                     |
 | `pnpm lint:fix`     | 直せる決まりの違反を直す                                      |
@@ -48,6 +51,8 @@ pnpm dev
 このフォルダを、AI の道具（Claude Code・Codex など）で開いて、作りたいものを、ふつうの言葉で伝えます。AI が毎回読むのは `AGENTS.md`（短い決まり。`CLAUDE.md` は、それを取り込む 1 行です）で、くわしい決まりは `docs/rules.md` にあり、AI は、触る所の節を読んで進めます。
 
 AI が変えたあとは、`pnpm check`・`pnpm score` で確かめられます。コミットと push の前の確かめ（husky）も、型・lint・書式の誤りを止めます。単体テストは、入れていません。動きは、アプリを実際に動かして（E2E で）確かめます（下の「動きの確かめ（E2E）」）。
+
+**何を作るかを渡して、公開まで任せる**: アプリを作ったあと、`pnpm g plan "<何を作るか>" [--figma <URL>]` を流すと、一番上に `docs/plan.md`（作るもの・デザインの URL・このアプリの土台・AI が埋める空の節）ができます。土台（公開先・DB・ログインの形など）は、アプリのファイルから見分けて書き、見分けられないものは「分からない」と書きます。`docs/plan.md` がもうあるときは、何も書かずに止まります（置きかえるなら、消してから流し直します）。AI に、`docs/plan.md` と `docs/playbook.md` を読んで進めるよう頼むと、AI は、計画を書き、`pnpm deploy:ready` の「まだ」を `docs/plan.md` の「人がすること」に出し、作り、確かめ、公開して、報告します。人にしかできないこと（公開先のアカウント・トークン・ドメインなど）は、人がします。
 
 ## できること
 
@@ -172,12 +177,13 @@ const closeSignUp = (env: Bindings) =>
 **一覧・足す・直す・消すを、まとめて足す**: `pnpm g crud <名前> <項目>:<型> …` を流すと、表（Drizzle）・migration・model・resource・route・フック・画面・E2E を、見本のメモと同じ形で出します（例: `pnpm g crud post title:string body:text done:boolean count:integer`。画面は `/posts`）。`pnpm g` だけで使い方が出ます。道具の本体は、このアプリの中でなく、`create-hono-tanstack-start` のパッケージの中にあります。アプリに入っているのは、`package.json` の `g` のスクリプト（`create-hono-tanstack-start g --lang ja` のように、アプリを作ったときの言語が付いています）と、`devDependencies` の `create-hono-tanstack-start`（作ったときの版が、`^` なしで書いてあります）の 2 行だけです。道具の文（作ったファイルの一覧・次にすること・止まるわけ）は、`g` に付いた言語で出ます。`pnpm g crud … --lang en` のように、あとに付けたほうを使います。出す通し検証の題だけは、アプリのコードに入るので、`--lang` に関わらず、`g` に付いた言語（アプリを作ったときの言語）で出ます。道具の版を上げると、出すコードの形が変わることがあります（出した分は、変わりません）。
 
 - 名前は、単数形の英語で、小文字ではじまる camelCase（`post`・`blogPost`）。複数形は規則（`s`・`ies`・`es`）で作り、合わないときは `--plural <複数形>` で渡します。表の名前は snake_case の複数形、URL は kebab-case の複数形（`/api/blog-posts`・`/blog-posts`）です
-- 型は 4 つ: `string`（1 行の文字。200 字まで）・`text`（長い文字。5000 字まで）・`integer`（整数）・`boolean`（はい・いいえ。初めは いいえ）。ほかの型は、出たコードを直します
+- 型は 4 つ: `string`（1 行の文字。200 字まで）・`text`（長い文字。5000 字まで）・`integer`（整数。範囲は、32 ビット整数の全部〔-2147483648 から 2147483647〕で出ます。狭めるなら、`apps/api/src/limits.ts` の `<名前>_<項目>_MIN`・`_MAX`〔例: `POST_COUNT_MIN`〕を直し、画面の確かめ〔`apps/web/src/components/<名前>-fields.tsx` の `problemsOf…`〕にも、範囲の確かめを足します）・`boolean`（はい・いいえ。初めは いいえ）。ほかの型は、出たコードを直します
 - 型の後ろに `?` を付けると、任意の項目です（`'body:text?'`。`?` は、シェルが先に読むので、`'…'` で囲みます）。`boolean` には付けられません（初めが いいえ で、空にならないため）。任意の項目は、DB が null を許し、サーバが、空の文字を null にし、画面が、空欄を確かめず、一覧が、空なら項目ごと出しません（出す通し検証が、空のまま足す・入れて直す・空に戻す、を通します）。付けない項目は必須で、必須の項目が 1 つ以上要ります
 - `--no-migrate` を付けると、migration を作りません。出た表を直してから、自分で `pnpm db:generate` を流すときに使います（先に作ると、直したあとに migration が 2 つになります）。終わりの案内にも、そう出ます
 - どの行も、作った人のものです。一覧・直す・消すは自分のものだけで、ほかの人のものは、あることを知らせずに 404 を返します（見本と同じ）
 - 書くファイルと、足す場所を、先に全部確かめます。同じ名前のファイルがある・足す場所が見つからない（見本を大きく変えたあとなど）・名前や型が使えないときは、何も書かずに、わけと、手で足すものを出して止まります。同じ名前のファイルが原因なら（よくあるのは、先に作っておいた空のページ `apps/web/src/routes/_app/<複数形>.tsx`）、置きかえるなら、そのファイルを消してから、流し直します（上書きするオプションは、ありません）
 - 出ないもの: ヘッダーのナビへのリンク。文言は、名前と項目の名前をそのまま使った仮の文なので、`packages/i18n/src/locales/ja/<複数形>.ts` と `en/<複数形>.ts` を直します
+- 画面は、`/<複数形>`（`post` なら `/posts`）に出て、ホーム（`/`）には出ません。ページが 1 つだけのアプリにするなら、`apps/web/src/routes/_app/index.tsx`（見本のホーム）の中身を、そのページの中身に置きかえ（`createFileRoute('/_app/')` と `data-testid="home-page"` は残します。ログインの確かめが見ます）、`<複数形>.tsx` を消して、`pnpm routes` を流し、出た通し検証の `page.goto('/<複数形>')` も `'/'` に直します
 - スマホ（`apps/mobile`）の画面は、出ません
 - 出した画面は、見本のメモと同じ共通の部品（下の「画面の共通の部品」の `useDraft`・`DraftForm`・`DeleteConfirm`）を使うので、何度使っても、同じ形のコードはほとんど増えず、`pnpm score` の「コードの重複」の点は、ほぼ下がりません（表の定義で、同じ型の最後の項目が並ぶと、数行だけ重なることがあります）
 - 自前のログインを持つアプリにだけ使えます（`--platform` で作ったアプリでは、`apps/api/src/auth.ts` が無いので、使えないと言って止まります）。DB の種類は、`apps/api/src/db/schema/columns.ts` から見分けます。アプリの一番上のフォルダで流します
@@ -222,13 +228,15 @@ const closeSignUp = (env: Bindings) =>
 
 見本のメモは、次のファイルに散らばっています。ログインと `apps/api/src/scope.ts`・`apps/api/src/routes/health.ts`・`e2e/web/auth-surface.spec.ts`・`e2e/web/shared.ts` は、見本ではないので残します。足す・直す・消すの共通の部品（`apps/web/src/lib/draft.ts`・`apps/web/src/components/draft-form.tsx`・`apps/web/src/components/delete-confirm.tsx`）も、メモの画面が使っているだけで、見本ではないので残します。
 
-- 表: `apps/api/src/db/schema/notes.ts`、`apps/api/src/db/relations.ts` の `notes`（直したら `pnpm db:generate`。まだ公開していなければ、`apps/api/migrations/` を消して `pnpm db:generate` で作り直してよい。手元の DB も、まっさらに戻す〔戻し方は、上の「手元で動かす」の、「DB の手元での動き方は」で始まる行が指す所。古い migration が当たったままだと、新しい migration が落ちる〕。公開したあとは、古い migration は消さず、新しく足す）
+- 表: `apps/api/src/db/schema/notes.ts`、`apps/api/src/db/relations.ts` の `notes`（直したら `pnpm db:generate`。まだ公開していなければ、`apps/api/migrations/` を消して `pnpm db:generate` で作り直してよい。手元の DB も、まっさらに戻す〔戻し方は、上の「手元で動かす」の、「DB の手元での動き方は」で始まる行が指す所。古い migration が当たったままだと、新しい migration が落ちる〕。公開したあとは、古い migration は消さず、新しく足す）。`pnpm g crud` と一緒に外すなら、`pnpm g crud` に `--no-migrate` を付け（先に作ると、外したあとの分と合わせて、migration が 2 つ増えます）、外したあとに `pnpm db:generate` を 1 回だけ流します
 - サーバ: `apps/api/src/models/note.ts`・`apps/api/src/resources/note.ts`・`apps/api/src/routes/notes.ts`、`apps/api/src/container.ts` の `notes`、`apps/api/src/index.ts` の `.route('/api/notes', …)`、`apps/api/src/limits.ts` の `NOTE_BODY_MAX`・`NOTE_ERRORS`
 - フック: `packages/rpc/src/features/notes/`、`packages/rpc/src/index.ts` の export
-- 画面: `apps/web/src/components/notes.tsx`、`apps/web/src/routes/_app/index.tsx`（`<Notes />` を置く所と、`head` の題）、`e2e/web/notes.spec.ts`、`e2e/web/guard.spec.ts`（中で `/api/notes` が 401 を返すことを見ていて、外したあとは落ちるので、自分の API の道に書きかえるか、消す。`pnpm g crud` で最初の API を足すなら、道具が、足した道の確かめを足すので、見本の確かめは、そのあとで消す）
-- スマホ: `apps/mobile/components/notes.tsx`、`apps/mobile/App.tsx` の `<Notes />`、`apps/mobile/.maestro/notes.yaml`
+- 画面: `apps/web/src/components/notes.tsx`、`apps/web/src/routes/_app/index.tsx`（`<Notes />` を置く所と、`head` の題）、`e2e/web/notes.spec.ts`（アカウントを作る → ログアウト → ログインし直す、という、ログインの画面の確かめは、これだけが持っています。メモを足して消す所だけを自分の機能に置きかえ、ログインの流れは残します）、`e2e/web/guard.spec.ts`（中で `/api/notes` が 401 を返すことを見ていて、外したあとは落ちるので、自分の API の道に書きかえるか、消す。`pnpm g crud` で最初の API を足すなら、道具が、足した道の確かめを足すので、見本の確かめは、そのあとで消す）
+- スマホ: `apps/mobile/components/notes.tsx`、`apps/mobile/App.tsx` の `<Notes />`、`apps/mobile/.maestro/notes.yaml`（スマホの画面も、見本のメモと同じ形なので、見本を外すと壊れます。自分の機能に置きかえます。`pnpm g crud` は、スマホの画面を出しません。スマホを使わないなら、作るときに `--no-expo` を付けます。作ったあとで外す手順は、用意していません。`apps/mobile/README.md` にも、メモの言及があります）
 - 文言: `packages/i18n/src/locales/ja/notes.ts`・`packages/i18n/src/locales/en/notes.ts`（と、それぞれの `index.ts` の `notes`）、`packages/i18n/src/locales/ja/rpc.ts`・`packages/i18n/src/locales/en/rpc.ts` の `noteNotFound` と `actions` のメモの分、`packages/i18n/src/locales/ja/home.ts`・`packages/i18n/src/locales/en/home.ts` の `description`（検索や共有に出る、アプリの説明）
-- 文書: この README の「入っているもの」「できること」「作り足すとき」、`docs/rules.md` のメモの言及
+- 文書: この README の「入っているもの」「できること」「作り足すとき」、`docs/rules.md` と `AGENTS.md` のメモの言及（`AGENTS.md` の、見本のメモを前提にした行は、見本を外したあと、書きかえます）。外したあとは、`メモ`・`note` を、この README・`docs/rules.md`・`AGENTS.md` の全体で探して（`grep -n`）、直し残しを無くします（ここの一覧も、見本が無くなると意味が変わるので、消します）
+
+[aws] AWS のアプリは、見本の仕事（メモを作ると、S3 に控えが入る）も、見本です。この一覧には入っていません。外し方は、下の「AWS に公開する」の節の「見本を外すとき」にあります（置きかえるときは、同じ節の「仕事を足すとき」も、続けて読みます）。外したあとは、その節の一覧も、見本が無くなると意味が変わるので、消します。
 
 **`pnpm g crud` が頼りにしている形**: 道具は、次の所を、形で探して足します（書く前に、足す場所を全部確かめ、見つからないと、何も書かずに止まります）。見本のメモを外すときも、この形は変えないでください。
 

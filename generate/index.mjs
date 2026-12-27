@@ -1,10 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MESSAGES, format, languageOfArgv, withoutLanguage } from '../language.mjs'
+import { API_SRC, appOf } from './app.mjs'
 import { apply } from './apply.mjs'
 import { crud } from './crud/index.mjs'
+import { plan } from './plan/index.mjs'
 
-const GENERATORS = { crud }
+const GENERATORS = { crud, plan }
 
 const sayIn = (lang) => (key, params) => format(MESSAGES[lang][key], params)
 
@@ -17,23 +19,6 @@ const appLanguageOf = (root) => {
   }
 }
 
-const DATABASES = { 'drizzle-orm/pg-core': 'postgres', 'drizzle-orm/sqlite-core': 'sqlite' }
-
-const API_SRC = join('apps', 'api', 'src')
-
-const dbOf = (root) => {
-  const columns = join(root, API_SRC, 'db', 'schema', 'columns.ts')
-  if (!existsSync(columns)) return undefined
-  const text = readFileSync(columns, 'utf8')
-  return Object.entries(DATABASES).find(([module]) => text.includes(module))?.[1]
-}
-
-const appProblem = (root, say) => {
-  if (!existsSync(join(root, API_SRC, 'limits.ts'))) return say('genNeedsApp', { dir: root })
-  if (!existsSync(join(root, API_SRC, 'auth.ts'))) return say('genNoOwnLogin')
-  return dbOf(root) === undefined ? say('genUnknownDb') : null
-}
-
 export const generate = (argv, lang) => {
   const say = sayIn(lang)
   const [name, ...args] = withoutLanguage(argv)
@@ -43,14 +28,13 @@ export const generate = (argv, lang) => {
     return name === undefined ? 0 : 1
   }
   const root = process.cwd()
-  const problem = appProblem(root, say)
-  if (problem !== null) {
-    console.error(problem)
+  if (!existsSync(join(root, API_SRC, 'limits.ts'))) {
+    console.error(say('genNeedsApp', { dir: root }))
     return 1
   }
   const appSay = sayIn(appLanguageOf(root) ?? lang)
-  const plan = generator.plan(args, { say, appSay, db: dbOf(root), root })
-  if (plan.problem === undefined) return apply(plan, { say, root })
-  console.error(plan.problem)
+  const made = generator.make(args, { say, appSay, root, ...appOf(root) })
+  if (made.problem === undefined) return apply(made, { say, root })
+  console.error(made.problem)
   return 1
 }

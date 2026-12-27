@@ -61,7 +61,7 @@ const PLATFORM_PLACEHOLDER = 'my-platform'
 const PLATFORM_TARGET = 'platform'
 const BRANCH = 'main'
 const LIMITS = join('apps', 'api', 'src', 'limits.ts')
-const VARIANT_FILES = ['README.md', join('docs', 'rules.md')]
+const VARIANT_FILES = ['README.md', join('docs', 'rules.md'), join('docs', 'playbook.md')]
 const AWS_SECRET = 'TF_VAR_better_auth_secret'
 const MOBILE_ONLY = /\bexpo\b|mobile/i
 const CLOUDFLARE_ONLY = /cloudflare|workerd|wrangler|\bcf\b/i
@@ -685,6 +685,7 @@ const summary = ({
     ...secretNotes(deploy, platform),
     ...deployNotes(deploy, db),
     say('deployReady'),
+    say('planNext'),
     platform ? platformNote(platform, ports) : null,
     installed === 'missing' ? say('pnpmMissing') : null,
     gitNote,

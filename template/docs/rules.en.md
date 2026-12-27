@@ -4,6 +4,7 @@ Read "Everywhere" and only the sections for the part you touch. Procedures and d
 
 ## Everywhere
 
+- **When `docs/plan.md` exists, follow `docs/playbook.md`.** `docs/plan.md` is the sheet that says what to build (created with `pnpm g plan "<what to build>"`).
 - **Do not write comments** (the ESLint rule `local/no-comments`; `pnpm lint:fix` removes them). Move explanations into names, structure, or the README. ESLint does not check CSS / YAML, so check those by hand.
 - **Code must pass type checking under `tsconfig.base.json` (`strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`).** Check index results for `undefined` before using them, and write type-only imports with `import type`.
 - **Do not write the same expression twice.** The skeleton of a screen is `components/center-screen.tsx`, and the display of a failure is `components/error-text.tsx`. Constants such as limits go in `apps/api/src/limits.ts` (a file that imports nothing), and the server's zod and the web app's `maxLength` use the same value.

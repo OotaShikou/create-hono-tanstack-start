@@ -155,6 +155,8 @@ export const MESSAGES = {
       'Node.js のサーバで公開するには、pnpm build:node のあと pnpm start を実行します。手順は README.md の「Node.js のサーバで公開する」にあります。',
     deployReady:
       '公開までに人がすること（秘密の登録など）の、済みとまだは、pnpm deploy:ready で見られます。',
+    planNext:
+      '作るものが決まったら、pnpm g plan "<何を作るか>" で、AI に渡す紙（docs/plan.md）を作ります。AI は、docs/playbook.md のとおりに、人がすること（秘密の登録など）を出しながら、公開まで進めます。',
     platformNote:
       'ログインは、プラットフォーム（{platform}）が持ちます。手元では、プラットフォームも起こしておきます（画面 http://localhost:{platformWeb}・サーバ http://localhost:{platformApi}）。手順は README.md の「ログインを設定する」にあります。',
     usage: `使い方: npm create hono-tanstack-start@latest [フォルダ] -- [--lang ja|en] [--deploy cloudflare|aws|node] [--db postgres|sqlite] [--docker-db] [--no-expo] [--platform <名前>] [--no-install] [--yes]
@@ -196,6 +198,12 @@ export const MESSAGES = {
          型: string（1 行の文字）・text（長い文字）・integer（整数）・boolean（はい・いいえ）。型の後ろに ? を付けると、任意の項目です（'body:text?'。? はシェルが先に読むので、'…' で囲みます。boolean には付けられません）。付けない項目は必須で、必須の項目が 1 つ以上要ります
          複数形: 規則（s・ies・es）に合わないときは、--plural で渡します
          --no-migrate: migration を作りません（表を直してから、自分で pnpm db:generate を流すとき）
+  plan   何を作るかを渡す紙（docs/plan.md）を書きます。AI が、これと docs/playbook.md を読んで、公開まで進めます
+         pnpm g plan "<何を作るか>" [--figma <URL>]
+         例: pnpm g plan "お店の予約を受け付ける。お客さんが日時を選んで予約し、お店の人が一覧で見る" --figma https://www.figma.com/design/…
+         何を作るか: 1 つの引数で渡します（"…" で囲みます）。そのまま docs/plan.md に写します
+         --figma: デザインの URL。無ければ、テンプレートの部品で作ります
+         公開先・DB・スマホのアプリの有無・ログインの形は、アプリのファイルから見分けて書きます（見分けられないものは「分からない」）
 
 オプション:
   --lang ja|en  この道具の文の言語。初めは、アプリを作ったときの言語です（package.json の g に入っています）。あとに付けたほうを使います`,
@@ -214,7 +222,7 @@ export const MESSAGES = {
     genNoFields: '項目を 1 つ以上、<名前>:<型> の形で渡してください（title:string）',
     genBadShape: '{spec} は、<名前>:<型> の形ではありません',
     genTakenField:
-      '{name} は、項目の名前に使えません（予約語か、もう列がある id・createdBy・createdAt です）',
+      '{name} は、項目の名前に使えません（予約語か、もう使っている名前の id・createdBy・createdByUser・createdAt です）',
     genBadType: '{type} は知らない型です。string・text・integer・boolean のどれかにしてください',
     genOptionalBoolean:
       '{name}: boolean は、任意にできません（はじめが「いいえ」で、空にならないため）',
@@ -241,6 +249,54 @@ export const MESSAGES = {
     genNextOwnNav: 'ナビには足していません。ナビに足すなら、自分のナビの部品に足します',
     genNextMobile: 'スマホ（apps/mobile）の画面は作っていません',
     genSpecName: '{name} を足して、見て、直して、消す',
+    genPlanBadArgs: '引数の形が違います。使えるオプションは --figma <URL> と --lang だけです',
+    genPlanNeedsText:
+      '何を作るかを、1 つの引数で渡してください（"…" で囲みます。例: pnpm g plan "お店の予約を受け付ける"）',
+    genPlanBadFigma:
+      '--figma には、http か https で始まる URL を、空白なしで渡してください（{value}）',
+    genPlanNext1:
+      'AI に、docs/plan.md と docs/playbook.md を読んで、そのとおりに進めるよう頼みます',
+    genPlanNext2:
+      '人にしかできないこと（公開先のアカウントや秘密の登録など）は、AI が docs/plan.md の「人がすること」に出します',
+    planDesignNone: '無し（テンプレートの部品で作る）',
+    planUnknown: '分からない',
+    planLoginOwn: '自前（better-auth）',
+    planLoginPlatform: 'プラットフォームに聞く',
+    planTemplate: `# 計画
+
+## 作るもの
+
+{build}
+
+## デザイン
+
+{design}
+
+## このアプリの土台
+
+- 公開先: {deploy}
+- DB: {db}
+- スマホのアプリ: {mobile}
+- ログイン: {login}
+
+## 進め方
+
+docs/playbook.md のとおりに進めます。
+
+## 画面
+
+## データ
+
+## API
+
+## 裏で動かすもの
+
+## 人がすること
+
+## 確かめ方
+
+## 公開した URL
+`,
   },
   en: {
     nodeTooOld:
@@ -349,6 +405,8 @@ export const MESSAGES = {
       'To deploy to a Node.js server, run pnpm build:node and then pnpm start. The steps are in README.md, under "Deploy to a Node.js server".',
     deployReady:
       'To see which steps a person has to do before deploying (such as registering secrets) are done and which are left, run pnpm deploy:ready.',
+    planNext:
+      'Once you know what to build, run pnpm g plan "<what to build>" to create the sheet to hand to an AI (docs/plan.md). The AI follows docs/playbook.md and goes on until the app is deployed, listing what a person has to do (such as registering secrets).',
     platformNote:
       'Sign-in is handled by the platform ({platform}). Run the platform locally too (web app http://localhost:{platformWeb}, server http://localhost:{platformApi}). The steps are in README.md, under "Set up sign-in".',
     usage: `Usage: npm create hono-tanstack-start@latest [folder] -- [--lang ja|en] [--deploy cloudflare|aws|node] [--db postgres|sqlite] [--docker-db] [--no-expo] [--platform <name>] [--no-install] [--yes]
@@ -390,6 +448,12 @@ What it can generate:
          type: string (one line of text), text (long text), integer (whole number) or boolean (yes or no). A ? after the type makes the field optional ('body:text?'; put it in quotes, because the shell reads ? itself. It cannot be used on boolean). A field without ? is required, and at least one required field is needed
          plural: when the rule (s, ies, es) does not fit, pass it with --plural
          --no-migrate: does not create the migration (use it when you edit the table first and run pnpm db:generate yourself)
+  plan   Writes docs/plan.md, the sheet that says what to build. An AI reads it and docs/playbook.md and carries on until the app is deployed
+         pnpm g plan "<what to build>" [--figma <URL>]
+         Example: pnpm g plan "Take bookings for a shop. Customers pick a date and book, and the shop staff see them in a list" --figma https://www.figma.com/design/…
+         what to build: pass it as one argument (in "…"). It is copied into docs/plan.md as it is
+         --figma: the URL of the design. Without it, the app is built with the template's parts
+         The deploy target, the database, whether there is a mobile app and the sign-in of the app are worked out from its files (anything that cannot be told is written as "unknown")
 
 Options:
   --lang ja|en  The language of this tool's messages. It starts as the language the app was created in (it is in g in package.json). The later one wins`,
@@ -410,7 +474,7 @@ Options:
     genNoFields: 'Pass at least one field in the form <name>:<type> (title:string)',
     genBadShape: '{spec} is not in the form <name>:<type>',
     genTakenField:
-      '{name} cannot be used as a field name (a reserved word, or a column that already exists: id, createdBy, createdAt)',
+      '{name} cannot be used as a field name (a reserved word, or a name already in use: id, createdBy, createdByUser, createdAt)',
     genBadType: '{type} is not a known type. Use string, text, integer or boolean',
     genOptionalBoolean:
       '{name}: boolean cannot be optional (it starts as "no", so it is never empty)',
@@ -437,5 +501,53 @@ Options:
       'It is not added to the navigation. To add a link, edit your own navigation component',
     genNextMobile: 'No screen is created for the mobile app (apps/mobile)',
     genSpecName: '{name}: add, view, edit and delete',
+    genPlanBadArgs:
+      'The arguments are not in the right form. The only options are --figma <URL> and --lang',
+    genPlanNeedsText:
+      'Pass what to build as one argument (in "…". Example: pnpm g plan "Take bookings for a shop")',
+    genPlanBadFigma:
+      '--figma must be a URL that starts with http or https and has no spaces ({value})',
+    genPlanNext1: 'Ask an AI to read docs/plan.md and docs/playbook.md and follow them',
+    genPlanNext2:
+      'What only a person can do (such as an account for the deploy target and registering secrets) is listed by the AI under "What a person has to do" in docs/plan.md',
+    planDesignNone: "None (build it with the template's parts)",
+    planUnknown: 'unknown',
+    planLoginOwn: 'its own (better-auth)',
+    planLoginPlatform: 'asks a platform',
+    planTemplate: `# Plan
+
+## What to build
+
+{build}
+
+## Design
+
+{design}
+
+## What this app is built on
+
+- Deploy target: {deploy}
+- Database: {db}
+- Mobile app: {mobile}
+- Sign-in: {login}
+
+## How to proceed
+
+Follow docs/playbook.md.
+
+## Screens
+
+## Data
+
+## API
+
+## Background work
+
+## What a person has to do
+
+## How to check
+
+## Deployed URL
+`,
   },
 }
