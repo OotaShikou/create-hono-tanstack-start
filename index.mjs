@@ -87,6 +87,7 @@ const DEPLOYS = ['cloudflare', 'aws', 'node']
 const DBS = ['postgres', 'sqlite']
 const ENGLISH_DOC = /\.en\.md$/
 const JAPANESE_LOCALES = join('packages', 'i18n', 'src', 'locales', 'ja')
+const JAPANESE_WORDS = join('tools', 'g', 'words.mjs')
 const deployChoice = (value) =>
   ({
     cloudflare: { label: 'Cloudflare', hint: say('deployCloudflareHint') },
@@ -499,7 +500,8 @@ const settleDocs = (target) => {
   }
 }
 
-const keepsJapanese = (path) => path.endsWith('.md') || path.includes(JAPANESE_LOCALES)
+const keepsJapanese = (path) =>
+  path.endsWith('.md') || path.includes(JAPANESE_LOCALES) || path.endsWith(JAPANESE_WORDS)
 
 const scaffold = ({ target, name, deploy, db, dockerDb, expo, platform }) => {
   const targets = targetNames({ db, dockerDb, deploy, platform })

@@ -1,5 +1,6 @@
 {
   "scripts": {
-    "check:routes": "pnpm --filter @app/web build && git diff --exit-code -- apps/web/src/routeTree.gen.ts"
+    "routes": "pnpm --filter @app/web build",
+    "check:routes": "pnpm routes && git diff --exit-code -- apps/web/src/routeTree.gen.ts"
   }
 }

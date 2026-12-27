@@ -72,6 +72,7 @@ const TEST_ID_PARTS = {
     'select',
     'textarea',
     'Button',
+    'Checkbox',
     'Input',
     'Link',
     'PasswordInput',

@@ -19,6 +19,7 @@ npm create hono-tanstack-start@latest
 - **ログインと、動く見本**: better-auth（メールアドレスとパスワード。Google と GitHub は、設定を入れたときだけ）。ログインした人が、自分のメモを足したり消したりできる小さな形です。見本が使わないログインの口は、閉じてあります（404 を返します）
 - **公開先は、1 つ選ぶ**: Cloudflare（Workers）・AWS（CloudFront + API Gateway + Lambda + RDS）・Node.js のサーバ（Docker）。選んだ公開先に要るファイル・依存・コマンドだけが入り、AWS と Node.js のサーバには、Cloudflare のものが 1 つも出ません。Cloudflare への公開は、`pnpm deploy:cf` の 1 コマンドです
 - **DB を選べる**: PostgreSQL か SQLite（Cloudflare では D1）。手元の PostgreSQL は、何も入れずに動きます（PGlite）
+- **コマンドで、機能を足せる**: `pnpm g crud post title:string body:text done:boolean count:integer` の 1 回で、表（Drizzle）・migration・API・フック・画面・E2E まで、見本のメモと同じ形で出ます（型は `string`・`text`・`integer`・`boolean`）
 - **AI に、そのまま任せられる**: AI が毎回読む短い決まり `AGENTS.md`（`CLAUDE.md` は、それを取り込む 1 行）と、触る所ごとのくわしい決まり `docs/rules.md`、コミットと push の前の確かめ（husky。型・ESLint・Prettier）、コードの点数（目安）を測る `pnpm score` が入ります。単体テストは入れていません。動きは、アプリを実際に動かして（E2E で）確かめます。画面は Playwright（`pnpm e2e:web`）、スマホのアプリは Maestro（`pnpm e2e:mobile`）です。押す・入力する部品に ID（`data-testid`・`testID`）が無いと ESLint が落とすので、E2E が部品を探せます
 - **ほかに**: 日本語と英語の文言（`packages/i18n`）、スマホアプリ（Expo。要らなければ `--no-expo`）、GitHub Actions（CI と、Cloudflare への公開）
 

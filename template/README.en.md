@@ -31,7 +31,9 @@ pnpm dev
 | `pnpm dev:mobile`   | Runs the mobile app (Expo)                                                        |
 | `pnpm check`        | Checks types, lint rules (ESLint fails even on warnings), and formatting together |
 | `pnpm check:routes` | Builds the web app and checks that `routeTree.gen.ts` is up to date               |
+| `pnpm routes`       | Builds the web app and regenerates `routeTree.gen.ts`                             |
 | `pnpm score`        | A rough code score (4 items, passing score 80; `--json` for machines)             |
+| `pnpm g`            | The generator (`pnpm g crud` adds a feature from the table to the screen)         |
 | `pnpm e2e:web`      | Runs the E2E for the web app (Playwright; when you add or change behavior)        |
 | `pnpm e2e:mobile`   | Runs the E2E for the mobile app (needs Maestro and so on)                         |
 | `pnpm lint:fix`     | Fixes the lint rule violations that can be fixed automatically                    |
@@ -72,6 +74,7 @@ A template for apps built with TanStack Start and Hono RPC. It comes with sign-i
 | `packages/i18n`                   | The web app's text (Japanese and English). A missing English key fails types      |
 | `tools/ts-diagnostic-filter`      | Hides the spurious TS2589 of Hono RPC's deep types, in the editor only            |
 | `tools/ensure-env.mjs`            | Creates the local secrets file (not in git) before `pnpm dev` if missing          |
+| `tools/g.mjs` / `tools/g/`        | The body of `pnpm g crud` (creates a feature from the table to the screen)        |
 | `.vscode/`                        | Format and ESLint on save, and a type-check watch when the folder opens           |
 | `AGENTS.md` / `docs/rules.md`     | Short rules the AI reads every time, and rules per part (`CLAUDE.md` is one line) |
 | `@hono/cli`                       | The `hono` command (Cloudflare only; "Check without starting the server")         |
@@ -144,6 +147,17 @@ Values the server reads:
 
 The files to touch when you replace the sample notes with your own feature are listed under "Files to touch when replacing the sample (notes) with your own feature" below.
 
+**Add list, add, edit and delete in one go**: `pnpm g crud <name> <field>:<type> …` creates the table (Drizzle), migration, model, resource, route, hooks, screen, and E2E test in the same shape as the sample notes (for example, `pnpm g crud post title:string body:text done:boolean count:integer`; the screen is `/posts`). `pnpm g` alone shows how to use it.
+
+- The name is singular, in English, camelCase starting with a lowercase letter (`post`, `blogPost`). The plural is made by a simple rule (`s`, `ies`, `es`); when it does not fit, pass it with `--plural <plural>`. The table name is the snake_case plural, and the URL is the kebab-case plural (`/api/blog-posts`, `/blog-posts`)
+- There are four types: `string` (one line of text, up to 200 characters), `text` (long text, up to 5000 characters), `integer` (a whole number), and `boolean` (yes or no; no at first). Every field is required. Fix the generated code for optional fields and other types
+- Every row belongs to the person who created it. Listing, editing, and deleting touch only your own rows, and someone else's rows return 404 without revealing that they exist (the same as the sample)
+- Everything it writes, and every place it adds to, is checked first. When a file with the same name exists, a place to add to cannot be found (after you change the sample a lot, for example), or the name or a type cannot be used, it writes nothing and stops, telling you why and what to add by hand
+- What it does not create: a link in the header navigation. The text is a placeholder that reuses the name and the field names as they are, so fix `packages/i18n/src/locales/ja/<plural>.ts` and `en/<plural>.ts`
+- It does not create a screen for the mobile app (`apps/mobile`)
+- You can use it any number of times, but the same shape of code grows, so the "no duplicated code" score of `pnpm score` goes down (while the sample notes are still there, they count too)
+- It works only in apps that have their own sign-in (in an app created with `--platform`, it says so and stops)
+
 **Add an API**
 
 1. Write the database reads and writes in `apps/api/src/models/<name>.ts` (`<name>Model(db)` returns an object of functions), the shape that the API exposes in `resources/<name>.ts`, and the Hono route in `routes/<name>.ts` (the samples are the notes' `note.ts` / `notes.ts`; routes that require sign-in go through `requireUser`, and the model is received with `c.var.di.get('<name>')`)
@@ -176,7 +190,7 @@ Dependencies are rebuilt for every request (`'scoped'`), so the same code works 
 
 After you change the text used by a server-rendered page, restart `pnpm dev` (the server side may keep the old text, and a hydration warning may appear once). To check, run `pnpm dev`, send about 40 requests at the same time, alternating `curl -H 'Accept-Language: en'` and `ja`, and check that every response is entirely in its own language.
 
-**Add a page**: After you add a file to `apps/web/src/routes/`, run `pnpm check:routes` and commit the regenerated `apps/web/src/routeTree.gen.ts` (a generated file) along with it (otherwise the pre-push check blocks the push). How to give a page a title and how to measure at a width of 320 are in "Shared UI components" below.
+**Add a page**: After you add a file to `apps/web/src/routes/`, run `pnpm routes` and commit the regenerated `apps/web/src/routeTree.gen.ts` (a generated file) along with it (otherwise the pre-push check, `pnpm check:routes`, blocks the push). How to give a page a title and how to measure at a width of 320 are in "Shared UI components" below.
 
 **Add a UI component**: shadcn/ui components are added to `apps/web/src/components/ui/` with `yes n | pnpm --filter @app/web exec shadcn add <name>` (`yes n |` answers "no" to the question whether to overwrite components that already exist, such as `button` that `dialog` uses, so only the component you want is added). A new component adds npm's `cn` (by shadcn) and reads it with `import { cn } from "cn"`, so if `git diff apps/web/package.json` shows that `cn` was added, remove it with `pnpm --filter @app/web remove cn` and change the added component's import to the `cn` in `@/lib/utils` (do not keep two `cn`s; this import is the only thing you edit by hand in `components/ui/`).
 

@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { basename, delimiter, dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as prettier from 'prettier'
+import ts from 'typescript'
 import { LANGUAGES, MESSAGES, sortedTable, translated } from './language.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -79,6 +80,7 @@ const SOURCES = ['template', 'targets'].map((dir) => join(HERE, dir))
 const ENGLISH_DOC = /\.en\.md$/
 const JAPANESE = /[\u3000-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]/
 const JAPANESE_LOCALES = 'packages/i18n/src/locales/ja/'
+const JAPANESE_WORDS = 'tools/g/words.mjs'
 const LIMITS = 'apps/api/src/limits.ts'
 const COMMIT_IDENTITY = ['user.name=t', 'user.email=t@example.com', 'commit.gpgsign=false'].flatMap(
   (setting) => ['-c', setting],
@@ -170,6 +172,8 @@ const ROOT_SCRIPTS = [
   'typecheck',
   'check',
   'check:routes',
+  'routes',
+  'g',
   'score',
   'lint',
   'lint:fix',
@@ -779,6 +783,68 @@ const checkE2e = (dir, { expo }) => {
       /tapOn: \S|\btext:/,
       'Maestro は id: で部品を探す（文言で探すのは、OS のパスワード保存の画面だけ）',
     )
+}
+
+const GENERATE = ['crud', 'post', 'title:string', 'body:text', 'done:boolean', 'count:integer']
+
+const REFUSED = [
+  ['crud', 'comment', 'title:blob'],
+  ['crud', 'comment'],
+  ['crud', 'comment', 'id:string'],
+]
+
+const generateIn = (copy, ...args) => {
+  rmSync(pnpmLog, { force: true })
+  return spawnSync(process.execPath, ['tools/g.mjs', ...args], {
+    cwd: copy,
+    env: { ...env, FAKE_PNPM_EXIT: '0' },
+    encoding: 'utf8',
+  })
+}
+
+const syntaxErrorsOf = (path, text) =>
+  ts.transpileModule(text, {
+    fileName: path,
+    reportDiagnostics: true,
+    compilerOptions: { jsx: ts.JsxEmit.Preserve },
+  }).diagnostics
+
+const checkGenerate = (dir, { db }) => {
+  const copy = join(root, `generate-${basename(dir)}`)
+  cpSync(dir, copy, { recursive: true })
+  const before = snapshot(copy)
+  const generated = generateIn(copy, ...GENERATE)
+  assert.equal(generated.status, 0, generated.stdout + generated.stderr)
+  assert.deepEqual(
+    pnpmCalls().map((call) => call.slice(copy.length + 1).split(' ')[0]),
+    ['exec', 'exec', 'db:generate', 'routes'],
+    'pnpm g crud が流す pnpm',
+  )
+  const after = snapshot(copy)
+  const added = Object.keys(after).filter((path) => !(path in before))
+  const changed = Object.keys(before).filter((path) => after[path] !== before[path])
+  assert.equal(added.length, 16, `pnpm g crud が作ったファイル: ${added}`)
+  assert.equal(changed.length, 10, `pnpm g crud が足したファイル: ${changed}`)
+  for (const path of [...added, ...changed].filter((file) => /\.tsx?$/.test(file)))
+    assert.deepEqual(syntaxErrorsOf(path, after[path]), [], path)
+  const table = after['apps/api/src/db/schema/posts.ts']
+  assert.ok(table.includes(db === 'sqlite' ? 'sqliteTable' : 'pgTable'), '表は、選んだ DB のもの')
+  for (const args of [GENERATE, ...REFUSED]) {
+    assert.equal(generateIn(copy, ...args).status, 1, args.join(' '))
+    assert.deepEqual(snapshot(copy), after, `${args.join(' ')}: 何も書かずに止まる`)
+  }
+  rmSync(copy, { recursive: true, force: true })
+}
+
+const checkGenerateStops = (dir) => {
+  const copy = join(root, `generate-${basename(dir)}`)
+  cpSync(dir, copy, { recursive: true })
+  const before = snapshot(copy)
+  const stopped = generateIn(copy, ...GENERATE)
+  assert.equal(stopped.status, 1)
+  assert.match(stopped.stderr, /--platform/)
+  assert.deepEqual(snapshot(copy), before, '--platform では、何も書かずに止まる')
+  rmSync(copy, { recursive: true, force: true })
 }
 
 const checkNoE2e = (dir, files) => {
@@ -1512,6 +1578,7 @@ const checkProject = (
   checkLocalChecks(dir, deploy)
   checkNoTests(dir, files)
   checkE2e(dir, { expo })
+  checkGenerate(dir, { db })
   checkGates(dir)
   checkPortsInOnePlace(dir, files)
   checkDevPorts(dir, { deploy, expo, name })
@@ -1767,6 +1834,7 @@ const checkPlatformProject = (dir, { name, platform }) => {
   checkLocalChecks(dir, 'cloudflare', platform)
   checkNoTests(dir, files)
   checkNoE2e(dir, files)
+  checkGenerateStops(dir)
   checkGates(dir)
   checkPortsInOnePlace(dir, files)
   checkDevPorts(dir, { deploy: 'cloudflare', expo: false, name, platform })
@@ -2248,7 +2316,10 @@ const soft = (name, problems) => {
 }
 
 const isDoc = (path) => path.endsWith('.md')
-const isJapaneseLocale = (path) => path.split(sep).join('/').includes(JAPANESE_LOCALES)
+const isJapaneseLocale = (path) => {
+  const label = path.split(sep).join('/')
+  return label.includes(JAPANESE_LOCALES) || label.endsWith(JAPANESE_WORDS)
+}
 const japaneseLine = (text) => text.split('\n').find((line) => JAPANESE.test(line))
 const placeholdersOf = (text) => [...text.matchAll(/\{(\w+)\}/g)].map(([, name]) => name).sort()
 

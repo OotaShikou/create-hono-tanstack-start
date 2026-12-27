@@ -17,6 +17,7 @@
     "typecheck": "turbo run typecheck",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check",
     "score": "node tools/score.mjs",
+    "g": "node tools/g.mjs",
     "e2e:web": "pnpm --filter @app/e2e-web e2e",
     "e2e:mobile": "node tools/e2e-mobile.mjs",
     "lint": "eslint . --max-warnings 0",

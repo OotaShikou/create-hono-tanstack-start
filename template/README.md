@@ -31,7 +31,9 @@ pnpm dev
 | `pnpm dev:mobile`   | スマホアプリを動かす（Expo）                                  |
 | `pnpm check`        | 型・決まり（ESLint は警告でも落ちる）・書式をまとめて確かめる |
 | `pnpm check:routes` | 画面をビルドし、`routeTree.gen.ts` がずれていないか確かめる   |
+| `pnpm routes`       | 画面をビルドして、`routeTree.gen.ts` を作り直す               |
 | `pnpm score`        | コードの点数（目安。4 項目・合格点 80。`--json` で機械向け）  |
+| `pnpm g`            | 生成のコマンド（`pnpm g crud` で、表から画面までを足す）      |
 | `pnpm e2e:web`      | 画面の E2E を流す（Playwright。動きを足した・変えたときに）   |
 | `pnpm e2e:mobile`   | スマホの E2E を流す（Maestro などが要る）                     |
 | `pnpm lint:fix`     | 直せる決まりの違反を直す                                      |
@@ -72,6 +74,7 @@ TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（b
 | `packages/i18n`                   | 画面の文言（日本語と英語）。英語のキーが足りないと型チェックで落ちる         |
 | `tools/ts-diagnostic-filter`      | Hono RPC の深い型で出る見かけのエラー（TS2589）を、エディタからだけ外す      |
 | `tools/ensure-env.mjs`            | 手元用の秘密のファイル（git に入らない）が無ければ、`pnpm dev` の前に作る    |
+| `tools/g.mjs` / `tools/g/`        | `pnpm g crud` の本体（表から画面までを出す）                                 |
 | `.vscode/`                        | 保存したときの整形と ESLint、フォルダを開くと走る型チェックの watch          |
 | `AGENTS.md` / `docs/rules.md`     | AI が毎回読む短い決まりと、触る所ごとの決まり（`CLAUDE.md` は 1 行）         |
 | `@hono/cli`                       | `hono` コマンド（Cloudflare だけ。下の「サーバを起こさずに確かめる」）       |
@@ -144,6 +147,17 @@ const requirePasswordToDelete = createAuthMiddleware(async (ctx) => {
 
 見本のメモを自分の機能に置き換えるときに触るファイルは、下の「見本（メモ）を自分の機能に置き換えるとき、触る所」にあります。
 
+**一覧・足す・直す・消すを、まとめて足す**: `pnpm g crud <名前> <項目>:<型> …` を流すと、表（Drizzle）・migration・model・resource・route・フック・画面・E2E を、見本のメモと同じ形で出します（例: `pnpm g crud post title:string body:text done:boolean count:integer`。画面は `/posts`）。`pnpm g` だけで使い方が出ます。
+
+- 名前は、単数形の英語で、小文字ではじまる camelCase（`post`・`blogPost`）。複数形は規則（`s`・`ies`・`es`）で作り、合わないときは `--plural <複数形>` で渡します。表の名前は snake_case の複数形、URL は kebab-case の複数形（`/api/blog-posts`・`/blog-posts`）です
+- 型は 4 つ: `string`（1 行の文字。200 字まで）・`text`（長い文字。5000 字まで）・`integer`（整数）・`boolean`（はい・いいえ。初めは いいえ）。項目は、全部、必須です。任意の項目・ほかの型は、出たコードを直します
+- どの行も、作った人のものです。一覧・直す・消すは自分のものだけで、ほかの人のものは、あることを知らせずに 404 を返します（見本と同じ）
+- 書くファイルと、足す場所を、先に全部確かめます。同じ名前のファイルがある・足す場所が見つからない（見本を大きく変えたあとなど）・名前や型が使えないときは、何も書かずに、わけと、手で足すものを出して止まります
+- 出ないもの: ヘッダーのナビへのリンク。文言は、名前と項目の名前をそのまま使った仮の文なので、`packages/i18n/src/locales/ja/<複数形>.ts` と `en/<複数形>.ts` を直します
+- スマホ（`apps/mobile`）の画面は、出ません
+- 何度でも使えますが、同じ形のコードが増えるので、`pnpm score` の「コードの重複」の点が下がります（見本のメモを残していると、見本との間でも数えられます）
+- 自前のログインを持つアプリにだけ使えます（`--platform` で作ったアプリでは、使えないと言って止まります）
+
 **API を足す**
 
 1. `apps/api/src/models/<name>.ts` に DB の読み書き（`<name>Model(db)` が関数の束を返す形）、`resources/<name>.ts` に API に出す形、`routes/<name>.ts` に Hono のルートを書く（見本はメモの `note.ts` / `notes.ts`。ログインが要るルートは `requireUser` を通し、model は `c.var.di.get('<name>')` で受け取る）
@@ -176,7 +190,7 @@ const requirePasswordToDelete = createAuthMiddleware(async (ctx) => {
 
 サーバで描くページの文言を直したら、`pnpm dev` を起こし直します（サーバ側が古い文言のままで、hydration の警告が一度出ることがあります）。確かめるには、`pnpm dev` を動かして、`curl -H 'Accept-Language: en'` と `ja` の要求を、交互に同時に 40 本ほど投げ、どの応答も自分の言語だけでできていることを見ます。
 
-**ページを足す**: `apps/web/src/routes/` にファイルを足したら、`pnpm check:routes` を流し、作り直された `apps/web/src/routeTree.gen.ts`（生成物）の差分も、一緒にコミットします（しないと、push の前の確かめが止めます）。題の付け方と、幅 320 の測り方は、下の「画面の共通の部品」にあります。
+**ページを足す**: `apps/web/src/routes/` にファイルを足したら、`pnpm routes` を流し、作り直された `apps/web/src/routeTree.gen.ts`（生成物）の差分も、一緒にコミットします（しないと、push の前の確かめ〔`pnpm check:routes`〕が止めます）。題の付け方と、幅 320 の測り方は、下の「画面の共通の部品」にあります。
 
 **部品を足す**: shadcn/ui の部品は `yes n | pnpm --filter @app/web exec shadcn add <name>` で `apps/web/src/components/ui/` に入ります（`yes n |` で、すでにある部品〔例: `dialog` が使う `button`〕を上書きするかの問いに「いいえ」と答えると、足したい部品だけが増えます）。新しい部品は、npm の `cn`（shadcn 製）を足して `import { cn } from "cn"` で読むので、`git diff apps/web/package.json` で `cn` が増えていたら、`pnpm --filter @app/web remove cn` で消し、足した部品の import を `@/lib/utils` の `cn` に直します（`cn` を 2 つにしない。`components/ui/` を手で直すのは、この import だけ）。
 
