@@ -11,8 +11,9 @@ export const spawn = (
   args,
   { quiet = false, capture = false, env = process.env } = {},
 ) => {
+  const idle = quiet ? 'ignore' : 'inherit'
   const result = spawnSync(command, args, {
-    stdio: quiet ? 'ignore' : ['inherit', capture ? 'pipe' : 'inherit', 'inherit'],
+    stdio: [idle, capture ? 'pipe' : idle, idle],
     encoding: 'utf8',
     env,
   })

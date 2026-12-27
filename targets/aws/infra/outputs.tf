@@ -9,3 +9,7 @@ output "notes_bucket" {
 output "server_log_group" {
   value = aws_cloudwatch_log_group.server.name
 }
+
+output "server_secret" {
+  value = aws_secretsmanager_secret.server.name
+}

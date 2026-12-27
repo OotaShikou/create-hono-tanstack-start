@@ -184,7 +184,6 @@ const COMBOS = [
   ['cloudflare', 'postgres', true],
   ['cloudflare', 'sqlite', false],
   ['aws', 'postgres', false],
-  ['aws', 'postgres', true],
   ['node', 'postgres', false],
   ['node', 'postgres', true],
   ['node', 'sqlite', false],
@@ -304,6 +303,7 @@ const chosenTargets = ({ deploy, db, dockerDb, platform }) => {
         ]
   return [
     `db-${db}`,
+    ...(db === 'postgres' && deploy !== 'aws' ? ['db-postgres-pglite'] : []),
     ...(dockerDb ? ['db-postgres-docker'] : []),
     ...own,
     ...(platform ? ['platform'] : []),
@@ -495,8 +495,27 @@ const checkDockerDb = (dir) => {
 
 const PASSES_TO_DB = /\bpnpm (?:--filter \S+ )?db (?!&&)/
 
+const THROUGH_LOCAL_AWS = /^node (?:\.\.\/\.\.\/)?tools\/aws-local\.mjs with /
+
+const checkAwsLocalDb = (dir) => {
+  const { scripts, devDependencies } = readJson(dir, 'apps/api/package.json')
+  for (const name of ['dev', 'db:migrate', 'db:studio'])
+    assert.match(
+      scripts[name],
+      THROUGH_LOCAL_AWS,
+      `apps/api の ${name} が、手元の RDS を通っていない`,
+    )
+  assert.ok(!('db' in scripts) && !('db:run' in scripts), 'apps/api に PGlite の db・db:run')
+  assert.ok(
+    !Object.keys(devDependencies).some((name) => name.includes('pglite')),
+    'apps/api に PGlite の依存',
+  )
+  assert.ok(!readText(dir, '.gitignore').split('\n').includes('.data/'), '.gitignore の .data/')
+}
+
 const checkLocalDb = (dir, { deploy, db, dockerDb }) => {
   if (db !== 'postgres') return
+  if (deploy === 'aws') return checkAwsLocalDb(dir)
   const scripts = readJson(dir, 'apps/api/package.json').scripts
   const problems = []
   if (!scripts['db:run']?.includes(dockerDb ? 'DATABASE_URL=' : '--include-database-url'))
@@ -733,9 +752,13 @@ const checkAuthSurface = (dir, { expo }) => {
   for (const path of USED_AUTH_PATHS) assert.ok(spec.includes(`  '${path}',\n`), `KEPT に ${path}`)
 }
 
-const checkE2e = (dir, { expo }) => {
+const checkE2e = (dir, { expo, deploy }) => {
   const scripts = readJson(dir, 'package.json').scripts
-  assert.equal(scripts['e2e:web'], 'pnpm --filter @app/e2e-web e2e')
+  const e2eWeb = 'pnpm --filter @app/e2e-web e2e'
+  assert.equal(
+    scripts['e2e:web'],
+    deploy === 'aws' ? `node tools/aws-local.mjs with ${e2eWeb}` : e2eWeb,
+  )
   assert.equal(scripts['e2e:mobile'], expo ? 'node tools/e2e-mobile.mjs' : undefined)
   const web = readJson(dir, 'e2e/web/package.json')
   assert.equal(web.name, '@app/e2e-web')
@@ -828,6 +851,12 @@ const checkTerraform = (dir) => {
     /NOTES_TOPIC_ARN|client-sns/,
     '見本の流れ（SNS に出す所）は、notesEvents.ts に寄せる',
   )
+  for (const name of ['domain', 'server_secret'])
+    assert.match(
+      readText(dir, 'infra/outputs.tf'),
+      new RegExp(`^output "${name}" \\{$`, 'm'),
+      `infra/outputs.tf の ${name}（tools/aws-local.mjs が、手元の AWS の判定と DB の接続に読む）`,
+    )
 }
 
 const checkDeployFiles = (dir, deploy) => {
@@ -901,10 +930,16 @@ const checkCloudflareConfigs = (dir, name, db) => {
       assert.ok(readText(dir, file).includes(LOCAL_D1_ID), file)
 }
 
+const hasPglite = ({ deploy, db }) => db === 'postgres' && deploy !== 'aws'
+
 const README_VARIANTS = [
   ['例外が 1 つあります。`.env` の `BETTER_AUTH_URL`', ({ deploy }) => deploy !== 'cloudflare'],
-  ['下の「DB」の節の「手元の DB」にあります', ({ db }) => db === 'postgres'],
-  ['手元の PostgreSQL が使う 54320 番も', ({ db }) => db === 'postgres'],
+  ['下の「DB」の節の「手元の DB」にあります', hasPglite],
+  ['手元の PostgreSQL が使う 54320 番も', hasPglite],
+  [
+    '下の「AWS に公開する」の節の「手元の DB（Floci の RDS）」にあります',
+    ({ deploy }) => deploy === 'aws',
+  ],
   [
     '下の「Cloudflare の DB（D1）」の節の「手元の DB」にあります',
     ({ deploy, db }) => deploy === 'cloudflare' && db === 'sqlite',
@@ -936,7 +971,11 @@ const checkReadmeVariants = (readme, { deploy, db }) => {
     !readme.split('\n').some((line) => TAGGED_LINE.test(line)),
     `${where}: README に、行の印が残っていない`,
   )
-  assert.equal(/pglite|54320/i.test(readme), db === 'postgres', `${where}: README の PGlite の話`)
+  assert.equal(
+    /pglite|54320/i.test(readme),
+    hasPglite({ deploy, db }),
+    `${where}: README の PGlite の話`,
+  )
   assert.doesNotMatch(readme, OTHER_DB_WORDS[db], `${where}: README に、選ばなかった DB の話`)
   assert.ok(
     readme.includes('止めるときは、`pnpm dev` を動かしているターミナルで Ctrl+C を押します'),
@@ -1511,7 +1550,7 @@ const checkProject = (
   checkShell(dir)
   checkLocalChecks(dir, deploy)
   checkNoTests(dir, files)
-  checkE2e(dir, { expo })
+  checkE2e(dir, { expo, deploy })
   checkGates(dir)
   checkPortsInOnePlace(dir, files)
   checkDevPorts(dir, { deploy, expo, name })
@@ -1956,8 +1995,9 @@ const checkPackedFiles = () => {
     'targets/cloudflare/apps/web/cloudflare.config.ts',
     'targets/cloudflare-postgres/apps/api/cloudflare.config.ts',
     'targets/cloudflare-sqlite/apps/api/cloudflare.config.ts',
-    'targets/db-postgres/apps/api/drizzle.config.ts',
+    'targets/db-postgres-pglite/apps/api/drizzle.config.ts',
     'targets/db-postgres-docker/compose.dev.yaml',
+    'targets/aws/apps/api/drizzle.config.ts',
     'targets/server/README.md',
     'targets/server-postgres/apps/api/src/dev.ts',
     'targets/aws/README.md',
@@ -2028,7 +2068,7 @@ const prettyJson = (value) => `${JSON.stringify(value, null, 2)}\n`
 
 const FIXTURE_BUILDS = [
   { name: 'out-cloudflare', deploy: 'cloudflare', db: 'postgres', dockerDb: false, expo: false },
-  { name: 'out-docker', deploy: 'aws', db: 'postgres', dockerDb: true, expo: false },
+  { name: 'out-docker', deploy: 'node', db: 'postgres', dockerDb: true, expo: false },
   { name: 'out-sqlite', deploy: 'node', db: 'sqlite', dockerDb: false, expo: false },
   { name: 'out-aws-expo', deploy: 'aws', db: 'postgres', dockerDb: false, expo: true },
   { name: 'out-cloudflare-expo', deploy: 'cloudflare', db: 'sqlite', dockerDb: false, expo: true },
@@ -2481,6 +2521,10 @@ const checkLanguageChoice = () => {
       '--docker-db runs the local PostgreSQL in Docker, so it cannot be used with --db sqlite',
     ],
     [
+      ['x-app', '--yes', '--deploy', 'aws', '--docker-db'],
+      '--docker-db runs the local PostgreSQL in Docker. With --deploy aws, the local database is the RDS (PostgreSQL) on Floci',
+    ],
+    [
       ['x-app', '--yes', '--platform', 'Acme'],
       '--platform must be the prefix of the platform Worker names',
     ],
@@ -2651,7 +2695,7 @@ const checkEnglishDocs = (dir, { deploy, db, expo }) => {
   assert.ok(readme.includes('git push -u origin main'), `${where}: git push`)
   for (const [other, section] of Object.entries(ENGLISH_DEPLOY_SECTIONS))
     assert.equal(readme.includes(section), other === deploy, `${where}: README: ${section}`)
-  assert.equal(/pglite|54320/i.test(readme), db === 'postgres', `${where}: README: PGlite`)
+  assert.equal(/pglite|54320/i.test(readme), hasPglite({ deploy, db }), `${where}: README: PGlite`)
   assert.doesNotMatch(readme, OTHER_DB_WORDS[db], `${where}: README: words of the other database`)
   assert.deepEqual(
     [
@@ -2865,6 +2909,12 @@ try {
     assert.ok(!existsSync(join(root, 'postgres-only-app')), args.join(' '))
   }
 
+  const awsDockerDb = run(root, 'aws-docker-db-app', '--deploy', 'aws', '--docker-db', '--yes')
+  assert.equal(awsDockerDb.status, 1)
+  assert.ok(awsDockerDb.stderr.includes('Floci の RDS（PostgreSQL）なので、一緒には使えません'))
+  assert.ok(awsDockerDb.stderr.includes('使い方'))
+  assert.ok(!existsSync(join(root, 'aws-docker-db-app')))
+
   const twoFolders = run(root, 'one', 'two', '--yes')
   assert.equal(twoFolders.status, 1)
   assert.match(twoFolders.stderr, /1 つだけ/)
@@ -2945,8 +2995,9 @@ try {
       for (const [text, expected] of [
         [DB_NOTES.postgres, db === 'postgres'],
         [DB_NOTES.sqlite, db === 'sqlite'],
-        ['PGlite', db === 'postgres' && !dockerDb],
+        ['PGlite', hasPglite({ deploy, db }) && !dockerDb],
         ['compose.dev.yaml', dockerDb],
+        ['Floci の RDS（PostgreSQL）につなぎます', deploy === 'aws'],
         ['SQLite（D1）', deploy === 'cloudflare' && db === 'sqlite'],
         ['SQLite（libSQL）', deploy === 'node' && db === 'sqlite'],
         ['「Cloudflare に公開する」', deploy === 'cloudflare'],

@@ -55,6 +55,7 @@ const PLATFORM_PLACEHOLDER = 'my-platform'
 const PLATFORM_TARGET = 'platform'
 const BRANCH = 'main'
 const LIMITS = join('apps', 'api', 'src', 'limits.ts')
+const VARIANT_FILES = ['README.md', join('docs', 'rules.md')]
 const AWS_SECRET = 'TF_VAR_better_auth_secret'
 const MOBILE_ONLY = /\bexpo\b|mobile/i
 const CLOUDFLARE_ONLY = /cloudflare|workerd|wrangler|\bcf\b/i
@@ -220,6 +221,8 @@ const askDockerDb = async () =>
     }),
   )
 
+const choosesLocalDb = ({ db, deploy }) => db === 'postgres' && deploy !== 'aws'
+
 const decideDb = async (values, deploy) => {
   if (values.db !== undefined) return values.db
   if (deploy === 'aws') {
@@ -233,11 +236,16 @@ const decideDb = async (values, deploy) => {
   return askDb(deploy)
 }
 
+const localDb = ({ deploy, dockerDb }) => {
+  if (deploy === 'aws') return 'Floci RDS'
+  return dockerDb ? 'Docker' : 'PGlite'
+}
+
 const choiceLine = ({ deploy, db, dockerDb, expo, platform }) =>
   [
     say('choiceDeploy', { label: deployChoice(deploy).label }),
     db === 'postgres'
-      ? say('choiceDbPostgres', { local: dockerDb ? 'Docker' : 'PGlite' })
+      ? say('choiceDbPostgres', { local: localDb({ deploy, dockerDb }) })
       : say('choiceDbSqlite'),
     say('choiceMobile', { state: say(expo ? 'choiceMobileYes' : 'choiceMobileNo') }),
     ...(platform ? [say('choicePlatform', { platform })] : []),
@@ -248,7 +256,7 @@ const PLATFORM_CHOICES = { deploy: 'cloudflare', db: 'sqlite', dockerDb: false, 
 const askChoices = async (values) => {
   const deploy = values.deploy ?? (await askDeploy(values.db))
   const db = await decideDb(values, deploy)
-  const dockerDb = values['docker-db'] ?? (db === 'postgres' && (await askDockerDb()))
+  const dockerDb = values['docker-db'] ?? (choosesLocalDb({ db, deploy }) && (await askDockerDb()))
   const expo = values.expo ?? chosen(await confirm({ ...yesNo(), message: say('askExpo') }))
   return { deploy, db, dockerDb, expo }
 }
@@ -417,6 +425,7 @@ const overlay = (source, target, replacing = false) => {
 
 const targetNames = ({ db, dockerDb, deploy, platform }) => [
   `db-${db}`,
+  ...(choosesLocalDb({ db, deploy }) ? ['db-postgres-pglite'] : []),
   ...(dockerDb ? ['db-postgres-docker'] : []),
   ...{
     cloudflare: ['cloudflare', `cloudflare-${db}`],
@@ -538,10 +547,8 @@ const scaffold = ({ target, name, deploy, db, dockerDb, expo, platform }) => {
     const localized = keepsJapanese(path) ? text : translated(text, table)
     const named = localized.replaceAll(PLACEHOLDER, name)
     const written = platform ? named.replaceAll(PLATFORM_PLACEHOLDER, platform) : named
-    writeFileSync(
-      path,
-      path === join(target, 'README.md') ? withVariants(written, targets) : written,
-    )
+    const variant = VARIANT_FILES.some((file) => path === join(target, file))
+    writeFileSync(path, variant ? withVariants(written, targets) : written)
   }
   const ports = portsOf(target, platform)
   writeSecrets({ target, db, deploy, ports, platform })
@@ -594,6 +601,7 @@ const startDev = (target) => {
 }
 
 const dbNote = (db, dockerDb, deploy) => {
+  if (deploy === 'aws') return say('dbFloci')
   if (db === 'postgres') return say(dockerDb ? 'dbDocker' : 'dbPostgres')
   return say(deploy === 'cloudflare' ? 'dbSqliteD1' : 'dbSqliteLibsql')
 }
@@ -681,6 +689,7 @@ if (args.values.deploy !== undefined && !DEPLOYS.includes(args.values.deploy))
 for (const [applies, reason] of POSTGRES_ONLY)
   if (applies(args.values) && args.values.db === 'sqlite')
     die(withUsage(say('postgresOnly', { reason: say(reason) })))
+if (args.values.deploy === 'aws' && args.values['docker-db']) die(withUsage(say('awsDockerDb')))
 const { platform } = args.values
 if (platform !== undefined) {
   if (!PLATFORM_NAME.test(platform) || platform.length > PLATFORM_NAME_MAX)

@@ -16,7 +16,8 @@ pnpm dev
 - GitHub から取ってきたあとも、この 2 行で動きます。手元用の秘密の値を入れたファイルは git に入らず、取ってきた直後には無いので、無ければ `pnpm dev` が作ります（公開先の節の「手元で動かすとき」）
 - 同じ PC の別のアプリと番号が重なるときは、`apps/api/src/limits.ts` の `WEB_PORT`（画面）と `API_PORT`（サーバ）を変えます。画面とサーバの番号と、サーバの URL の既定は、この 2 つから決まります。使われている番号のときは、黙ってずれずに、分かる文を出して止まります
 - [server] 例外が 1 つあります。`.env` の `BETTER_AUTH_URL` に書いてある番号は、`limits.ts` を読まないので、`WEB_PORT` を変えても自動では変わりません。何がずれるかと、合わせ方は、下の「手元で動かすとき」にあります
-- [db-postgres] DB の手元での動き方は、下の「DB」の節の「手元の DB」にあります。手元の PostgreSQL が使う 54320 番も、同じ PC の別のアプリと重なると、`pnpm dev` が `EADDRINUSE` で止まります。変え方も、そこにあります
+- [db-postgres-pglite] DB の手元での動き方は、下の「DB」の節の「手元の DB」にあります。手元の PostgreSQL が使う 54320 番も、同じ PC の別のアプリと重なると、`pnpm dev` が `EADDRINUSE` で止まります。変え方も、そこにあります
+- [aws] DB の手元での動き方は、下の「AWS に公開する」の節の「手元の DB（Floci の RDS）」にあります。Docker（Docker Desktop など）が要ります。初回の `pnpm dev` は、Floci と AWS の部品を用意するので、2〜3 分かかります
 - [cloudflare-sqlite] DB の手元での動き方は、下の「Cloudflare の DB（D1）」の節の「手元の DB」にあります
 - [node-sqlite] DB の手元での動き方は、下の「Node.js のサーバで公開する」の節の「Node.js のサーバでの DB」にあります
 - スマホアプリ（Expo）: 別のターミナルで `pnpm dev:mobile`。表示された QR を Expo Go で読みます。サーバの URL・scheme・Google と GitHub のログインの注意は `apps/mobile/README.md` にあります

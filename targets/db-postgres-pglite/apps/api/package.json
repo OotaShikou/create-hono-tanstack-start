@@ -1,0 +1,13 @@
+{
+  "scripts": {
+    "db": "pglite-server --db=.data --port=54320 --max-connections=50",
+    "db:run": "pnpm db --include-database-url --run",
+    "dev": "pnpm db:run \"pnpm dev:app\"",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@electric-sql/pglite-socket": "0.3.1"
+  }
+}
