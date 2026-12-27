@@ -2,7 +2,7 @@ locals {
   server_environment = merge(
     {
       SERVER_SECRET_ARN   = aws_secretsmanager_secret.server.arn
-      NOTES_TOPIC_ARN     = aws_sns_topic.notes.arn
+      JOBS_TOPIC_ARN      = aws_sns_topic.jobs.arn
       NODE_EXTRA_CA_CERTS = "/var/runtime/ca-cert.pem"
     },
     {
@@ -19,8 +19,7 @@ locals {
 
 data "archive_file" "server" {
   type             = "zip"
-  source_dir       = "${path.module}/../apps/server/dist/aws"
-  excludes         = ["functions/**"]
+  source_dir       = "${path.module}/../apps/server/dist/aws/lambda/server"
   output_path      = "${path.module}/build/server.zip"
   output_file_mode = "0666"
 }
@@ -59,7 +58,7 @@ data "aws_iam_policy_document" "server" {
 
   statement {
     actions   = ["sns:Publish"]
-    resources = [aws_sns_topic.notes.arn]
+    resources = [aws_sns_topic.jobs.arn]
   }
 }
 
@@ -74,7 +73,7 @@ resource "aws_lambda_function" "server" {
   role             = aws_iam_role.server.arn
   runtime          = local.lambda_runtime
   architectures    = ["arm64"]
-  handler          = "lambda.handler"
+  handler          = "index.handler"
   filename         = data.archive_file.server.output_path
   source_code_hash = data.archive_file.server.output_base64sha256
   memory_size      = 1024

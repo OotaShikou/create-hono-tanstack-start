@@ -2,10 +2,8 @@ import { fileURLToPath } from 'node:url'
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
 import { handle } from '@hono/aws-lambda'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
-import { Hono } from 'hono'
 import { connect } from '@app/api/db'
-import { createServer } from './app'
-import { publishCreatedNote } from './notesEvents'
+import { createServer } from '../app'
 
 const ENVIRONMENT_MISSING =
   'SERVER_SECRET_ARN が要ります。公開は pnpm deploy:aws（手元で試すときは pnpm deploy:aws:local）で、Terraform が渡します（手順は README.md）'
@@ -49,6 +47,4 @@ try {
   lock.release(true)
 }
 
-export const handler = handle(
-  new Hono().post('/api/notes', publishCreatedNote).route('/', createServer(db)),
-)
+export const handler = handle(createServer(db))

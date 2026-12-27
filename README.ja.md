@@ -85,6 +85,7 @@ DB の中身を見るのは、どの公開先でも `pnpm db:studio`（Drizzle S
 
 - AWS で作られるアプリ（`--deploy aws`）の `pnpm dev` が、PGlite でなく、手元の Floci（Docker）の中の RDS（PostgreSQL）につながるようになりました。`pnpm dev` が Floci を起こし、手元の AWS に何も載っていなければ、`pnpm deploy:aws:local` と同じこと（ビルド → Terraform で公開）を先にして（初回は 2 分ほど。載っているあとは、何も載せ直さず、数秒で起きます）、DB の接続の情報を、Lambda と同じサーバの秘密（Secrets Manager）から読んで、API に渡します。`pnpm db:migrate`・`pnpm db:studio`・`pnpm e2e:web` も、同じ RDS が相手です。Docker が要ります。AWS のアプリには、PGlite の依存・スクリプト・`.data/` の無視・手元の DB の説明は、もうありません
 - `--deploy aws` と `--docker-db` は、一緒に使えなくなりました（わけを言って断ります）。AWS を選ぶと、手元の PostgreSQL（PGlite か Docker）を、聞かなくなりました
+- AWS で作られるアプリの入口を、「動かす場所」で分けました。「何をするか」は `apps/api`、「どこで動かすか」は `apps/server/src/lambda/`（サーバの入口 `server.ts` と、仕事の入口 `jobs.ts`）、「どうつなぐか」は `infra/` に書きます。裏で動かす処理（SNS → SQS → Lambda）は、`apps/api/src/jobs/` に Hono のルートとして書き、頼む側は `jobs.notes.archive.$post({ json: note })` のように、Hono RPC のクライアントで呼びます（型が合わないと `pnpm typecheck` で落ちます。これまで、SQS で渡すメッセージには型がありませんでした）。仕事を足すのは、ルートを 1 つ足すだけです。`pnpm dev` の API も、手元の SNS に仕事を頼み、Floci の Lambda が動かします。作るものは 37 個から 38 個になり、見本を外す一覧は、「見本の仕事だけ」「仕事の通り道ごと」「EC2 の見本」の 3 つになりました
 - ほかの公開先（Cloudflare・Node.js のサーバ）で作られるアプリは、前の版と、中身が 1 字も変わりません（`diff -r` で確かめました）。確かめたことと、確かめていないことは、`CHANGELOG.md` にあります
 
 ## 0.7.0 で変わったこと
