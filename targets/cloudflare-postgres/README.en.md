@@ -34,7 +34,7 @@ This continues the section of the same name in `docs/rules.md`. Requests from th
 - Without `-e pg`, `routes` cannot bundle `pg` and stops with `Dynamic require of "events" is not supported` (`request` and `batch` go through Vite, so they do not need it)
 - `hono diff` does not work because the temporary working folder it creates cannot see the `node_modules` at the top of the repository (vite is installed). After a change, check with the `hono batch` below
 
-Send a signed-in flow (sign up → add a note → list → delete → sign out) in one `hono batch`: it runs the lines in order and carries cookies over (the lines after the sign-up run signed in).
+Send a signed-in flow (sign up → add a note → list → delete → sign out) in one `hono batch`: it runs the lines in order and carries cookies over (the lines after the sign-up run signed in). The port in `-H 'origin: …'` can be any number as long as the URL starts with `http://localhost:`.
 
 ```bash
 pnpm --filter @app/api exec hono batch --compact -H 'origin: http://localhost:3000' - <<EOF

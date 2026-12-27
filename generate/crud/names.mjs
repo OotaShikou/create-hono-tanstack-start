@@ -33,13 +33,13 @@ const pluralOf = (name) => {
   return /(s|x|ch|sh)$/.test(name) ? `${name}es` : `${name}s`
 }
 
-const limitsOf = (owner, { name, type, SCREAMING }) => {
+const limitsOf = (owner, { name, type, optional, SCREAMING }) => {
   const prefix = `${owner}_${SCREAMING}`
   if (Object.hasOwn(SIZES, type))
     return {
       consts: [[`${prefix}_MAX`, SIZES[type]]],
       errors: [
-        [`${name}Empty`, `${prefix}_EMPTY`],
+        ...(optional ? [] : [[`${name}Empty`, `${prefix}_EMPTY`]]),
         [`${name}TooLong`, `${prefix}_TOO_LONG`],
       ],
     }
@@ -55,18 +55,22 @@ const limitsOf = (owner, { name, type, SCREAMING }) => {
 }
 
 const fieldOf = (spec, owner) => {
-  const [name = '', type = '', ...rest] = spec.split(':')
+  const [name = '', written = '', ...rest] = spec.split(':')
+  const optional = written.endsWith('?')
+  const type = optional ? written.slice(0, -1) : written
   const cases = casesOf(name)
   const column = cases.snake === name ? '' : `'${cases.snake}'`
   const shaped = type !== '' && rest.length === 0
-  return { ...cases, type, spec, column, shaped, ...limitsOf(owner, { ...cases, type }) }
+  const limits = limitsOf(owner, { ...cases, type, optional })
+  return { ...cases, type, optional, spec, column, shaped, ...limits }
 }
 
-const fieldProblem = ({ spec, name, type, shaped }, before, say) => {
+const fieldProblem = ({ spec, name, type, optional, shaped }, before, say) => {
   if (!shaped) return say('genBadShape', { spec })
   if (!SHAPE.test(name) || RESERVED.includes(name) || TAKEN_FIELDS.includes(name))
     return say('genTakenField', { name })
   if (!TYPES.includes(type)) return say('genBadType', { type })
+  if (optional && type === 'boolean') return say('genOptionalBoolean', { name })
   if (before.some((field) => field.name === name)) return say('genTwiceField', { name })
   return null
 }
@@ -78,12 +82,15 @@ const problemOf = ({ name, plural, fields }, say) => {
     return say('genTakenName', { name })
   if (fields.length === 0) return say('genNoFields')
   const problems = fields.map((field, at) => fieldProblem(field, fields.slice(0, at), say))
+  if (fields.every(({ optional }) => optional)) problems.push(say('genAllOptional'))
   return problems.find(Boolean) ?? null
 }
 
+const OPTIONS = { plural: { type: 'string' }, 'no-migrate': { type: 'boolean' } }
+
 const readArgs = (args) => {
   try {
-    return parseArgs({ args, allowPositionals: true, options: { plural: { type: 'string' } } })
+    return parseArgs({ args, allowPositionals: true, options: OPTIONS })
   } catch {
     return null
   }
@@ -106,6 +113,7 @@ export const parse = (args, say) => {
       consts: fields.flatMap((field) => field.consts),
       errors: fields.flatMap((field) => field.errors),
       errorsName: `${one.SCREAMING}_ERRORS`,
+      migrate: !parsed.values['no-migrate'],
     },
   }
 }

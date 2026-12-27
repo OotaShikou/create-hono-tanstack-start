@@ -74,16 +74,16 @@ TanStack Start と Hono RPC で作るアプリのテンプレートです。DB�
 
 ### 手元で動かす
 
-1. プラットフォームを手元で起こします（画面 `PLATFORM_WEB_PORT`・サーバ `PLATFORM_API_PORT`。このテンプレートでは 3200 と 8987。手順は、プラットフォームの README）。番号が違うときは、`apps/api/src/limits.ts` の `PLATFORM_WEB_PORT` と `PLATFORM_API_PORT` を、プラットフォームに合わせます
-2. プラットフォームの「アプリの一覧」に、このアプリの手元の URL（`http://localhost:3000`。`WEB_PORT` の番号）を載せます。載っていないと、ログインのあとに、ここへ戻れません
-3. `pnpm dev` を流し、http://localhost:3000 を開くと、プラットフォームのログインの画面へ移ります。アカウントを作ると、このページへ戻って入れます
+1. プラットフォームを手元で起こします（画面 `PLATFORM_WEB_PORT`・サーバ `PLATFORM_API_PORT`。手順は、プラットフォームの README）。番号が違うときは、`apps/api/src/limits.ts` の `PLATFORM_WEB_PORT` と `PLATFORM_API_PORT` を、プラットフォームに合わせます
+2. プラットフォームの「アプリの一覧」に、このアプリの手元の URL（`http://localhost:` に `WEB_PORT` の番号を付けたもの）を載せます。載っていないと、ログインのあとに、ここへ戻れません
+3. `pnpm dev` を流し、このアプリの手元の URL を開くと、プラットフォームのログインの画面へ移ります。アカウントを作ると、このページへ戻って入れます
 
 手元の `localhost` の Cookie は、番号が違っても共有されるので、プラットフォームでログインすると、このアプリのサーバにも同じ Cookie が届きます。
 
-`apps/api/.dev.vars` の `PLATFORM_SECRET` は、消された利用者の掃除を手元で試すときだけ要ります。プラットフォームの `apps/api/.dev.vars` の同じ名前の値を写して、`pnpm dev` を立ち上げ直します。掃除を 1 回動かすには、`pnpm dev` を動かしたまま、サーバ（`API_PORT`。既定は 8787）の Local Explorer に POST します（`worker` は `apps/api/cloudflare.config.ts` の `name`。`scheduled` の中の `console.log` は、`pnpm dev` の画面に出ます）。
+`apps/api/.dev.vars` の `PLATFORM_SECRET` は、消された利用者の掃除を手元で試すときだけ要ります。プラットフォームの `apps/api/.dev.vars` の同じ名前の値を写して、`pnpm dev` を立ち上げ直します。掃除を 1 回動かすには、`pnpm dev` を動かしたまま、サーバ（`API_PORT`）の Local Explorer に POST します（`worker` は `apps/api/cloudflare.config.ts` の `name`。`scheduled` の中の `console.log` は、`pnpm dev` の画面に出ます）。
 
 ```bash
-curl -X POST 'http://localhost:8787/cdn-cgi/local/explorer/api/local/scheduled?worker=my-app-api' \
+curl -X POST 'http://localhost:<API_PORT の番号>/cdn-cgi/local/explorer/api/local/scheduled?worker=my-app-api' \
   -H 'content-type: application/json' -d '{"cron":"0 18 * * *"}'
 ```
 

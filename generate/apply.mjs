@@ -10,7 +10,8 @@ const currentOf = (path, results, root) => {
   return existsSync(file) ? readFileSync(file, 'utf8') : null
 }
 
-const insertedAfterLast = (text, { after, text: added }) => {
+const changed = (text, { after, over, text: added }) => {
+  if (over !== undefined) return text.replace(over, added)
   const last = [...text.matchAll(after)].at(-1)
   if (last === undefined) return null
   const end = last.index + last[0].length
@@ -24,9 +25,10 @@ const decide = ({ files, edits }, { root, say }) => {
     if (existsSync(join(root, path))) problems.push(say('genExists', { path }))
     else results.set(path, text)
   }
+  if (problems.length > 0) problems.push(say('genExistsHint'))
   for (const edit of edits) {
     const current = currentOf(edit.path, results, root)
-    const next = current === null ? null : insertedAfterLast(current, edit)
+    const next = current === null ? null : changed(current, edit)
     if (next === null) problems.push(say('genNoPlace', edit))
     else results.set(edit.path, next)
   }

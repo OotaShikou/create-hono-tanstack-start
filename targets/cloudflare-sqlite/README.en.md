@@ -8,7 +8,7 @@ Cloudflare uses D1.
 
 - The data goes in `apps/api/.cloudflare/state` (not tracked by git). Deleting this folder resets everything to a clean state
 - To look inside, run `pnpm db:studio`. [Drizzle Studio](https://orm.drizzle.team/drizzle-studio/overview) starts, and when you open `https://local.drizzle.studio` from its message in a browser, you can view and edit tables and rows (it connects to port 4983 on your machine; to use another port, run `pnpm db:studio --port <port>`). It applies migrations first, so it works even when `pnpm dev` is stopped. If the page says the browser is blocking "Local network access", follow its instructions to allow it
-- You can also view the data by keeping `pnpm dev` running and opening http://localhost:8787/cdn-cgi/local/explorer (8787 is the `API_PORT` number)
+- You can also view the data by keeping `pnpm dev` running and opening http://localhost:<the API_PORT number>/cdn-cgi/local/explorer
 - To read it with `sqlite3`, copy the `.sqlite` file in `apps/api/.cloudflare/state/v3/d1/miniflare-D1DatabaseObject/` that is not `metadata.sqlite` (a WAL-mode SQLite database) together with its `-wal` and `-shm` files to another location, and open the copy without `-readonly` (opened directly, it fails with `unable to open database file` under `-readonly`, and without it creates `-shm` and `-wal` in the original folder; while `pnpm dev` is running, new writes are in `-wal`)
 
 ### Apply migrations to D1
@@ -34,7 +34,7 @@ This continues the section of the same name in `docs/rules.md`. Requests from th
 - Without `apps/api/.dev.vars` (which `dev:env` creates), any route that touches sign-in returns 500. `db:migrate:local` applies the migrations to the local D1 (`apps/api/.cloudflare/state`, the same one `pnpm dev` uses) (the first time and after you add a migration; you can run it while `pnpm dev` is running)
 - `hono diff` does not work because the temporary working folder it creates cannot see the `node_modules` at the top of the repository (vite is installed). After a change, check with the `hono batch` below
 
-Send a signed-in flow (sign up → add a note → list → delete → sign out) in one `hono batch`: it runs the lines in order and carries cookies over (the lines after the sign-up run signed in).
+Send a signed-in flow (sign up → add a note → list → delete → sign out) in one `hono batch`: it runs the lines in order and carries cookies over (the lines after the sign-up run signed in). The port in `-H 'origin: …'` can be any number as long as the URL starts with `http://localhost:`.
 
 ```bash
 pnpm --filter @app/api exec hono batch --compact -H 'origin: http://localhost:3000' - <<EOF

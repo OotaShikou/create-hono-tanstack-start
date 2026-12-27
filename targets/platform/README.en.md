@@ -74,16 +74,16 @@ Sign-in, accounts, and billing belong to the platform (my-platform). This app ha
 
 ### Run locally
 
-1. Start the platform locally (web app on `PLATFORM_WEB_PORT`, server on `PLATFORM_API_PORT`; in this template, 3200 and 8987; the steps are in the platform's README). If its ports differ, set `PLATFORM_WEB_PORT` and `PLATFORM_API_PORT` in `apps/api/src/limits.ts` to match the platform
-2. Add this app's local URL (`http://localhost:3000`, the `WEB_PORT` port) to the platform's app list. If it is not listed, you cannot return here after signing in
-3. Run `pnpm dev` and open http://localhost:3000. It moves to the platform's sign-in screen. Create an account there, and you return to this page signed in
+1. Start the platform locally (web app on `PLATFORM_WEB_PORT`, server on `PLATFORM_API_PORT`; the steps are in the platform's README). If its ports differ, set `PLATFORM_WEB_PORT` and `PLATFORM_API_PORT` in `apps/api/src/limits.ts` to match the platform
+2. Add this app's local URL (`http://localhost:` followed by the `WEB_PORT` number) to the platform's app list. If it is not listed, you cannot return here after signing in
+3. Run `pnpm dev` and open this app's local URL. It moves to the platform's sign-in screen. Create an account there, and you return to this page signed in
 
 Cookies on `localhost` are shared across ports, so when you sign in on the platform, the same cookie also reaches this app's server.
 
-`PLATFORM_SECRET` in `apps/api/.dev.vars` is needed only when you try the cleanup of deleted users locally. Copy the value with the same name from the platform's `apps/api/.dev.vars`, then restart `pnpm dev`. To run the cleanup once, keep `pnpm dev` running and POST to the Local Explorer of the server (`API_PORT`; 8787 by default) (`worker` is the `name` in `apps/api/cloudflare.config.ts`; `console.log` inside `scheduled` appears in the `pnpm dev` output).
+`PLATFORM_SECRET` in `apps/api/.dev.vars` is needed only when you try the cleanup of deleted users locally. Copy the value with the same name from the platform's `apps/api/.dev.vars`, then restart `pnpm dev`. To run the cleanup once, keep `pnpm dev` running and POST to the Local Explorer of the server (`API_PORT`) (`worker` is the `name` in `apps/api/cloudflare.config.ts`; `console.log` inside `scheduled` appears in the `pnpm dev` output).
 
 ```bash
-curl -X POST 'http://localhost:8787/cdn-cgi/local/explorer/api/local/scheduled?worker=my-app-api' \
+curl -X POST 'http://localhost:<the API_PORT number>/cdn-cgi/local/explorer/api/local/scheduled?worker=my-app-api' \
   -H 'content-type: application/json' -d '{"cron":"0 18 * * *"}'
 ```
 

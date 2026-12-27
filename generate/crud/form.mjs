@@ -1,4 +1,6 @@
-import { checkedFields } from './fields.mjs'
+import { checkedFields, needsInput } from './fields.mjs'
+
+const sentOf = (m) => (needsInput(m) ? `inputOf${m.one.Pascal}(form.draft)` : 'form.draft')
 
 const importsText = (m) => {
   const { one } = m
@@ -6,7 +8,7 @@ const importsText = (m) => {
     `EMPTY_${one.SCREAMING}`,
     `${one.Pascal}Fields`,
     `draftOf${one.Pascal}`,
-    `inputOf${one.Pascal}`,
+    ...(needsInput(m) ? [`inputOf${one.Pascal}`] : []),
     ...(checkedFields(m).length > 0 ? [`problemsOf${one.Pascal}`] : []),
     `type ${one.Pascal}`,
   ]
@@ -33,7 +35,7 @@ const addFormText = (m) => {
 
   const send = () =>
     form.submit((done) =>
-      add.mutate(inputOf${one.Pascal}(form.draft), {
+      add.mutate(${sentOf(m)}, {
         onSuccess: () => {
           notify.success(t('${many.name}.added'))
           form.reset()
@@ -67,7 +69,7 @@ const editFormText = (m) => {
   const send = () =>
     form.submit((done) =>
       update.mutate(
-        { id: ${one.name}.id, ...inputOf${one.Pascal}(form.draft) },
+        { id: ${one.name}.id, ...${sentOf(m)} },
         {
           onSuccess: () => {
             notify.success(t('${many.name}.saved'))

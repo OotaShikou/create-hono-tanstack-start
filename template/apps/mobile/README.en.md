@@ -8,13 +8,13 @@ With the server (`pnpm dev`) still running, run `pnpm dev:mobile` in another ter
 
 ## Server URL
 
-Set it with `EXPO_PUBLIC_API_URL`. The default is `http://localhost:` followed by the server's port number (`API_PORT` in `apps/api/src/limits.ts`; 8787 by default).
+Set it with `EXPO_PUBLIC_API_URL`. The default is `http://localhost:` followed by the server's port number (`API_PORT` in `apps/api/src/limits.ts`).
 
 - iOS simulator: the default works as is (it also follows a change to `API_PORT`)
-- Android emulator: use `10.0.2.2` instead of `localhost` (for example, `http://10.0.2.2:8787`)
-- Physical device: the PC's IP address (for example, `http://192.168.1.10:8787`)
+- Android emulator: use `10.0.2.2` instead of `localhost` (for example, `http://10.0.2.2:<the API_PORT number>`)
+- Physical device: the PC's IP address (for example, `http://192.168.1.10:<the API_PORT number>`)
 
-To change it, create `apps/mobile/.env` and write one line such as `EXPO_PUBLIC_API_URL=http://192.168.1.10:8787` (`.env` is not tracked by git). Make the 8787 in the example match the number in `API_PORT`.
+To change it, create `apps/mobile/.env` and write one line such as `EXPO_PUBLIC_API_URL=http://192.168.1.10:<the API_PORT number>` (`.env` is not tracked by git).
 
 ## How sign-in works
 
