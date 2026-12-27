@@ -34,6 +34,7 @@ pnpm dev
 | `pnpm check:routes` | 画面をビルドし、`routeTree.gen.ts` がずれていないか確かめる   |
 | `pnpm routes`       | 画面をビルドして、`routeTree.gen.ts` を作り直す               |
 | `pnpm score`        | コードの点数（目安。4 項目・合格点 80。`--json` で機械向け）  |
+| `pnpm deploy:ready` | 公開までに人がすること（秘密の登録など）の、済みとまだを見る  |
 | `pnpm g`            | 生成のコマンド（`pnpm g crud` で、表から画面までを足す）      |
 | `pnpm e2e:web`      | 画面の E2E を流す（Playwright。動きを足した・変えたときに）   |
 | `pnpm e2e:mobile`   | スマホの E2E を流す（Maestro などが要る）                     |
@@ -61,7 +62,7 @@ AI が変えたあとは、`pnpm check`・`pnpm score` で確かめられます�
 
 ここから下は、このアプリのもとになったテンプレート（create-hono-tanstack-start）の説明です。構成・決まり・作り足し方・公開の手順が書いてあります。アプリに合わせて、書き換えてかまいません。
 
-TanStack Start と Hono RPC で作るアプリの雛形です。ログイン（better-auth）と DB（Drizzle）が入っていて、ログインした人が自分のメモを足したり消したりできます。サーバの返す形を変えると、画面側の補完と型チェックもそのまま追いつきます。
+TanStack Start と Hono RPC で作るアプリのテンプレートです。ログイン（better-auth）と DB（Drizzle）が入っていて、ログインした人が自分のメモを足したり消したりできます。サーバの返す形を変えると、画面側の補完と型チェックもそのまま追いつきます。
 
 ## 入っているもの
 
@@ -268,3 +269,5 @@ gh repo create my-app --private --source . --push
 `gh` は GitHub の CLI です。先に入れて、`gh auth login` でログインしてあるのが前提です。
 
 GitHub で空のリポジトリを先に作って、`git clone` したフォルダ（`origin` が設定済み）にこのアプリを作ったときは、`gh repo create` の代わりに `git push -u origin main` で上げます（最初のブランチ名は `main` です）。
+
+上げたあと、公開までに人がすること（公開先の秘密の登録など）は、`pnpm deploy:ready` で、済みとまだを見られます。`gh` で、登録してある名前だけを見ます（値は読みません）。まだのものには、何をどこでするかが出て、AI が代わりに入れてよいものは、コマンドが 1 行で出ます。

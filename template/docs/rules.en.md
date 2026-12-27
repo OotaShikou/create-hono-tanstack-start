@@ -14,6 +14,7 @@ Read "Everywhere" and only the sections for the part you touch. Procedures and d
 
 - `tools/ts-diagnostic-filter` … a tsserver plugin that hides only TS2589 in the editor (it does not change tsc's results)
 - `tools/ensure-env.mjs` … creates the local secrets file (not tracked by git) before `pnpm dev` if it is missing
+- `tools/deploy-ready.mjs` … prints which of the steps a person has to do before deploying (the GitHub repository, `gh`, and registering the Secrets and Variables of the deploy target) are done and which are left (`pnpm deploy:ready`; exit code 0 when everything is done, 1 when something is left). It asks `gh` only for a list of names and never reads the values. The steps it checks are in `tools/deploy-ready/*.json` (one set per deploy target; a target without it has no way to deploy from GitHub)
 
 ## Server (`apps/api`)
 

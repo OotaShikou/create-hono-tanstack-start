@@ -1,0 +1,15 @@
+[
+  {
+    "label": "AWS の用意",
+    "kind": "variable",
+    "names": ["AWS_ROLE_ARN", "AWS_REGION", "TF_STATE_BUCKET"],
+    "how": "自分の AWS で infra/bootstrap.yaml を 1 回だけ流して、状態のバケットと GitHub の OIDC の入口と公開用の役割を作り、出た 3 つの値を登録します（README.md の「はじめの 1 回（用意）」）"
+  },
+  {
+    "label": "ログインの秘密の値",
+    "kind": "secret",
+    "names": ["BETTER_AUTH_SECRET"],
+    "command": "sed -n 's/^TF_VAR_better_auth_secret=//p' .env.aws | gh secret set BETTER_AUTH_SECRET",
+    "how": ".env.aws の値を、そのまま登録します（別の値にすると、ログインしている人が全員外れます）"
+  }
+]

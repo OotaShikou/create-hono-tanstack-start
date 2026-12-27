@@ -1,0 +1,15 @@
+[
+  {
+    "label": "Cloudflare の API トークンとアカウント ID",
+    "kind": "secret",
+    "names": ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"],
+    "how": "Cloudflare で API トークンとアカウント ID を用意して、登録します（権限は README.md の「GitHub Actions で、main に入るたびに公開する」）"
+  },
+  {
+    "label": "ログインの秘密の値",
+    "kind": "secret",
+    "names": ["BETTER_AUTH_SECRET"],
+    "command": "sed -n 's/^BETTER_AUTH_SECRET=//p' apps/api/.env.deploy | gh secret set BETTER_AUTH_SECRET",
+    "how": "apps/api/.env.deploy の値を、そのまま登録します（別の値にすると、ログインしている人が全員外れます）"
+  }
+]

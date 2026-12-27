@@ -3,6 +3,7 @@
 - `tools/ts-diagnostic-filter` … a tsserver plugin that hides only TS2589 in the editor (it does not change tsc's results)
 - `tools/ensure-env.mjs` … creates the file that holds the local secrets (`apps/api/.dev.vars`) if it is missing (`dev:env` calls it before `pnpm dev`)
 - `tools/workers-dev.mjs` … used by the deploy script to work out the URL of another Worker on the same account from a `workers.dev` URL
+- `tools/deploy-ready.mjs` … prints which of the steps a person has to do before deploying (the GitHub repository, `gh`, and registering the Secrets) are done and which are left (`pnpm deploy:ready`; exit code 0 when everything is done, 1 when something is left). It asks `gh` only for a list of names and never reads the values. The steps it checks are in `tools/deploy-ready/*.json`
 
 ## The platform owns sign-in
 
