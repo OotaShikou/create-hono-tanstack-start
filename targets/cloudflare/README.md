@@ -79,8 +79,11 @@ Cloudflare の操作は、公式の [`cf` コマンド](https://developers.cloud
 
 - [cloudflare-sqlite] **Secrets** の `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`: Cloudflare で、Workers Scripts の Edit と D1 の Edit の権限を付けた API トークンと、アカウント ID。この 2 つが登録されるまで、公開は飛ばされます
 - [cloudflare-postgres] **Secrets** の `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID`: Cloudflare で、Workers Scripts の Edit と Hyperdrive の Edit の権限を付けた API トークンと、アカウント ID。この 2 つが登録されるまで、公開は飛ばされます
-- **Secrets** の `BETTER_AUTH_SECRET`: ログインの情報を守る秘密の値。手元の `apps/api/.env.deploy` にある値を、そのまま登録します（別の値にすると、ログインしている人が全員外れます）
+- **Secrets** の `BETTER_AUTH_SECRET`: ログインの情報を守る秘密の値。手元の `apps/api/.env.deploy` にある値を、そのまま登録します（別の値にすると、ログインしている人が全員外れます）。登録しないまま、上の 2 つの値だけを登録して流すと、公開のジョブは、何も公開せずに、登録のしかたを言って止まります（赤くなります）
 - [cloudflare-postgres] **Secrets** の `DATABASE_URL`: 公開先の PostgreSQL の接続文字列
 - **Variables** の `BETTER_AUTH_URL` と `WEB_ORIGIN`（独自のドメインにするときだけ）: サーバと画面の URL。`workers.dev` のままなら、登録しなくてかまいません（`pnpm deploy:cf` が、公開した Worker の URL から決めて、`apps/api/.env.deploy` に書き足します）
 
-はじめの公開は、手元から `pnpm deploy:cf` を流すか、Actions の **Run workflow** を押します。**GitHub Actions で実際に流したことは、まだありません。** 本物の Cloudflare への公開も、確かめていません（GitHub Actions の `ready` の判定・`needs`・秘密の値の渡し方を含みます）。
+はじめの公開は、手元から `pnpm deploy:cf` を流すか、Actions の **Run workflow** を押します。
+
+[cloudflare-sqlite] **GitHub の上で流したのは、ここまでです。** 確かめ（CI）と、値が無いときに公開を飛ばす所（`ready` の判定・`needs`）は、このテンプレートで作った Cloudflare + D1 のアプリを、非公開のリポジトリに入れて、本物の GitHub で流しました。値を渡しての公開と、本物の Cloudflare への公開は、まだ流していません（秘密の値の渡し方を含みます）。`--platform` で作ったアプリは、本物では流していません。
+[cloudflare-postgres] **この組み合わせ（Cloudflare + PostgreSQL）は、GitHub の上で流したことが、まだありません。** 確かめ（CI）と、値が無いときに公開を飛ばす所（`ready` の判定・`needs`）は、DB が違う Cloudflare のアプリを、非公開のリポジトリに入れて、本物の GitHub で流しました。値を渡しての公開と、本物の Cloudflare への公開は、まだ流していません（秘密の値の渡し方を含みます）。

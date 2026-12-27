@@ -29,7 +29,9 @@ const text = existsSync(SECRETS_PATH) ? readFileSync(SECRETS_PATH, 'utf8') : ''
 const secrets = parseEnv(text)
 if (!secrets.BETTER_AUTH_SECRET)
   die(
-    `${SECRETS_PATH} に BETTER_AUTH_SECRET を書いてください。公開したサーバがログインの情報を守る秘密の値で、32 バイト以上のでたらめな文字列です（git には入りません）。
+    process.env.GITHUB_ACTIONS
+      ? `リポジトリの Settings → Secrets and variables → Actions の Secrets に、BETTER_AUTH_SECRET を登録して、もう一度流してください。値は、手元の ${SECRETS_PATH} にあるものを、そのまま使います（README.md の「GitHub Actions で、main に入るたびに公開する」）`
+      : `${SECRETS_PATH} に BETTER_AUTH_SECRET を書いてください。公開したサーバがログインの情報を守る秘密の値で、32 バイト以上のでたらめな文字列です（git には入りません）。
 
 作る例:
   node -e "console.log('BETTER_AUTH_SECRET=' + require('node:crypto').randomBytes(32).toString('base64url'))" >> ${SECRETS_PATH}
