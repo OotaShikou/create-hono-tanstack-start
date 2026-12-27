@@ -147,7 +147,7 @@ const requirePasswordToDelete = createAuthMiddleware(async (ctx) => {
 
 見本のメモを自分の機能に置き換えるときに触るファイルは、下の「見本（メモ）を自分の機能に置き換えるとき、触る所」にあります。
 
-**一覧・足す・直す・消すを、まとめて足す**: `pnpm g crud <名前> <項目>:<型> …` を流すと、表（Drizzle）・migration・model・resource・route・フック・画面・E2E を、見本のメモと同じ形で出します（例: `pnpm g crud post title:string body:text done:boolean count:integer`。画面は `/posts`）。`pnpm g` だけで使い方が出ます。道具の本体は、このアプリの中でなく、`create-hono-tanstack-start` のパッケージの中にあります。アプリに入っているのは、`package.json` の `g` のスクリプトと、`devDependencies` の `create-hono-tanstack-start`（作ったときの版が、`^` なしで書いてあります）の 2 行だけです。道具の版を上げると、出すコードの形が変わることがあります（出した分は、変わりません）。
+**一覧・足す・直す・消すを、まとめて足す**: `pnpm g crud <名前> <項目>:<型> …` を流すと、表（Drizzle）・migration・model・resource・route・フック・画面・E2E を、見本のメモと同じ形で出します（例: `pnpm g crud post title:string body:text done:boolean count:integer`。画面は `/posts`）。`pnpm g` だけで使い方が出ます。道具の本体は、このアプリの中でなく、`create-hono-tanstack-start` のパッケージの中にあります。アプリに入っているのは、`package.json` の `g` のスクリプト（`create-hono-tanstack-start g --lang ja` のように、アプリを作ったときの言語が付いています）と、`devDependencies` の `create-hono-tanstack-start`（作ったときの版が、`^` なしで書いてあります）の 2 行だけです。道具の文（作ったファイルの一覧・次にすること・止まるわけ）は、`g` に付いた言語で出ます。`pnpm g crud … --lang en` のように、あとに付けたほうを使います。道具の版を上げると、出すコードの形が変わることがあります（出した分は、変わりません）。
 
 - 名前は、単数形の英語で、小文字ではじまる camelCase（`post`・`blogPost`）。複数形は規則（`s`・`ies`・`es`）で作り、合わないときは `--plural <複数形>` で渡します。表の名前は snake_case の複数形、URL は kebab-case の複数形（`/api/blog-posts`・`/blog-posts`）です
 - 型は 4 つ: `string`（1 行の文字。200 字まで）・`text`（長い文字。5000 字まで）・`integer`（整数）・`boolean`（はい・いいえ。初めは いいえ）。項目は、全部、必須です。任意の項目・ほかの型は、出たコードを直します

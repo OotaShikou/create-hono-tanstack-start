@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { MESSAGES, format } from '../language.mjs'
+import { MESSAGES, format, withoutLanguage } from '../language.mjs'
 import { apply } from './apply.mjs'
 import { crud } from './crud/index.mjs'
 
@@ -23,8 +23,9 @@ const appProblem = (root, say) => {
   return dbOf(root) === undefined ? say('genUnknownDb') : null
 }
 
-export const generate = ([name, ...args], lang) => {
+export const generate = (argv, lang) => {
   const say = (key, params) => format(MESSAGES[lang][key], params)
+  const [name, ...args] = withoutLanguage(argv)
   const generator = GENERATORS[name]
   if (generator === undefined) {
     console.log(say('genUsage'))

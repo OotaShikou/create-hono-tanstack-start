@@ -83,8 +83,7 @@ const problemOf = ({ name, plural, fields }, say) => {
 
 const readArgs = (args) => {
   try {
-    const options = { plural: { type: 'string' }, lang: { type: 'string' } }
-    return parseArgs({ args, allowPositionals: true, options })
+    return parseArgs({ args, allowPositionals: true, options: { plural: { type: 'string' } } })
   } catch {
     return null
   }

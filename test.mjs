@@ -818,7 +818,7 @@ const REFUSED = [
 
 const generateIn = (cwd, ...args) => {
   rmSync(pnpmLog, { force: true })
-  return spawnSync(process.execPath, [join(published, 'index.mjs'), 'g', ...args], {
+  return spawnSync(process.execPath, [join(published, 'index.mjs'), 'g', '--lang', 'ja', ...args], {
     cwd,
     env: { ...env, FAKE_PNPM_EXIT: '0' },
     encoding: 'utf8',
@@ -876,10 +876,10 @@ const checkGenerateStops = (dir) => {
   rmSync(copy, { recursive: true, force: true })
 }
 
-const checkGeneratorPackage = (dir) => {
+const checkGeneratorPackage = (dir, lang = 'ja') => {
   const { name, version } = readJson(HERE, 'package.json')
   const pkg = readJson(dir, 'package.json')
-  assert.equal(pkg.scripts.g, `${name} g`, 'g のスクリプト')
+  assert.equal(pkg.scripts.g, `${name} g --lang ${lang}`, 'g のスクリプト（作ったときの言語つき）')
   assert.equal(pkg.devDependencies[name], version, 'ぴったりの版')
 }
 
@@ -2295,7 +2295,7 @@ const checkOverlayRules = () => {
         private: true,
         scripts: {
           ...merged('scripts', { dev: 'base', start: 'base' }),
-          g: `${FIXTURE_GENERATOR.name} g`,
+          g: `${FIXTURE_GENERATOR.name} g --lang ja`,
         },
         dependencies: sortedObject(merged('dependencies', { zod: '1', hono: '1' })),
         devDependencies: sortedObject({
@@ -2605,6 +2605,26 @@ const checkLanguageChoice = () => {
   assert.equal(helpIn({ LC_ALL: 'ja_JP.UTF-8' }, '--lang', 'en'), MESSAGES.en.usage + '\n')
   assert.equal(helpIn({ LC_ALL: 'ja_JP.UTF-8' }, '-h'), MESSAGES.ja.usage + '\n')
 
+  const generatorIn = (extraEnv, ...args) => runWith({ ...blank, ...extraEnv }, root, 'g', ...args)
+  for (const [args, settings, expected] of [
+    [[], { LC_ALL: 'ja_JP.UTF-8' }, 'ja'],
+    [[], { LC_ALL: 'en_US.UTF-8' }, 'en'],
+    [['--lang', 'en'], { LC_ALL: 'ja_JP.UTF-8' }, 'en'],
+    [['--lang=ja'], { LC_ALL: 'en_US.UTF-8' }, 'ja'],
+    [['--lang', 'ja', '--lang', 'en'], { LC_ALL: 'ja_JP.UTF-8' }, 'en'],
+    [['--lang', 'en', '--lang=ja'], { LC_ALL: 'en_US.UTF-8' }, 'ja'],
+  ]) {
+    const shown = generatorIn(settings, ...args)
+    assert.equal(shown.stdout, MESSAGES[expected].genUsage + '\n', `g ${args.join(' ')}`)
+    assert.equal(shown.status, 0, `g ${args.join(' ')}`)
+    const named = generatorIn(settings, ...args, 'crud', 'post', 'title:string')
+    assert.match(
+      named.stderr,
+      expected === 'ja' ? /^アプリの一番上のフォルダ/ : /^Run this in the top folder/,
+      `g ${args.join(' ')} crud …: 作るものの名前の前でも後ろでも、--lang が効く`,
+    )
+  }
+
   for (const [settings, language, message] of [
     [{ LC_ALL: 'ja_JP.UTF-8' }, 'ja', '--lang には ja か en を指定してください（fr）'],
     [{ LC_ALL: 'en_US.UTF-8' }, 'en', '--lang must be ja or en (got fr)'],
@@ -2872,6 +2892,8 @@ const checkEnglishBuilds = async () => {
       const where = `${combo.name}（Expo ${expo ? 'あり' : 'なし'}）`
       const ja = englishApp('ja', combo, expo)
       const en = englishApp('en', combo, expo)
+      checkGeneratorPackage(ja, 'ja')
+      checkGeneratorPackage(en, 'en')
       const jaFiles = filesOf(ja).map((file) => relative(ja, file))
       const enFiles = filesOf(en).map((file) => relative(en, file))
       assert.deepEqual(
@@ -2895,8 +2917,8 @@ const checkEnglishBuilds = async () => {
         }
         assert.equal(
           english,
-          translated(original, CODE_TRANSLATIONS),
-          `${where}: ${label} は、日本語のファイルに対応表を当てたものと同じ`,
+          translated(original, CODE_TRANSLATIONS).replaceAll(' g --lang ja"', ' g --lang en"'),
+          `${where}: ${label} は、日本語のファイルに対応表を当てたもの（と、g の言語）と同じ`,
         )
         assert.equal(
           japaneseLine(english),

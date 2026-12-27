@@ -9,12 +9,17 @@ export const languageOfLocale = (env = process.env) => {
   return /^ja/i.test(setting) ? 'ja' : 'en'
 }
 
+const isLanguageFlag = (arg) => arg === '--lang' || arg.startsWith('--lang=')
+
 export const languageOfArgv = (argv) => {
-  const at = argv.findIndex((arg) => arg === '--lang' || arg.startsWith('--lang='))
+  const at = argv.findLastIndex(isLanguageFlag)
   if (at === -1) return undefined
   const value = argv[at] === '--lang' ? argv[at + 1] : argv[at].slice('--lang='.length)
   return LANGUAGES.includes(value) ? value : undefined
 }
+
+export const withoutLanguage = (argv) =>
+  argv.filter((arg, at) => !isLanguageFlag(arg) && argv[at - 1] !== '--lang')
 
 export const LANGUAGE_QUESTION = {
   message: '言語 / Language',
@@ -187,7 +192,10 @@ export const MESSAGES = {
          例: pnpm g crud post title:string body:text done:boolean count:integer
          名前: 単数形の英語で、小文字ではじまる camelCase（post・blogPost）
          型: string（1 行の文字）・text（長い文字）・integer（整数）・boolean（はい・いいえ）。項目は、全部、必須です
-         複数形: 規則（s・ies・es）に合わないときは、--plural で渡します`,
+         複数形: 規則（s・ies・es）に合わないときは、--plural で渡します
+
+オプション:
+  --lang ja|en  この道具の文の言語。初めは、アプリを作ったときの言語です（package.json の g に入っています）。あとに付けたほうを使います`,
     genNeedsApp:
       'アプリの一番上のフォルダ（apps/api/src/limits.ts があるフォルダ）で流してください（いまは {dir}）',
     genNoOwnLogin:
@@ -366,7 +374,10 @@ What it can generate:
          Example: pnpm g crud post title:string body:text done:boolean count:integer
          name: singular, in English, camelCase starting with a lowercase letter (post, blogPost)
          type: string (one line of text), text (long text), integer (whole number) or boolean (yes or no). Every field is required
-         plural: when the rule (s, ies, es) does not fit, pass it with --plural`,
+         plural: when the rule (s, ies, es) does not fit, pass it with --plural
+
+Options:
+  --lang ja|en  The language of this tool's messages. It starts as the language the app was created in (it is in g in package.json). The later one wins`,
     genNeedsApp:
       'Run this in the top folder of the app (the folder that has apps/api/src/limits.ts). You are in {dir}',
     genNoOwnLogin:

@@ -389,7 +389,7 @@ const sortedKeys = (object) =>
 const withGenerator = (target) => {
   const path = join(target, 'package.json')
   const pkg = JSON.parse(read(path))
-  pkg.scripts.g = `${PACKAGE.name} g`
+  pkg.scripts.g = `${PACKAGE.name} g --lang ${lang}`
   pkg.devDependencies = sortedKeys({ ...pkg.devDependencies, [PACKAGE.name]: PACKAGE.version })
   writeFileSync(path, `${JSON.stringify(pkg, null, 2)}\n`)
 }
