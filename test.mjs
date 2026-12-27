@@ -595,7 +595,17 @@ const checkShell = (dir) => {
 
 const deployJob = (workflow) => workflow.split(/^ {2}deploy:\n/m)[1] ?? ''
 
-const checkDeployWorkflow = (dir, platform) => {
+const checkNoSecretsBeforeInstall = (workflow) => {
+  const [before, after] = deployJob(workflow).split(/^ {6}- run: pnpm install --frozen-lockfile\n/m)
+  assert.doesNotMatch(
+    before,
+    /secrets\.|vars\./,
+    'pnpm install の段より前に、秘密の値と Variables を渡さない',
+  )
+  assert.match(after, /^ {6}- /, 'pnpm install の段に、env を付けない')
+}
+
+const checkDeployWorkflow = (dir, db, platform) => {
   const workflow = readText(dir, '.github/workflows/deploy.yml')
   assert.match(workflow, /^ {4}branches: \[main\]$/m)
   assert.match(workflow, /^ {2}workflow_dispatch:$/m)
@@ -608,16 +618,24 @@ const checkDeployWorkflow = (dir, platform) => {
   for (const name of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'])
     assert.ok(ready.includes(`secrets.${name}`), `ready が ${name} を見る`)
   const job = deployJob(workflow)
-  const envNames = [...job.matchAll(/^ {6}([A-Z_]+): /gm)].map(([, name]) => name)
-  const written = job.match(/for key in ([A-Z_ ]+); do/)?.[1].split(' ') ?? []
+  const envOf = (text) => [...text.matchAll(/^ +([A-Z_]+): /gm)].map(([, name]) => name)
+  const writing = job.split(/^ {6}- /m).find((step) => step.includes('for key in')) ?? ''
+  const written = writing.match(/for key in ([A-Z_ ]+); do/)?.[1].split(' ') ?? []
   assert.ok(written.length > 0, '.env.deploy に書く名前')
-  for (const name of written) assert.ok(envNames.includes(name), `${name} が deploy の env に無い`)
+  for (const name of written)
+    assert.ok(envOf(writing).includes(name), `${name} が、.env.deploy に書く段の env に無い`)
   const needed = platform
     ? ['PLATFORM_SECRET', 'WEB_ORIGIN', 'VITE_API_URL', 'VITE_PLATFORM_URL']
     : ['BETTER_AUTH_SECRET', 'BETTER_AUTH_URL', 'WEB_ORIGIN']
-  for (const name of needed) assert.ok(envNames.includes(name), `deploy の env に ${name}`)
+  for (const name of needed) assert.ok(envOf(job).includes(name), `deploy の env に ${name}`)
   assert.equal(written.includes('BETTER_AUTH_SECRET'), !platform)
   assert.equal(written.includes('PLATFORM_SECRET'), Boolean(platform))
+  assert.equal(
+    workflow.includes('DATABASE_URL'),
+    db === 'postgres',
+    'DATABASE_URL は、PostgreSQL のアプリの deploy.yml にだけある',
+  )
+  checkNoSecretsBeforeInstall(workflow)
 }
 
 const checkDeployEnvironment = (dir, platform) => {
@@ -708,6 +726,7 @@ const checkAwsWorkflow = (dir) => {
   assert.match(workflow, /^ {4}needs: \[check, ready\]$/m)
   assert.match(workflow, /^ {4}if: needs\.ready\.outputs\.ok == 'true'$/m)
   assert.match(workflow, /^ {8}run: pnpm deploy:aws$/m)
+  checkNoSecretsBeforeInstall(workflow)
   assert.match(deployJob(workflow), /^ {6}id-token: write$/m, '鍵を置かず、OIDC で入る')
   assert.doesNotMatch(workflow, /AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY/, '鍵を GitHub に置かない')
   assert.match(workflow, /^ {10}terraform_wrapper: false$/m)
@@ -763,7 +782,7 @@ const checkDeployReady = (dir) => {
   )
 }
 
-const checkLocalChecks = (dir, deploy, platform) => {
+const checkLocalChecks = (dir, deploy, db, platform) => {
   const ci = readText(dir, '.github/workflows/ci.yml')
   assert.doesNotMatch(ci, /pull_request/)
   if (deploy === 'cloudflare' || deploy === 'aws') {
@@ -771,7 +790,7 @@ const checkLocalChecks = (dir, deploy, platform) => {
     assert.doesNotMatch(ci, /push:/)
     if (deploy === 'aws') checkAwsWorkflow(dir)
     else {
-      checkDeployWorkflow(dir, platform)
+      checkDeployWorkflow(dir, db, platform)
       checkDeployEnvironment(dir, platform)
     }
     checkDeployReady(dir)
@@ -2101,7 +2120,7 @@ const checkProject = (
   checkScriptReferences(dir)
   checkHookReferences(dir, files)
   checkShell(dir)
-  checkLocalChecks(dir, deploy)
+  checkLocalChecks(dir, deploy, db)
   checkNoTests(dir, files)
   checkE2e(dir, { expo, deploy })
   checkGenerate(dir, { db })
@@ -2270,7 +2289,7 @@ const checkPlatformApp = (dir, platform, name) => {
   ])
     assert.ok(readme.includes(word), `README に ${word}`)
   assert.ok(
-    readme.includes('GitHub Actions で実際に流したことは、まだありません'),
+    readme.includes('`--platform` で作ったアプリは、本物では流していません'),
     'README の確かめていないこと',
   )
   assert.ok(readText(dir, RULES).includes('## ログインはプラットフォームが持つ\n'), RULES)
@@ -2359,7 +2378,7 @@ const checkPlatformProject = (dir, { name, platform }) => {
   checkScriptReferences(dir)
   checkHookReferences(dir, files)
   checkShell(dir)
-  checkLocalChecks(dir, 'cloudflare', platform)
+  checkLocalChecks(dir, 'cloudflare', 'sqlite', platform)
   checkNoTests(dir, files)
   checkNoE2e(dir, files)
   checkGenerateStops(dir)
@@ -2551,7 +2570,8 @@ const checkPackedFiles = () => {
     'template/.vscode/tasks.json',
     'targets/cloudflare/deploy.cf.mjs',
     'targets/cloudflare/.github/workflows/ci.yml',
-    'targets/cloudflare/.github/workflows/deploy.yml',
+    'targets/cloudflare-sqlite/.github/workflows/deploy.yml',
+    'targets/cloudflare-postgres/.github/workflows/deploy.yml',
     'targets/server/.github/workflows/ci.yml',
     'targets/aws/.github/workflows/ci.yml',
     'targets/aws/.github/workflows/deploy.yml',

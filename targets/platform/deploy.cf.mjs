@@ -38,7 +38,9 @@ const text = existsSync(SECRETS_PATH) ? readFileSync(SECRETS_PATH, 'utf8') : ''
 const secrets = parseEnv(text)
 if (!secrets.PLATFORM_SECRET)
   die(
-    `${SECRETS_PATH} に PLATFORM_SECRET を書いてください。プラットフォーム（共通のログイン）に、消された利用者を聞くときの合言葉で、プラットフォームの側の PLATFORM_SECRET と同じ値です（git には入りません）。
+    process.env.GITHUB_ACTIONS
+      ? `リポジトリの Settings → Secrets and variables → Actions の Secrets に、PLATFORM_SECRET を登録して、もう一度流してください。値は、プラットフォームの側の PLATFORM_SECRET と同じものを、そのまま使います（README.md の「持ち主の作業」の 2）`
+      : `${SECRETS_PATH} に PLATFORM_SECRET を書いてください。プラットフォーム（共通のログイン）に、消された利用者を聞くときの合言葉で、プラットフォームの側の PLATFORM_SECRET と同じ値です（git には入りません）。
 
 プラットフォームの側の PLATFORM_SECRET の値を、そのまま写します:
   echo 'PLATFORM_SECRET=<同じ値>' >> ${SECRETS_PATH}`,

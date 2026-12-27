@@ -43,12 +43,6 @@ jobs:
       id-token: write
     env:
       DO_NOT_TRACK: '1'
-      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-      TF_VAR_better_auth_secret: ${{ secrets.BETTER_AUTH_SECRET }}
-      TF_VAR_google_client_id: ${{ secrets.AUTH_GOOGLE_CLIENT_ID }}
-      TF_VAR_google_client_secret: ${{ secrets.AUTH_GOOGLE_CLIENT_SECRET }}
-      TF_VAR_github_client_id: ${{ secrets.AUTH_GITHUB_CLIENT_ID }}
-      TF_VAR_github_client_secret: ${{ secrets.AUTH_GITHUB_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -66,4 +60,11 @@ jobs:
           terraform_version: 1.17.3
           terraform_wrapper: false
       - name: 公開する（ビルド → 差分を出す → 当てる → 動いているかを見る）
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          TF_VAR_better_auth_secret: ${{ secrets.BETTER_AUTH_SECRET }}
+          TF_VAR_google_client_id: ${{ secrets.AUTH_GOOGLE_CLIENT_ID }}
+          TF_VAR_google_client_secret: ${{ secrets.AUTH_GOOGLE_CLIENT_SECRET }}
+          TF_VAR_github_client_id: ${{ secrets.AUTH_GITHUB_CLIENT_ID }}
+          TF_VAR_github_client_secret: ${{ secrets.AUTH_GITHUB_CLIENT_SECRET }}
         run: pnpm deploy:aws
